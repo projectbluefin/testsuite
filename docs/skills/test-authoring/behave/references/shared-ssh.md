@@ -165,3 +165,18 @@ module's steps: they send them on standard input to a root shell that reads
 them into `PASSWORD`/`NEWPASSWORD`, so no password is ever on a command
 line, and they run homectl under `timeout` (exit code 124 means homectl was
 left waiting for a password).
+
+## Branching on the image variant in `common`
+
+`common` has no tag for "Utah only", and `@bluefin` runs on both Dakota and
+Utah. When the right value differs by image, branch inside the command on
+`IMAGE_ID` from `/etc/os-release` and assert the return code:
+`. /etc/os-release; case $IMAGE_ID in dakota*) … ;; utah) … ;; *) <old check> ;; esac`.
+Dakota writes `IMAGE_ID=dakota` (or `dakota-<flavor>`); Utah writes
+`IMAGE_ID=utah` on every flavor. Do not use `ID`: on Utah it is the base
+system's. Keep a `*)` arm with the old check, because other images (for
+example `bluefin:lts-testing` in `projectbluefin/common`) run this suite too.
+A `case` with no matching arm exits 0, so a check that only adds to Dakota and
+Utah may leave the `*)` arm out. Keep these commands free of inner double
+quotes and backslashes (Quoting above shows what a `"` does): write
+`test $(cmd) = value`, not `[ "$x" = … ]`. (fix(common): make shared service checks prove the work actually ran)
