@@ -23,17 +23,7 @@ Before enqueuing any PR, read the diff (`gh pr diff <N> --repo projectbluefin/te
 
 ### Resolving count conflicts when rebasing
 
-PRs that update `docs/qa-review.md` or `docs/skills/test-authoring/suite-map/SKILL.md` counts frequently conflict when rebased. Resolve by recalculating from main's current counts plus the PR's delta — never blindly accept either side:
-
-```
-# Identify what the PR changes (e.g. removes 8 @quarantine tags)
-# Start from main's numbers and apply the delta:
-#   main:  268 total / 30 quarantined / 217 active / 21 stubs
-#   PR:    removes 8 quarantine tags
-#   result: 268 / 22 quarantined / 225 active / 21 stubs
-```
-
-The suite table row for the affected suite must also be updated to reflect the correct active/quarantined split.
+Scenario PRs no longer touch the counts, so only a count-refresh PR should hit this conflict. Never merge the numbers by hand: take `main`'s version of the generated block and the `docs/qa-review.md` recount line, rebase, run `python3 scripts/update_coverage_snapshot.py`, and copy its totals into the recount line. If a scenario PR conflicts here, drop its change to the block and the recount line. See [shared-count-docs.md](shared-count-docs.md).
 
 ### Merge queue dependency ordering
 
