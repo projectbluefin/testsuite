@@ -47,3 +47,15 @@ To read a user unit's journal as root, do not use `journalctl --user-unit=`:
 it matches the `_UID=` of whoever runs `journalctl`, so under `sudo` it finds
 nothing. Match the test user's uid yourself:
 `journalctl _SYSTEMD_USER_UNIT=<unit> _UID=<uid> + USER_UNIT=<unit> _UID=<uid>`.
+
+## Showing a Control Center page (chairlift suite)
+
+Show a page only through the window's own `win.navigate-<route>` action
+(`tests/chairlift/features/steps/navigation_steps.py`, routes from ChairLift's
+`internal/navigation/navigation.go`; Apps is `applications`). On
+`dakota:testing` the sidebar rows publish no AT-SPI action, a pointer click on
+a row changed nothing, and the keyboard cannot be used because the Control
+Center window is never the active window in the test session. A page counts
+as shown when its navigation page (a `grouping` named like the page) is
+showing and its sidebar row is the one `selected` row. Read states from
+dogtail's `Node.state_set`; dogtail 2.x has no `getState()`.
