@@ -71,10 +71,10 @@ def test_examples_table_is_not_a_scenario():
 
 
 def test_step_line_clears_a_stale_pending_tag_block():
-    text = "@a\nScenario: first\n  * step\n@orphan\nScenario: second\n  * step\n"
+    text = "@a\nScenario: first\n  @hardware_blocked\n  * step\nScenario: second\n  * step\n"
     assert _parse_feature(text) == [
         ("first", frozenset({"@a"})),
-        ("second", frozenset({"@orphan"})),
+        ("second", frozenset()),
     ]
 
 
