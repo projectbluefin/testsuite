@@ -79,7 +79,7 @@ gh search code "testsuite/.github/workflows/e2e.yml" --repo projectbluefin --jso
 
 **The gate to apply:**
 
-1. **GitHub Actions CI green** — `Lint & syntax`, `Behave dry-run`,
+1. **GitHub Actions CI green** — `Lint & syntax`, `Behave dry-run`, `Coverage snapshot fresh`,
    `Quarantine age` (`pr-validate.yml`), `pytest` (`unit-tests.yml`),
    `docs-validate` (`docs-validate.yml`). These are the required checks on the
    `main — merge queue` **ruleset**, which also enables the merge queue, squash

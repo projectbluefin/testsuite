@@ -135,8 +135,9 @@ jobs:
         if: github.event_name == 'push'
         run: |
           rc=0
-          python3 scripts/update_coverage_snapshot.py --check || rc=$?
-          if [ "$rc" -eq 1 ]; then
+          out=$(python3 scripts/update_coverage_snapshot.py --check) || rc=$?
+          printf '%s\n' "$out"
+          if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q '^STALE: '; then
             echo "::warning::The coverage snapshot is stale. It needs its refresh pull request: run python3 scripts/update_coverage_snapshot.py in a PR that changes nothing else."
             exit 0
           fi
