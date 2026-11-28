@@ -120,6 +120,24 @@ def test_composite_action_code_maps_to_action_pseudo_lane(path):
     assert suites_for_path(path) == (ACTION,)
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "scripts/guest_preflight.py",
+        "scripts/gnomeos_canary_behave.py",
+        "scripts/guest_accounts.py",
+        "scripts/guest_session_isolation.py",
+    ],
+)
+def test_scripts_only_the_action_runs_map_to_the_action_lane(path):
+    # Only .github/actions/gnome-e2e/action.yml runs these; e2e.yml never
+    # does, so booting smoke and common cannot validate a change to them.
+    assert suites_for_path(path) == (ACTION,)
+    result = plan([path])
+    assert result["suites"] == []
+    assert result["composite_action"] == [ACTION]
+
+
 def test_composite_action_reported_outside_e2e_suites():
     result = plan(
         [".github/actions/gnome-e2e/action.yml", "scripts/extension_validation.py"]
