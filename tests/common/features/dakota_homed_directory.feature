@@ -33,14 +33,18 @@ Feature: systemd-homed directory accounts on Dakota
     * Run SSH command: "sudo -n test -d /home/hm-dir.homedir && echo present"
     * SSH command output stripped "is" "present"
 
-  Scenario: The account resolves through NSS with its home, its shell and a UID from homed's range
+  Scenario: The account resolves through NSS with a UID from homed's range, and with its own home and shell only while the home is active
     * systemd-homed test user "hm-dir" is created with password "Hm-Dir-4k7Q-pz92" and homectl options "--storage=directory --shell=/bin/bash"
     * SSH command return code is "0"
     * Run SSH command: "getent passwd hm-dir | cut -d: -f1,6,7"
     * SSH command return code is "0"
-    * SSH command output stripped "is" "hm-dir:/home/hm-dir:/bin/bash"
+    * SSH command output stripped "is" "hm-dir:/:/usr/bin/systemd-home-fallback-shell"
     * Run SSH command: "uid=$(getent passwd hm-dir | cut -d: -f3); test "$uid" = "$(sudo -n busctl --json=short call org.freedesktop.home1 /org/freedesktop/home1 org.freedesktop.home1.Manager GetHomeByName s hm-dir | jq -r '.data[0]')" && test "$uid" -ge 60001 && test "$uid" -le 60513 && echo uid-ok"
     * SSH command output stripped "is" "uid-ok"
+    * homectl "activate" runs for systemd-homed test user "hm-dir" with password "Hm-Dir-4k7Q-pz92"
+    * SSH command return code is "0"
+    * Run SSH command: "rec=$(sudo -n timeout 60 homectl inspect hm-dir 2>&1); dir=$(printf '%s\n' "$rec" | sed -n 's/^ *Directory: //p'); sh=$(printf '%s\n' "$rec" | sed -n 's/^ *Shell: //p'); got=$(getent passwd hm-dir | cut -d: -f6,7); echo "record=$dir:$sh nss=$got"; test -n "$dir" && test "$got" = "$dir:$sh" && test "$sh" = /bin/bash && echo nss-follows-record"
+    * SSH command output contains "nss-follows-record"
 
   Scenario: The right password authenticates the account and a wrong one is refused
     * systemd-homed test user "hm-dir" is created with password "Hm-Dir-4k7Q-pz92" and homectl options "--storage=directory"
