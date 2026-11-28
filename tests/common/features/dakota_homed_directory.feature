@@ -36,6 +36,8 @@ Feature: systemd-homed directory accounts on Dakota
   Scenario: The account resolves through NSS with its home, its shell and a UID from homed's range
     * systemd-homed test user "hm-dir" is created with password "Hm-Dir-4k7Q-pz92" and homectl options "--storage=directory --shell=/bin/bash"
     * SSH command return code is "0"
+    * homectl "activate" runs for systemd-homed test user "hm-dir" with password "Hm-Dir-4k7Q-pz92"
+    * SSH command return code is "0"
     * Run SSH command: "getent passwd hm-dir | cut -d: -f1,6,7"
     * SSH command return code is "0"
     * SSH command output stripped "is" "hm-dir:/home/hm-dir:/bin/bash"
