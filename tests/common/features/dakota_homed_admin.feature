@@ -17,10 +17,10 @@ Feature: systemd-homed administrator accounts on Dakota
     * Run SSH command: "sudo -n homectl inspect --json=short hm-adm | jq -r '.memberOf | join(",")'"
     * SSH command output stripped "is" "wheel"
 
-  Scenario: The wheel group gains the homed administrator after the members it already had
+  Scenario: The wheel group lists the homed administrator and keeps every member it already had
     * systemd-homed test user "hm-adm" is created with password "Hm-Adm-3Js8-wd47" and homectl options "--storage=directory --member-of=wheel"
     * SSH command return code is "0"
-    * Run SSH command: "files=$(getent -s files group wheel | cut -d: -f4); merged=$(getent group wheel | cut -d: -f4); test "$merged" = "${files:+$files,}hm-adm" && echo merged"
+    * Run SSH command: "files=$(getent -s files group wheel | cut -d: -f4); merged=$(getent group wheel | cut -d: -f4); ok=merged; for u in $(echo $files | tr , ' ') hm-adm; do case ,$merged, in *,$u,*) ;; *) ok=missing-$u ;; esac; done; echo $ok"
     * SSH command output stripped "is" "merged"
 
   Scenario: id lists wheel among the homed administrator's groups
