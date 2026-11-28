@@ -37,8 +37,6 @@ All three must pass before pushing.
 
 ## After Writing
 
-Update **both** scenario count files if the count changed:
-- `docs/skills/test-authoring/suite-map/SKILL.md` — per-suite table
-- `docs/qa-review.md` — total count line at the top
+Do not update the scenario counts. Leave the coverage snapshot in `docs/skills/test-authoring/suite-map/SKILL.md` and the recount line in `docs/qa-review.md` alone; they are refreshed in their own PR.
 
 Update the relevant skill doc if a new pattern was discovered.

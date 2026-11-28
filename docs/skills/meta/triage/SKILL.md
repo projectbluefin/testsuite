@@ -135,7 +135,7 @@ describe scope, not state.
 | Situation | Label | Notes |
 |---|---|---|
 | Fix is in testsuite, clear next step, no human gate | `3-clanker-queue` | Ready for an agent to claim |
-| Missing scenario or `@future` stub | `3-clanker-queue` | Update `suite-map.md` and `docs/qa-review.md` when implemented |
+| Missing scenario or `@future` stub | `3-clanker-queue` | Implement it; the counts are refreshed in their own PR |
 | Broken step/assertion | `3-clanker-queue` | Reference the failing step in the body |
 | Harness/CI issue | `3-clanker-queue` or `3-human-queue` | May need a split PR to `projectbluefin/lab` |
 | Upstream image regression (bazzite extensions, composefs caps, MIME defaults) | `blocked` | Do not fix in testsuite; link the tracking issue |

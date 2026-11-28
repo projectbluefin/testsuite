@@ -44,7 +44,7 @@ the upstream uupd check semantics.
 4. Is dogtail usage compatible with the current API behavior?
 5. Do docs (`README.md`, `docs/runbook.md`, `docs/skills/`) still match behavior?
 6. Are new scenario tests added as behave steps, with pytest reserved for `tests/unit/` helper coverage?
-7. If scenario counts changed, are `docs/skills/test-authoring/suite-map/SKILL.md` and feature-file totals updated?
+7. If scenario counts changed, did the PR leave the generated coverage snapshot in `docs/skills/test-authoring/suite-map/SKILL.md` and the recount line above alone? Both are refreshed in their own PR (`python3 scripts/update_coverage_snapshot.py`).
 
 ## Unit test coverage
 
