@@ -82,7 +82,7 @@ closed, and keeps at most one open testsuite issue per citation:
 
 | Kind | When | Labels at creation | What the issue asks |
 |---|---|---|---|
-| `lift` | The citation is closed (completed, not planned, merged or closed unmerged) | `kind/cleanup`, `triage/accepted` | Remove the tags and citations it lists (file:line at the run's SHA), regenerate the snapshot, open a `Fixes` PR; the PR VM check proves it on `dakota:testing`. A utah citation asks a maintainer for a Manual Test Run on `utah:testing` |
+| `lift` | The citation is closed (completed, not planned, merged or closed unmerged) | `kind/cleanup`, `triage/accepted` | Remove the tags and citations it lists (file:line at the run's SHA), leave the coverage snapshot and `docs/qa-review.md` alone (the counts are refreshed in their own PR), open a `Fixes` PR; the PR VM check proves it on `dakota:testing`. A utah citation asks a maintainer for a Manual Test Run on `utah:testing` |
 | `expiring` | The citation is open and the oldest quarantine citing it is within `--warn-days` (7) of the limit, or past it | `kind/cleanup`, `needs-human` | A maintainer picks: fix the cause, reclassify to `@pending`/`@future`, or re-cite |
 
 The workflow passes `--grace-days 30`, the same as the `quarantine-age` job, so "near the
