@@ -31,24 +31,24 @@ Feature: XDG desktop portal integration
     * Run SSH command: "mount | grep -qE 'fuse\.(portal|xdg-document-portal)'"
     * SSH command return code is "0"
 
-  Scenario: OpenURI portal can handle a URI without crashing
-    * Run SSH command: "gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.OpenURI.OpenURI '' 'https://projectbluefin.io' '{}' 2>&1 | head -3 || echo called"
-    * SSH command output is not empty
+  Scenario: OpenURI portal reports its interface version
+    * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.OpenURI version | grep -q uint32 ;; *) gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --xml | grep -q OpenURI ;; esac"
+    * SSH command return code is "0"
 
   Scenario: Settings portal exposes color scheme preference
     * Run SSH command: "gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Settings.Read 'org.freedesktop.appearance' 'color-scheme' 2>/dev/null | grep -q 'uint32'"
     * SSH command return code is "0"
 
-  Scenario: xdg-terminal-exec launches a terminal
-    * Run SSH command: "which xdg-terminal-exec 2>/dev/null && echo found || echo missing"
-    * SSH command output contains "found"
+  Scenario: xdg-terminal-exec picks the terminal the image ships
+    * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*) tid=$(xdg-terminal-exec --print-id); echo $tid; test $tid = com.mitchellh.ghostty.desktop ;; utah) tid=$(xdg-terminal-exec --print-id); echo $tid; test $tid = org.gnome.Ptyxis.desktop ;; *) command -v xdg-terminal-exec >/dev/null ;; esac"
+    * SSH command return code is "0"
 
   Scenario: GNOME portal backend D-Bus name is registered
     * Run SSH command: "gdbus introspect --session --dest org.freedesktop.impl.portal.desktop.gnome --object-path /org/freedesktop/portal/desktop --xml 2>/dev/null | grep -q 'interface'"
     * SSH command return code is "0"
 
-  Scenario: portals.conf exists and configures the GNOME backend
-    * Run SSH command: "grep -q 'gnome' /usr/share/xdg-desktop-portal/gnome-portals.conf 2>/dev/null"
+  Scenario: portals.conf prefers the GNOME backend, then GTK
+    * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) test $(sed -n 's/^default=//p' /usr/share/xdg-desktop-portal/gnome-portals.conf) = 'gnome;gtk;' ;; *) grep -q 'gnome' /usr/share/xdg-desktop-portal/gnome-portals.conf 2>/dev/null ;; esac"
     * SSH command return code is "0"
 
   Scenario: Desktop portal broker responds to D-Bus Ping
