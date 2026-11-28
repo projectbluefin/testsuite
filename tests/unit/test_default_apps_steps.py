@@ -302,3 +302,67 @@ class TestStep:
             with pytest.raises(AssertionError, match=r"Tweaks is not gone.*processes still running \[42\]"):
                 mod.shipped_app_opens_and_closes(_ctx(), "Tweaks")
         stopper.assert_called_once_with("gnome-tweaks")
+
+
+class TestDefensiveBranches:
+    """The tree can change while it is read, so every read has a fallback."""
+
+    def test_attr_falls_back_when_the_node_raises(self, mod):
+        class Exploding:
+            @property
+            def name(self):
+                raise RuntimeError("tree changed")
+
+        assert mod._attr(Exploding(), "name", "fallback") == "fallback"
+        assert mod._name(Exploding()) == ""
+        assert mod._role(Exploding()) == ""
+
+    def test_pid_falls_back_to_minus_one(self, mod):
+        class Exploding:
+            def get_process_id(self):
+                raise RuntimeError("tree changed")
+
+        assert mod._pid(Exploding()) == -1
+
+    def test_find_reports_a_missing_control_when_the_tree_raises(self, mod):
+        class Exploding:
+            def findChildren(self, pred):  # noqa: N802 - dogtail's name
+                raise RuntimeError("tree changed")
+
+        assert mod._find(Exploding(), "label", "Tweaks") is False
+        app = mod.SHIPPED_APPS["Tweaks"]
+        assert mod.missing_controls(app, Exploding()) == list(app.controls)
+
+    def test_apps_of_is_empty_when_the_bus_cannot_be_read(self, mod):
+        assert mod._apps_of(set()) == []
+        with patch.object(mod.tree.root, "applications", side_effect=RuntimeError("bus gone")):
+            assert mod._apps_of({42}) == []
+
+    def test_skip_that_itself_raises_does_not_escape_the_step(self):
+        m = _import_default_apps(tree_available=False)
+        ctx = _ctx()
+        ctx.scenario.skip.side_effect = RuntimeError("no scenario")
+        m.shipped_app_opens_and_closes(ctx, "Disks")
+
+    def test_the_wait_loops_sleep_between_polls(self, mod):
+        # Both wait loops poll until a deadline. The clock is patched so the
+        # deadline is crossed on the second poll, and the sleep between the
+        # polls is what this covers.
+        app = mod.SHIPPED_APPS["Disks"]
+
+        with patch.object(mod, "_run_host", return_value=("", 0, "")), \
+             patch.object(mod, "monotonic", side_effect=[0, 0, 100]), \
+             patch.object(mod, "WINDOW_TIMEOUT", 50), \
+             patch.object(mod, "sleep") as sleeper:
+            with pytest.raises(AssertionError, match="Disks did not show its window"):
+                mod._wait_for_window(app)
+        sleeper.assert_called_once_with(mod.POLL)
+
+        with patch.object(mod, "_run_host", return_value=("42\n", 0, "")), \
+             patch.object(mod, "_apps_of", return_value=[]), \
+             patch.object(mod, "monotonic", side_effect=[0, 0, 100]), \
+             patch.object(mod, "CLOSE_TIMEOUT", 50), \
+             patch.object(mod, "sleep") as sleeper:
+            with pytest.raises(AssertionError, match="Disks is not gone"):
+                mod._wait_until_gone(app, {42})
+        sleeper.assert_called_once_with(mod.POLL)
