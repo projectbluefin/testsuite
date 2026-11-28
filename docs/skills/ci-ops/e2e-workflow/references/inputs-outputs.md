@@ -73,7 +73,9 @@ setup failure writes it through `tests/shared/failed_setup.py`
 (`record_failed_setup()` sets `context.failed_setup` and writes the marker;
 `write_failed_setup_marker()` is for the call sites that must set the attribute
 themselves, such as smoke's qecore `SystemExit` path and KDE's
-`context.kde["failed_setup"]`). The marker lands in the resolved results dir
+`context.kde["failed_setup"]`, or must leave it unset, such as dx, whose
+`@plain_ssh` scenarios still run when the desktop does not start). The marker
+lands in the resolved results dir
 (`resolve_results_dir()` → `/tmp/results`), which `e2e.yml` bind-mounts or `scp`s
 back to the runner's `results/`.
 
