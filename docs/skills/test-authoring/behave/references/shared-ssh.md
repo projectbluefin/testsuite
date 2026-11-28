@@ -145,3 +145,23 @@ That made the Bazaar YAML scenario fail on a correct Bluefin image. A bare inner
 parses fine, because the `"{cmd}"` matcher is anchored at the end of the step
 (see `compass_flatpark.feature`). For multi-line programs, add a step that builds the
 command with `shlex.quote`, as `bazaar_yaml_files_parse` does.
+
+## systemd-homed test accounts (common suite, Dakota)
+
+`tests/common/features/steps/homed_steps.py` owns throwaway homed accounts.
+Start every scenario that creates one with `systemd-homed test user "hm-..."
+with password "..." is absent now and removed again when the scenario ends`:
+it removes a leftover and registers the removal with `context.add_cleanup`,
+so the account goes even when a step fails. Account names must start with
+`hm-` and be unique to one feature file.
+
+Never run a homectl verb with a password that may be wrong: homectl then
+waits forever for a password agent. Send wrong passwords to homed's D-Bus
+method instead, `busctl call org.freedesktop.home1 /org/freedesktop/home1
+org.freedesktop.home1.Manager AuthenticateHome ss USER '{"password":["..."]}'`,
+which fails at once with "Password for home USER is incorrect or not
+sufficient for authentication." Give homectl passwords only through the
+module's steps: they send them on standard input to a root shell that reads
+them into `PASSWORD`/`NEWPASSWORD`, so no password is ever on a command
+line, and they run homectl under `timeout` (exit code 124 means homectl was
+left waiting for a password).
