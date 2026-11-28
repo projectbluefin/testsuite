@@ -8,9 +8,11 @@ Feature: Bluefin logo menu entries
   # Tags: untagged scenarios run on Dakota and Utah. dakota_only runs on
   # Dakota only. bluefin plus the feature's dakota_family runs on Utah only:
   # bluefin skips Dakota and dakota_family skips Bluefin-classic images.
-  # Utah's System Monitor entry (command3) is not checked yet: it runs
-  # /usr/bin/missioncenter-helper, which the Utah image does not ship.
-  # Add that check once projectbluefin/utah fixes the entry.
+  # Utah's System Monitor entry (command3) is not checked yet: on the Utah
+  # image it runs /usr/bin/missioncenter-helper, which the image does not
+  # ship. projectbluefin/utah#1691 fixed the entry to launch MissionCenter
+  # through Flatpak, like Dakota; the check moves into an untagged scenario
+  # once the Utah image is rebuilt with that fix.
 
   Scenario: Logo menu starts with the host name header and About
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command1" has value "('---$(hostname)', '', '', true)"
@@ -31,6 +33,9 @@ Feature: Bluefin logo menu entries
     * Run command on VM: "command -v xdg-terminal-exec"
     * VM command return code is "0"
 
+  # Install checks: /usr/bin/flatpak is checked in the Settings scenario;
+  # chairlift-wrapper is a Homebrew cask installed at first login, so it is
+  # not checked on a fresh VM.
   @dakota_only
   Scenario: Dakota's System Monitor, Extensions and Ask Bluefin entries
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command3" has value "('System Monitor', '/usr/bin/flatpak run io.missioncenter.MissionCenter', '', true)"
