@@ -117,6 +117,10 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("scripts/quarantine_citations.py", ()),
     ("scripts/quarantine_followup.py", ()),
     (".github/workflows/quarantine-followup.yml", ()),
+    # Post-merge Refs validation (#1406): plans and reports on the runner and
+    # calls e2e.yml unchanged, like update-v1-tag.yml.
+    (".github/workflows/refs-validation.yml", ()),
+    ("scripts/refs_validation.py", ()),
     # Shared helpers: route by the path that imports them.
     ("tests/shared/kde_*", ("kde-smoke",)),
     # The extensions suite refuses to run outside a disposable GNOME OS guest

@@ -1,0 +1,235 @@
+# Refs validation — after a Refs-only fix merges, prove it on the image its PR
+# could not boot, and close the issue when every scenario it changed passes.
+#
+# Why (testsuite#1406): AGENTS.md has a PR write `Refs #N`, not a closing
+# keyword, when the PR VM check can't boot the image the fix is for (today
+# anything but dakota:testing), and a maintainer was meant to validate on that
+# image and close the issue. That step waited on a person, so fixed issues
+# piled up open. The PR now also writes `Validate-on: <image>`, and this
+# workflow does the maintainer's step:
+#
+#   plan      merged PR → Refs-only issues, the Validate-on image (allowlist in
+#             scripts/refs_validation.py), the scenarios it changed, and the
+#             suites (scripts/vm_validation_plan.py + scripts/v1_gate.py, as
+#             pr-vm-check.yml uses them).
+#   validate  e2e.yml on that image, pinned by digest, at the merge commit.
+#   report    each issue gets one comment: closed when every changed scenario
+#             passed, left open (with what failed) otherwise.
+#
+# The PR body is contributor text. Only scripts/refs_validation.py reads it,
+# with fixed patterns; the job outputs below carry only integers, an
+# allowlisted image and suite names from the planner.
+#
+# Dry run: Actions → Refs validation → Run workflow with a merged PR number.
+# With `results_run` (an earlier run's ID, e.g. a by-hand manual.yml run) it
+# reads that run's results instead of booting, and prints the comments.
+
+name: Refs validation
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Merged PR number to plan (dry run)"
+        required: true
+      results_run:
+        description: "Optional: read results from this earlier run ID instead of booting"
+        required: false
+        default: ""
+      dry_run:
+        description: "Print the comments instead of posting them and closing issues"
+        required: false
+        default: "true"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refs-validation-${{ github.event.inputs.pr || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan Refs validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      sha: ${{ steps.plan.outputs.sha }}
+      suites: ${{ steps.suites.outputs.suites }}
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Plan
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_INPUT: ${{ github.event.inputs.pr }}
+          PUSH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          case "${PR_INPUT}" in
+            "") ARGS=(--sha "${PUSH_SHA}") ;;
+            *[!0-9]*) echo "::error::pr must be a number"; exit 1 ;;
+            *)
+              # A dispatched run starts from main's tip; fetch the PR's merge
+              # commit and its parent so the plan diffs exactly that merge.
+              MERGE_SHA=$(gh api "repos/${REPO}/pulls/${PR_INPUT}" --jq '.merge_commit_sha // ""')
+              case "${MERGE_SHA}" in
+                [0-9a-f]*) git fetch --no-tags --depth 2 origin "${MERGE_SHA}" ;;
+                *) echo "::error::PR ${PR_INPUT} has no merge commit"; exit 1 ;;
+              esac
+              ARGS=(--pr "${PR_INPUT}") ;;
+          esac
+          python3 scripts/refs_validation.py plan --repo "${REPO}" "${ARGS[@]}" > refs-plan.json
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re
+          plan = json.load(open("refs-plan.json"))
+          sha = plan.get("sha", "")
+          assert re.fullmatch(r"[0-9a-f]{40}", sha or "0" * 40), "bad sha"
+          print(f"run={'true' if plan.get('run') else 'false'}")
+          print(f"sha={sha}")
+          PY
+          {
+            echo "### Refs validation plan"
+            echo
+            echo '```json'
+            cat refs-plan.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Suites
+        id: suites
+        if: steps.plan.outputs.run == 'true'
+        env:
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git diff --name-only "${SHA}^1" "${SHA}" > changed.txt
+          python3 scripts/vm_validation_plan.py < changed.txt > vm-plan.json
+          python3 scripts/v1_gate.py < vm-plan.json > decision.txt
+          cat decision.txt
+          # Only e2e.yml suites can be booted here; a change that needs no VM,
+          # or only the canary or a lane with no hosted runner, reports below
+          # as "did not finish" so a maintainer runs it by hand.
+          if grep -q '^action=gate$' decision.txt; then
+            grep '^suites=' decision.txt >> "$GITHUB_OUTPUT"
+          else
+            echo "suites=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pin image by digest
+        id: image
+        if: steps.plan.outputs.run == 'true' && steps.suites.outputs.suites != ''
+        run: |
+          set -euo pipefail
+          NAME=$(python3 -c 'import json; print(json.load(open("refs-plan.json"))["image"])')
+          case "${NAME}" in
+            ghcr.io/projectbluefin/*:*) ;;
+            *) echo "::error::unexpected image ${NAME}"; exit 1 ;;
+          esac
+          DIGEST=$(skopeo inspect --format '{{.Digest}}' "docker://${NAME}")
+          case "${DIGEST}" in
+            sha256:*) ;;
+            *) echo "::error::Could not resolve a digest for ${NAME}"; exit 1 ;;
+          esac
+          echo "image=${NAME}@${DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload plan
+        if: steps.plan.outputs.run == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: refs-validation-plan
+          path: refs-plan.json
+
+  validate:
+    name: Boot changed suites
+    needs: plan
+    # A dispatched dry run boots only when asked to (dry_run: false) and no
+    # earlier run's results were given.
+    if: >-
+      needs.plan.outputs.run == 'true' && needs.plan.outputs.suites != '' &&
+      github.event.inputs.results_run == '' &&
+      (github.event_name == 'push' || github.event.inputs.dry_run == 'false')
+    # e2e.yml's jobs ask for packages: write (screenshot push); a called
+    # workflow cannot be granted less than its jobs request.
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/e2e.yml
+    with:
+      image: ${{ needs.plan.outputs.image }}
+      suites: ${{ needs.plan.outputs.suites }}
+      test_ref: ${{ needs.plan.outputs.sha }}
+      test_repository: ${{ github.repository }}
+
+  report:
+    name: Report to the issues
+    needs: [plan, validate]
+    if: always() && needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Download plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: refs-validation-plan
+
+      - name: Download this run's results
+        if: github.event.inputs.results_run == ''
+        continue-on-error: true  # no artifact = the boot did not finish; reported below
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: e2e-results-*
+          path: results
+
+      - name: Download an earlier run's results
+        if: github.event.inputs.results_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RESULTS_RUN: ${{ github.event.inputs.results_run }}
+        run: |
+          set -euo pipefail
+          case "${RESULTS_RUN}" in *[!0-9]*) echo "::error::results_run must be a run ID"; exit 1 ;; esac
+          mkdir -p results
+          # e2e.yml names each suite's artifact e2e-results-<image>-<suite>.
+          gh run download "${RESULTS_RUN}" -R "${REPO}" -p 'e2e-results-*' -D results
+
+      - name: Report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUITES: ${{ needs.plan.outputs.suites }}
+          IMAGE: ${{ needs.plan.outputs.image }}
+          VALIDATE_RESULT: ${{ github.event.inputs.results_run != '' && 'external' || needs.validate.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.event.inputs.results_run || github.run_id }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run != 'false' }}
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          FLAGS=()
+          if [[ "${DRY_RUN}" == "true" ]]; then FLAGS+=(--dry-run); fi
+          python3 scripts/refs_validation.py report --plan refs-plan.json \
+            --suites "${SUITES}" --image-ref "${IMAGE}" --results-dir results \
+            --validate-result "${VALIDATE_RESULT}" --run-url "${RUN_URL}" "${FLAGS[@]}" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
