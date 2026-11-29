@@ -8,6 +8,7 @@ from tests.shared.image_family import (
     image_name,
     image_under_test,
     is_bluefin_image,
+    is_composed_common_image,
     is_dakota_family_image,
     is_dakota_image,
     is_utah_image,
@@ -137,3 +138,21 @@ def test_is_utah_image_matches_image_name_only(image, expected):
 )
 def test_dakota_family_follows_dakota_defaults_by_image_name(image, expected):
     assert is_dakota_family_image(image) is expected
+
+
+@pytest.mark.parametrize(
+    ("image", "expected"),
+    [
+        ("ghcr.io/projectbluefin/dakota-common:e2e-pr-1745-abc", True),
+        ("ghcr.io/projectbluefin/dakota-common:e2e-main-abc", True),
+        ("ghcr.io/projectbluefin/common:e2e-pr-12-abc", True),
+        ("ghcr.io/projectbluefin/dakota:testing", False),
+        ("ghcr.io/projectbluefin/utah@sha256:abc", False),
+        ("ghcr.io/projectbluefin/bluefin:testing", False),
+        ("ghcr.io/common/dakota:testing", False),
+        ("", False),
+    ],
+)
+def test_composed_common_image_matches_the_candidate_name_only(image, expected):
+    """Common's composed image overlays Common's files on its base image (#1404)."""
+    assert is_composed_common_image(image) is expected

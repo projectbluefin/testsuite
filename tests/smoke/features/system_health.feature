@@ -69,7 +69,7 @@ Feature: System health smoke checks
   Scenario: tailscale is installed and daemon is running
     * tailscale is installed and daemon is running
 
-  @health @uupd @sla_10s
+  @health @uupd @sla_10s @skip_common_composed
   Scenario: uupd auto-updater is installed and configured
     * uupd auto-updater is installed and configured
     * Run command on VM: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) systemctl is-active --quiet uupd.timer && systemctl show uupd.timer -p TimersCalendar --value | grep -qF 'OnCalendar=*-*-* 04:00:00 ;' ;; esac"
