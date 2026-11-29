@@ -2,8 +2,9 @@
 Feature: Bluefin logo menu entries
   The logo menu is the custom-command-list extension. Its entries come from
   the distro dconf file 04-bluefin-custom-command-menu. Dakota takes
-  projectbluefin/common's file and points Documentation at the Papers Flatpak
-  that the image preinstalls. Utah ships its own file at the same path.
+  projectbluefin/common's file and points Documentation at the preinstalled
+  Papers Flatpak, with read-only access to Bluefin's doc directory. Utah ships
+  its own file at the same path.
 
   # Tags: untagged scenarios run on Dakota and Utah. dakota_only runs on
   # Dakota only. bluefin plus the feature's dakota_family runs on Utah only:
@@ -45,7 +46,9 @@ Feature: Bluefin logo menu entries
   @dakota_only
   Scenario: Dakota's Documentation entry opens the offline PDF in the Papers Flatpak
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command10" has value "('Documentation', 'flatpak run --filesystem=/usr/share/doc/bluefin:ro org.gnome.Papers /usr/share/doc/bluefin/bluefin.pdf', '', true)"
-    * Run command on VM: "test -x /usr/bin/flatpak && test -s /usr/share/doc/bluefin/bluefin.pdf"
+    # flatpak-preinstall.service is masked in CI, so Papers itself is not
+    # installed; check the PDF and the flatpak runner the entry needs instead.
+    * Run command on VM: "test -s /usr/share/doc/bluefin/bluefin.pdf && command -v flatpak >/dev/null"
     * VM command return code is "0"
 
   @bluefin

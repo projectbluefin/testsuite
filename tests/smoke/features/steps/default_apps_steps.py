@@ -10,15 +10,14 @@ Why it does not reuse ``gnome_apps_steps._launch_targets_assert_and_close``:
 
 - That helper skips the scenario when the app is missing. These apps are part
   of the image, so a missing app must fail the scenario.
-- On Dakota, Disks, Ghostty and Tour are D-Bus-activatable, and launching
-  their desktop file activated them without mapping a window (the case
+- On Dakota, Disks, Ghostty and Tour are D-Bus-activatable, and launching their
+  desktop file activated them without mapping a window (the case
   ``FILES_LAUNCH_TARGETS`` already works around for Files). Started by their
   command they all opened a window. So the command is the only launch target
-  here. A desktop-file fallback could also start a Flatpak copy instead of the
-  image's own app.
+  here, which also keeps the check on the image's own native app rather than a
+  harness-installed Flatpak with the same name.
 - The app is found by process id, not by name. Ghostty 1.4 registers on the
-  accessibility bus as ``Unnamed``, and a name match could also pick up a
-  Flatpak copy of an app, which registers under the same name.
+  accessibility bus as ``Unnamed``, so a name match would be unreliable.
 - The window is closed with ``Shell.Eval`` ``delete()`` aimed at that process
   only, the same polite close request as Alt+F4 and the close the probe used.
 """
@@ -67,6 +66,8 @@ SHIPPED_APPS = {
             ("gnome-disks",), "Disks",
             (("toggle button", "Menu"), ("tree table", "")),
         ),
+        # Tour's and Tweaks' main windows have no accessible name in the
+        # probe's trees, so their controls identify them instead.
         # Ghostty registers as "Unnamed", and its window title is the shell's
         # working directory, so neither name is checked.
         ShippedApp(
@@ -74,8 +75,6 @@ SHIPPED_APPS = {
             (), None,
             (("button", "New Split"), ("toggle button", "View Open Tabs")),
         ),
-        # Tour's and Tweaks' main windows have no accessible name in the
-        # probe's trees, so their controls identify them instead.
         ShippedApp(
             "Tour", "gnome-tour", "org.gnome.Tour.desktop",
             ("gnome-tour",), None,

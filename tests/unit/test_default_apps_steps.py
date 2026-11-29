@@ -112,9 +112,9 @@ class TestAppTable:
     def test_values_read_from_the_probe_trees(self, mod):
         disks = mod.SHIPPED_APPS["Disks"]
         assert (disks.command, disks.app_names, disks.window_name) == ("gnome-disks", ("gnome-disks",), "Disks")
-        assert mod.SHIPPED_APPS["Tour"].window_name is None
         assert mod.SHIPPED_APPS["Ghostty"].app_names == ()
         assert ("button", "Start") in mod.SHIPPED_APPS["Tour"].controls
+        assert ("label", "Appearance") in mod.SHIPPED_APPS["Tweaks"].controls
 
 
 class TestParsePids:
@@ -158,8 +158,8 @@ class TestMatchWindow:
 
     def test_wrong_application_name(self, mod):
         app = mod.SHIPPED_APPS["Disks"]
-        window, problems = mod.match_window(app, Node("application", "papers", children=[_window(app)]))
-        assert window is None and "accessible application name 'papers'" in problems[0]
+        window, problems = mod.match_window(app, Node("application", "gnome-tweaks", children=[_window(app)]))
+        assert window is None and "accessible application name 'gnome-tweaks'" in problems[0]
 
     def test_wrong_window_name(self, mod):
         app = mod.SHIPPED_APPS["Disks"]
@@ -173,16 +173,16 @@ class TestMatchWindow:
         assert window is None and "[('label', \"Let's Begin\")]" in problems[0]
 
     def test_a_hidden_control_does_not_count(self, mod):
-        app = mod.SHIPPED_APPS["Tweaks"]
+        app = mod.SHIPPED_APPS["Disks"]
         frame = _window(app)
         frame.children[0].children[1].showing = False
-        window, _problems = mod.match_window(app, Node("application", "gnome-tweaks", children=[frame]))
+        window, _problems = mod.match_window(app, Node("application", "gnome-disks", children=[frame]))
         assert window is None
 
     def test_hidden_window_is_not_a_window(self, mod):
-        app = mod.SHIPPED_APPS["Tweaks"]
-        window, problems = mod.match_window(app, Node("application", "gnome-tweaks", children=[_window(app, showing=False)]))
-        assert window is None and problems == ["'gnome-tweaks' has no showing window"]
+        app = mod.SHIPPED_APPS["Disks"]
+        window, problems = mod.match_window(app, Node("application", "gnome-disks", children=[_window(app, showing=False)]))
+        assert window is None and problems == ["'gnome-disks' has no showing window"]
 
     def test_ghostty_accepts_any_application_and_window_name(self, mod):
         app = mod.SHIPPED_APPS["Ghostty"]

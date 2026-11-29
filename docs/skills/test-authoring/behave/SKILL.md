@@ -414,8 +414,8 @@ The CI runs behave with `--tags ~quarantine`, so quarantined scenarios are skipp
 - Screen lock: GNOME 50 headless QEMU — lock screen doesn't engage within 10s
 
 PDF/PNG/video checks are active after #529: `projectbluefin/common` ships
-`/etc/xdg/mimeapps.list` with Papers/Loupe/Showtime defaults. The video allow-set
-already accepts `org.gnome.Showtime.desktop`; keep these regression checks active.
+`/etc/xdg/mimeapps.list` with Papers/Loupe/Showtime defaults. For Flatpak-delivered
+handlers (Dakota's Papers) assert the shipped default: [flatpak-permissions](references/flatpak-permissions.md#flatpak-delivered-image-apps).
 
 **common-a/b:** 13 scenarios in dconf, flatpak, immutable, polkit (#531)
 - Flatpak: /var/lib/flatpak not preserved from OCI build; flatpak-preinstall.service masked in CI
