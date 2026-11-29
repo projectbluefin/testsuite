@@ -38,7 +38,9 @@ defaults, including its eleven default-enabled GNOME Shell extensions
 scenarios (the default-enabled half of `dakota_extensions.feature`), and
 `@bluefin_classic` skips scenarios that assert Bluefin-classic defaults, such as
 `bluefin_new_extensions.feature` and `copyous_stress.feature`. Utah keeps
-running every other `@bluefin` scenario. When a Bluefin scenario asserts an
+running every other `@bluefin` scenario. To assert something only Utah ships, tag
+the scenario `@bluefin` inside a `@dakota_family` feature: Dakota skips it and
+Utah runs it (`dakota_extension_set.feature`). When a Bluefin scenario asserts an
 extension is *enabled* by default, check Dakota's
 `disable-ext-validator.bst`; if the extension is not in it, tag the scenario
 `@bluefin_classic`.
