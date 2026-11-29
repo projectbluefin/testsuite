@@ -22,9 +22,9 @@ Feature: Desktop apps the image ships
     * the "Disk Usage Analyzer" app that the image ships opens its window and closes
 
   # Dakota replaced its native Papers build with the org.gnome.Papers Flathub
-  # app (projectbluefin/dakota#1914). flatpak-preinstall.service is masked in
-  # CI, so the scenario uses the same system Flatpak the harness installs for
-  # the MIME checks; on a real boot the image's preinstall provides it.
+  # app (projectbluefin/dakota#1914). The check requires the image's own
+  # preinstall.d to declare the app, then launches the system Flatpak the
+  # harness installs, because CI masks flatpak-preinstall.service.
   @retry @apps @dakota_only @sla_15s
   Scenario: Papers opens its window and closes on Dakota
     * the "Papers" app that the image ships opens its window and closes

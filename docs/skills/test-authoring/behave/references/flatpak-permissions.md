@@ -55,6 +55,10 @@ preinstalls (projectbluefin/dakota#1914). A test that looks for
 fails even though the image ships the app.
 
 - Check `flatpak info <app-id>`, not the native launcher path.
+- Also require the image's `preinstall.d` to declare the app id. CI installs
+  its own copy of the app, so `flatpak info` alone passes even if the image
+  stopped shipping it. `declared_preinstalls` in `scripts/startup_lane.py`
+  parses those files (`/etc` overrides `/usr` by file name).
 - Launch with the existing `("flatpak", "<app-id>")` target in
   `tests/shared/app_support.py`.
 - Find the process with `flatpak ps --columns=application,pid` as well as

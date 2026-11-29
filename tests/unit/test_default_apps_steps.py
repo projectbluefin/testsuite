@@ -91,6 +91,12 @@ def _window(app, name=None, controls=None, showing=True):
     return Node("frame", app.window_name if name is None else name, showing, [Node("panel", "", True, inner)])
 
 
+def _preinstall_dump(*refs, path="/usr/share/flatpak/preinstall.d/10-apps.preinstall"):
+    """Collector output for one preinstall.d file declaring these refs."""
+    groups = "".join(f"[Flatpak Preinstall {ref}]\nBranch={branch}\n" for ref, branch in refs)
+    return f"@@ preinstall-file {path}\n{groups}"
+
+
 def _ctx():
     ctx = MagicMock()
     ctx.scenario.skip = MagicMock()
@@ -172,13 +178,37 @@ class TestShipped:
             with pytest.raises(AssertionError, match="Tweaks is not installed.*org.gnome.tweaks.desktop"):
                 mod._assert_shipped(mod.SHIPPED_APPS["Tweaks"])
 
-    def test_papers_is_shipped_when_its_flatpak_is_installed(self, mod):
+    def test_image_preinstalls_reads_both_preinstall_dirs(self, mod):
         with patch.object(mod, "_run_host", return_value=("", 0, "")) as run_host:
-            mod._assert_shipped(mod.SHIPPED_APPS["Papers"])
-        assert run_host.call_args.args[0] == "flatpak info org.gnome.Papers"
+            mod.image_preinstalls()
+        command = run_host.call_args.args[0]
+        assert "/usr/share/flatpak/preinstall.d" in command
+        assert "/etc/flatpak/preinstall.d" in command
 
-    def test_papers_fails_when_neither_native_nor_flatpak_is_present(self, mod):
-        with patch.object(mod, "_run_host", return_value=("", 1, "")):
+    def test_image_preinstalls_parses_the_collector_blocks(self, mod):
+        dump = _preinstall_dump(("org.gnome.Papers", "stable"))
+        with patch.object(mod, "_run_host", return_value=(dump, 0, "")):
+            assert mod.image_preinstalls() == {"org.gnome.Papers": "stable"}
+
+    def test_papers_is_shipped_when_the_image_declares_its_flatpak(self, mod):
+        dump = _preinstall_dump(("org.gnome.Papers", "stable"))
+        with patch.object(mod, "_run_host", side_effect=[(dump, 0, ""), ("", 0, "")]) as run_host:
+            mod._assert_shipped(mod.SHIPPED_APPS["Papers"])
+        assert [call.args[0] for call in run_host.call_args_list][1] == "flatpak info org.gnome.Papers"
+
+    def test_papers_fails_when_the_image_does_not_declare_the_flatpak(self, mod):
+        # CI installs its own copy, so the Flatpak is present on a harness
+        # install; only the image's preinstall.d can show it still ships.
+        with patch.object(mod, "_run_host", side_effect=[("", 0, ""), ("", 0, ""), ("", 1, ""), ("", 1, "")]):
+            with pytest.raises(
+                AssertionError,
+                match="Papers is not installed.*flatpak preinstall.d entry for org.gnome.Papers",
+            ):
+                mod._assert_shipped(mod.SHIPPED_APPS["Papers"])
+
+    def test_papers_fails_when_declared_but_not_installed(self, mod):
+        dump = _preinstall_dump(("org.gnome.Papers", "stable"))
+        with patch.object(mod, "_run_host", side_effect=[(dump, 0, ""), ("", 1, ""), ("", 1, ""), ("", 1, "")]):
             with pytest.raises(
                 AssertionError,
                 match="Papers is not installed.*org.gnome.Papers.desktop.*papers command.*org.gnome.Papers Flatpak",
@@ -189,7 +219,7 @@ class TestShipped:
         with patch.object(
             mod,
             "_run_host",
-            side_effect=[("", 1, ""), ("", 0, ""), ("", 0, "")],
+            side_effect=[("", 0, ""), ("", 1, ""), ("", 0, ""), ("", 0, "")],
         ):
             mod._assert_shipped(mod.SHIPPED_APPS["Papers"])
 
@@ -257,6 +287,16 @@ class TestWindowPoll:
         mod.tree.root.applications = MagicMock(return_value=[atspi_app])
         assert mod._apps_of({99}, mod.SHIPPED_APPS["Papers"]) == [atspi_app]
         assert mod._apps_of({99}) == []
+
+    def test_a_flatpak_app_without_names_does_not_match_every_tree(self, mod):
+        mod.tree.root.applications = MagicMock(return_value=[
+            Node("application", "Unnamed", pid=2),
+            Node("application", "something-else", pid=3),
+        ])
+        nameless = mod.ShippedApp(
+            "Nameless", "nameless", "org.example.Nameless.desktop", (), None, (), flatpak_id="org.example.Nameless"
+        )
+        assert mod._apps_of({99}, nameless) == []
 
 
 class TestCloseJs:

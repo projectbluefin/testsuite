@@ -19,6 +19,9 @@ Why it does not reuse ``gnome_apps_steps._launch_targets_assert_and_close``:
   (projectbluefin/dakota#1914). Apps with a ``flatpak_id`` are launched through
   ``flatpak run`` and found through ``flatpak ps`` as well as ``pgrep``, because
   the sandboxed process name is not guaranteed to match the launcher command.
+  CI masks ``flatpak-preinstall.service`` and installs its own copy of those
+  apps, so an installed Flatpak counts as shipped only when the image's
+  ``preinstall.d`` also asks for it.
 - The app is found by process id, not by name. Ghostty 1.4 registers on the
   accessibility bus as ``Unnamed``, so a name match would be unreliable.
 - The window is closed with ``Shell.Eval`` ``delete()`` aimed at that process
@@ -38,6 +41,7 @@ except Exception:  # noqa: BLE001
     tree = None  # type: ignore[assignment]
 
 from app_support import describe_subtree, launch_background, stop_app_instances
+from scripts.startup_lane import declared_preinstalls, parse_sections
 from steps.steps import _run_host, _shell_eval
 
 FRAME_ROLES = {"frame", "filler"}
@@ -168,18 +172,48 @@ def missing_parts(app: ShippedApp, desktop_rc: int, command_rc: int) -> list[str
     return missing
 
 
+PREINSTALL_DUMP = """for dir in /usr/share/flatpak/preinstall.d /etc/flatpak/preinstall.d; do
+  for f in "$dir"/*.preinstall; do
+    [ -f "$f" ] || continue
+    printf '@@ preinstall-file %s\\n' "$f"
+    cat "$f"
+  done
+done"""
+
+
+def image_preinstalls() -> dict[str, str]:
+    """{ref: branch} the refs the image's own preinstall.d asks flatpak to install.
+
+    The guest reads the files the way ``scripts/startup_lane_collect.sh`` does,
+    so ``/etc`` files override ``/usr`` ones of the same name as
+    flatpak-preinstall(5) specifies.
+    """
+    out, _rc, _err = _run_host(PREINSTALL_DUMP, timeout=15)
+    return declared_preinstalls(parse_sections(out))
+
+
 def _assert_shipped(app: ShippedApp) -> None:
+    declared: dict[str, str] = {}
     if app.flatpak_id:
+        declared = image_preinstalls()
         _out, flatpak_rc, _err = _run_host(
             f"flatpak info {shlex.quote(app.flatpak_id)}", timeout=10
         )
-        if flatpak_rc == 0:
+        # CI masks flatpak-preinstall.service and installs its own copy of the
+        # app, so an installed Flatpak alone proves nothing about the image.
+        # Accept it only when the image also asks for it at first boot.
+        if app.flatpak_id in declared and flatpak_rc == 0:
             return
     _out, desktop_rc, _err = _run_host(f"test -f /usr/share/applications/{shlex.quote(app.desktop_id)}", timeout=10)
     _out, command_rc, _err = _run_host(f"command -v {shlex.quote(app.command)} >/dev/null", timeout=10)
     missing = missing_parts(app, desktop_rc, command_rc)
     if app.flatpak_id and missing:
-        missing.append(f"the {app.flatpak_id} Flatpak")
+        # An older image still ships the native build, which the checks above
+        # already accept; only say what is wrong with the Flatpak delivery.
+        if app.flatpak_id in declared:
+            missing.append(f"the {app.flatpak_id} Flatpak")
+        else:
+            missing.append(f"a flatpak preinstall.d entry for {app.flatpak_id}")
     assert not missing, (
         f"{app.label} is not installed as the image ships it: missing {' and '.join(missing)}"
     )
@@ -260,7 +294,9 @@ def _apps_of(pids: set[int], app: ShippedApp | None = None) -> list:
         for atspi_app in apps:
             if atspi_app in matches:
                 continue
-            if not app.app_names or _name(atspi_app) in app.app_names:
+            # Only a known name may claim a second tree; with no names at all
+            # every application would match and any window would be accepted.
+            if app.app_names and _name(atspi_app) in app.app_names:
                 matches.append(atspi_app)
     return matches
 
