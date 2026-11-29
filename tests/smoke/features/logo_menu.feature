@@ -34,9 +34,11 @@ Feature: Bluefin logo menu entries
   # Install checks: /usr/bin/flatpak is checked in the Settings scenario;
   # chairlift-wrapper is a Homebrew cask installed at first login, so it is
   # not checked on a fresh VM.
-  @dakota_only
-  Scenario: Dakota's System Monitor, Extensions and Ask Bluefin entries
+  Scenario: Logo menu System Monitor entry opens MissionCenter
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command3" has value "('System Monitor', '/usr/bin/flatpak run io.missioncenter.MissionCenter', '', true)"
+
+  @dakota_only
+  Scenario: Dakota's Extensions and Ask Bluefin entries
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command7" has value "('Extensions', '/usr/bin/flatpak run com.mattjakeman.ExtensionManager', '', true)"
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command11" has value "('Ask Bluefin', '/home/linuxbrew/.linuxbrew/bin/chairlift-wrapper --ask-bluefin', '', true)"
 
@@ -47,8 +49,7 @@ Feature: Bluefin logo menu entries
     * VM command return code is "0"
 
   @bluefin
-  Scenario: Utah's System Monitor, Extensions, Documentation and Ask Bluefin entries
-    * Dconf path "/org/gnome/shell/extensions/custom-command-list/command3" has value "('System Monitor', '/usr/bin/flatpak run io.missioncenter.MissionCenter', '', true)"
+  Scenario: Utah's Extensions, Documentation and Ask Bluefin entries
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command7" has value "('Extensions', 'flatpak run com.mattjakeman.ExtensionManager', '', true)"
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command10" has value "('Documentation', 'xdg-open https://docs.projectbluefin.io/', '', true)"
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command11" has value "('Ask Bluefin', 'xdg-open https://ask.projectbluefin.io', '', true)"
