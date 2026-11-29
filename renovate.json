@@ -45,6 +45,12 @@
       "addLabels": ["kde", "runner"]
     },
     {
+      "description": "Python pins for the KDE runner wait until the release is three days old, the same window third-party Actions get. Renovate offered lxml 6.2.1 about three hours after PyPI published it, before every wheel had been uploaded, and the runner build failed (#1447). Scoped to pip so the runner's base-image digest still bumps without delay.",
+      "matchManagers": ["pip_requirements"],
+      "matchFileNames": ["container/requirements.kde-runner.txt"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
       "description": "Keep the VM jobs on Ubuntu 24.04: bootc's loopback install fails on 26.04 runners (#1123, #1131). Drop this once the install works there.",
       "matchDepNames": ["ubuntu"],
       "matchUpdateTypes": ["major"],
