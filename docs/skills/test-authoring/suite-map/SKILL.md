@@ -86,7 +86,7 @@ Which suites run on which image. Any bootc/ostree GNOME image can run via the Gi
 | `nvidia` | — | — | ✅ | — | — | — | — | GPU driver validation; NVIDIA variant only |
 | `flatcar` | — | — | — | — | — | — | ✅ | Flatcar OS boot and lifecycle |
 | `kde-smoke` | — | — | — | — | — | — | — | KDE Plasma harness proof-of-concept; Aurora-only, all scenarios `@informational` |
-| `chairlift` | — | — | — | ✅ | — | — | — | Control Center (ChairLift) on a freshly booted image; advisory: gates nothing, runs daily on `dakota:testing` (`chairlift-scheduled.yml`), and `e2e.yml` prepares its guest alone (#1326) |
+| `chairlift` | — | — | — | ✅ | — | — | — | Control Center (ChairLift) on a freshly booted image; advisory: gates nothing, runs daily on `dakota:testing` and `utah:testing` (`chairlift-scheduled.yml`), and `e2e.yml` prepares its guest alone (#1326) |
 
 **GitHub Action consumers**:
 ```yaml
@@ -107,7 +107,7 @@ Any bootc/ostree GNOME image can plug in `smoke` and `common` as a portable heal
 
 - All consumer repos should gate on the `smoke` suite only.
 - Nightly CI is gone; PR gates are now the only CI signal for promotion decisions.
-- The one scheduled `e2e.yml` run is the advisory `chairlift` suite (`chairlift-scheduled.yml`, daily on `dakota:testing`). It says nothing about promotion; a failure opens one alert issue.
+- The one scheduled `e2e.yml` run is the advisory `chairlift` suite (`chairlift-scheduled.yml`, daily on `dakota:testing` and `utah:testing`, one job each). It says nothing about promotion; a failure on either image opens one alert issue.
 - `e2e.yml` now caches OCI layers by image digest to speed repeated runs.
 - For workflow internals, cache behavior, and troubleshooting, see [`docs/skills/ci-ops/e2e-workflow/SKILL.md`](../../ci-ops/e2e-workflow/SKILL.md).
 
@@ -142,7 +142,7 @@ Set `image` (e.g. `ghcr.io/projectbluefin/dakota:latest`), `suites: lifecycle`, 
 |---|---|
 | `@smoke_suite` | Runs as part of the standard smoke suite |
 | `@bluefin` | Scenario runs on Bluefin-family image names (`bluefin`, `bazzite`, `utah`, `common`); common also runs shared contract scenarios on Dakota, while smoke and common read `BASE_IMAGE` before `IMAGE`, so composed runs keep their family |
-| `@dakota_only` | Scenario runs only when the image name contains `dakota`; smoke and common read `BASE_IMAGE` before `IMAGE`. Only the image **name** is matched, so the `projectbluefin` org name cannot false-positive |
+| `@dakota_only` | Scenario runs only when the image name contains `dakota`; smoke, common and chairlift read `BASE_IMAGE` before `IMAGE`. Only the image **name** is matched, so the `projectbluefin` org name cannot false-positive. In chairlift it marks controls Control Center offers only where the image has a counterpart to switch to (the stable/testing switch, Game Mode); Utah publishes neither, and an unknown image runs the scenario rather than hide it |
 | `@dakota_family` | Smoke scenario runs only on Dakota-family image names (`dakota`, `utah`): images that follow Dakota's desktop defaults, such as its default-enabled extension set. Keep Dakota-specific UUIDs or content under `@dakota_only`; content Utah ships too, such as bling's `syncthing-toggle@projectbluefin.io` and its `start-stop-only` default, belongs under `@dakota_family` |
 | `@bluefin_classic` | Scenario asserts Bluefin-classic defaults or content and skips on Dakota-family images in smoke (Dakota and Utah) but only on Dakota in common, which does not skip on Utah. Utah is in both families, so a plain `@bluefin` scenario still runs there |
 | `@dx_only` / `@developer_suite` | DX variant only |

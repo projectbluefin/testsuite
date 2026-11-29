@@ -10,6 +10,7 @@ from qecore.sandbox import TestSandbox
 from qecore.common_steps import *  # noqa: F401,F403
 
 from tests.shared.failed_setup import record_failed_setup
+from tests.shared.image_family import image_under_test, is_dakota_image
 from tests.shared.ssh_config import populate_ssh_context
 
 try:
@@ -92,6 +93,17 @@ def before_scenario(context, scenario) -> None:
         except TypeError:
             scenario.skip()
         print(f"Skipping {scenario.name}: failed_setup set", flush=True)
+        return
+    # Control Center offers the stable/testing switch and Game Mode only on an
+    # image it knows a counterpart for. Utah publishes neither, so those rows
+    # are inert there. An unknown image runs the scenario rather than hide it.
+    image = image_under_test(getattr(context.config, "userdata", None))
+    if "dakota_only" in _tags(scenario) and image and not is_dakota_image(image):
+        try:
+            scenario.skip(reason=f"@dakota_only scenario on a non-Dakota image ({image})")
+        except TypeError:
+            scenario.skip()
+        print(f"Skipping {scenario.name}: @dakota_only on a non-Dakota image", flush=True)
         return
     context.scenario = scenario
     configure_screenshot_context(context, SUITE_NAME, scenario.name)

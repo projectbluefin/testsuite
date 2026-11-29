@@ -20,7 +20,8 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "chairlift-scheduled.yml"
-TITLE = "chairlift suite failing on dakota:testing"
+TITLE = "chairlift suite failing"
+IMAGES = ["ghcr.io/projectbluefin/dakota:testing", "ghcr.io/projectbluefin/utah:testing"]
 
 
 @pytest.fixture(scope="module")
@@ -40,11 +41,14 @@ def test_runs_daily_and_on_dispatch_only(workflow):
     assert workflow["permissions"] == {}
 
 
-def test_boots_the_chairlift_suite_on_dakota_testing_through_e2e(workflow):
+def test_boots_the_chairlift_suite_on_each_testing_image_through_e2e(workflow):
     suite = workflow["jobs"]["suite"]
     assert suite["uses"] == "./.github/workflows/e2e.yml"
     assert suite["with"]["suites"] == "chairlift"
-    assert suite["with"]["image"] == "ghcr.io/projectbluefin/dakota:testing"
+    # One job per image, and one image failing never cancels the other.
+    assert suite["strategy"] == {"fail-fast": False, "matrix": {"image": IMAGES}}
+    assert suite["with"]["image"] == "${{ matrix.image }}"
+    assert suite["name"] == "chairlift on ${{ matrix.image }}"
     assert suite["with"]["test_ref"] == "${{ github.sha }}"
     # The raw image whatever E2E_COMPOSE_IMAGE says.
     assert suite["with"]["compose_image"] is False
@@ -96,7 +100,10 @@ def _issue(number, title=TITLE, pull_request=False, user="github-actions[bot]"):
 
 
 JOBS = [[{"jobs": [
-    {"name": "Run chairlift", "html_url": "https://x/job/1", "conclusion": "failure"},
+    {"name": "chairlift on ghcr.io/projectbluefin/utah:testing / Run chairlift",
+     "html_url": "https://x/job/1", "conclusion": "failure"},
+    {"name": "chairlift on ghcr.io/projectbluefin/dakota:testing / Run chairlift",
+     "html_url": "https://x/job/3", "conclusion": "success"},
     {"name": "Resolve test matrix", "html_url": "https://x/job/2", "conclusion": "success"},
 ]}]]
 
@@ -135,7 +142,9 @@ def test_first_failure_opens_one_labelled_issue(workflow, tmp_path):
     creates = [w for w in writes if w.startswith("issue create")]
     assert len(creates) == 1 and f"--title {TITLE}" in creates[0]
     assert "Needs a maintainer:" in creates[0] and "gates nothing" in creates[0]
-    assert "[Run chairlift](https://x/job/1) (failure)" in creates[0]
+    assert ("[chairlift on ghcr.io/projectbluefin/utah:testing / Run chairlift](https://x/job/1) (failure)"
+            in creates[0])
+    assert "dakota:testing / Run chairlift" not in creates[0]
     assert "Resolve test matrix" not in creates[0]
     assert "issue edit 321 --add-label kind/bug" in writes
     assert "issue edit 321 --add-label needs-human" in writes
@@ -155,7 +164,7 @@ def test_a_pass_closes_the_open_issue_with_a_comment(workflow, tmp_path):
     proc, writes, _ = _run_alert(workflow, tmp_path, "success", [_issue(12)])
     assert proc.returncode == 0
     assert len(writes) == 1
-    assert writes[0].startswith("issue close 12 --comment The chairlift suite passed on dakota:testing again")
+    assert writes[0].startswith("issue close 12 --comment The chairlift suite passed on every image again")
 
 
 def test_an_issue_someone_else_opened_with_the_title_is_left_alone(workflow, tmp_path):
