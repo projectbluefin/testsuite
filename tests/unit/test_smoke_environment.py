@@ -181,6 +181,40 @@ def test_before_all_keeps_variant_defaults_without_qecore(monkeypatch):
     [
         ("ghcr.io/projectbluefin/dakota-common:e2e-pr-1745-abc123", True),
         ("ghcr.io/projectbluefin/dakota:testing", False),
+    ],
+)
+def test_qecore_less_run_still_skips_uupd_check_on_composed_image(
+    monkeypatch, image, expected_skip,
+):
+    """#1404: the composed-image skip must not depend on qecore."""
+    _setup_stubs()
+    env = importlib.import_module("tests.smoke.features.environment")
+    sys.modules["steps.steps"]._run_host = MagicMock()
+    monkeypatch.setattr(env, "_QECORE_AVAILABLE", False)
+    monkeypatch.delenv("IMAGE", raising=False)
+    monkeypatch.setenv("BASE_IMAGE", image)
+    context = SimpleNamespace(failed_setup=None)
+
+    with patch("time.sleep"), \
+         patch("tests.shared.ssh_config.populate_ssh_context"), \
+         patch("builtins.open", MagicMock()):
+        env.before_all(context)
+
+    assert context.is_composed_common_image is expected_skip
+    scenario = MagicMock(
+        tags=["health", "uupd", "skip_common_composed"],
+        effective_tags=["health", "uupd", "skip_common_composed"],
+    )
+    with patch("tests.shared.quarantine.skip_quarantine", return_value=False):
+        env.before_scenario(context, scenario)
+    assert scenario.skip.called is expected_skip
+
+
+@pytest.mark.parametrize(
+    ("image", "expected_skip"),
+    [
+        ("ghcr.io/projectbluefin/dakota-common:e2e-pr-1745-abc123", True),
+        ("ghcr.io/projectbluefin/dakota:testing", False),
         ("ghcr.io/projectbluefin/utah@sha256:abc123", False),
     ],
 )
