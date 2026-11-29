@@ -1,7 +1,7 @@
 ---
 name: dx-only-image-skipping
 version: "1.0"
-last_updated: "2026-07-30"
+last_updated: "2026-11-29"
 id: dx-only-image-skipping
 one_line_purpose: Skip the dx suite's @dx_only scenarios on non-developer-edition images.
 entry_point: docs/skills/test-authoring/references/dx-only-image-skipping/SKILL.md
@@ -42,9 +42,9 @@ failed to start, which hid the gap; #1335 made the v1 gate boot the dx suite on
 1. **Decide from the image name**, the way other image skips do, in
    `tests/shared/dx_image.py`:
    * `image_under_test()` reads `BASE_IMAGE` before `IMAGE` — `BASE_IMAGE` holds
-     the real image when CI wraps it in a `testsuite-e2e` build. (It imports the
-     shared `image_under_test()` from `tests/shared/image_family.py` when that
-     module exists, and falls back to its own copy otherwise.)
+     the real image when CI wraps it in a `testsuite-e2e` build. Both it and
+     `image_name()` are the shared helpers from `tests/shared/image_family.py`,
+     re-exported here.
    * `is_developer_edition_image(image)` returns True only when the *name*
      component ends in `-dx`. Match the name, not the full URL: the `projectbluefin`
      org must never read as a `-dx` match.
@@ -68,8 +68,8 @@ failed to start, which hid the gap; #1335 made the v1 gate boot the dx suite on
   contains `bluefin`; a naive substring check misfires.
 - Do not put this logic in `tests/shared/image_family.py` if an open PR already
   owns that file — keep concurrent PRs on disjoint files. A dedicated module
-  (`tests/shared/dx_image.py`) with a fallback import avoids the conflict and
-  still uses the shared helper once it is merged.
+  (`tests/shared/dx_image.py`) re-exports the shared helpers and adds only the
+  DX-specific `is_developer_edition_image` decision.
 - The skip must read `effective_tags` when present, like the other skips, so a
   scenario's inherited feature tags are seen.
 

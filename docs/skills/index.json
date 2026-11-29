@@ -87,7 +87,7 @@
       ],
       "description": "How the dx suite skips its @dx_only developer-edition scenarios on every image that is not a developer-edition image (name ending in -dx), so a standard image that ships no developer edition (for example Dakota) stays green instead of failing on tools it was never meant to have.",
       "version": "1.0",
-      "last_updated": "2026-07-30",
+      "last_updated": "2026-11-29",
       "doc_type": "pattern"
     },
     {
