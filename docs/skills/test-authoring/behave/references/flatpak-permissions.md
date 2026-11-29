@@ -82,3 +82,12 @@ needed:
   it. Read the compiled default with
   `GSETTINGS_BACKEND=memory gsettings get org.gnome.shell enabled-extensions` (ignores
   user dconf) and skip when the image does not enable it.
+
+## Native app swapped for a Flatpak preinstall (#1436)
+
+When an image swaps a native app for a Flatpak preinstall (Dakota's Papers and
+Disk Usage Analyzer, projectbluefin/dakota#1914), assert the image's
+`[Flatpak Preinstall <id>]` line in `/usr/share/flatpak/preinstall.d`, not an
+installed app: CI masks `flatpak-preinstall.service`. A Flatpak MIME handler's
+desktop file lives in `/var/lib/flatpak/exports/share/applications`, so a
+fallback that only searches `/usr/share/applications` misses it.
