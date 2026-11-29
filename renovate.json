@@ -65,9 +65,10 @@
       ]
     },
     {
-      "description": "build-runner.yml, build-kde-runner.yml, e2e.yml are human-merge paths in the hive. Give their updates their own branches, so a pin-only update to them is a PR of its own that the hive's pin-only exception can merge, instead of being held with other workflows. Renovate doesn't merge these updates itself, because its own merge would skip the hive's hold on these files. The hive merges a pin-only update, and anything else, a major included, waits for a person.",
+      "description": "build-runner.yml, build-kde-runner.yml, e2e.yml are human-merge paths in the hive. Give their updates their own branches, so a pin-only update to them is a PR of its own that the hive's pin-only exception can merge, instead of being held with other workflows. Renovate doesn't merge these updates itself, because its own merge would skip the hive's hold on these files. The hive merges a pin-only update, and anything else, a major included, waits for a person. The commit message suffix marks this PR in the list, so it isn't mistaken for the grouped actions bump that mentions the same digest (#1438).",
       "matchFileNames": [".github/workflows/build-runner.yml", ".github/workflows/build-kde-runner.yml", ".github/workflows/e2e.yml"],
       "additionalBranchPrefix": "human-merge-paths-",
+      "commitMessageSuffix": "(human-merge workflows)",
       "automerge": false
     },
     {

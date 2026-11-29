@@ -44,3 +44,28 @@ def test_kde_runner_requirements_needs_the_explicit_pattern():
     path = "container/requirements.kde-runner.txt"
     assert not re.search(DEFAULT_PIP_PATTERN, path)
     assert _matched(path)
+
+
+def _rule_with_branch_prefix(prefix: str) -> dict:
+    matches = [
+        rule
+        for rule in CONFIG.get("packageRules", [])
+        if rule.get("additionalBranchPrefix") == prefix
+    ]
+    assert len(matches) == 1, (
+        f"expected exactly one packageRules entry with additionalBranchPrefix "
+        f"{prefix!r}, found {len(matches)}"
+    )
+    return matches[0]
+
+
+def test_human_merge_workflow_rule_sets_a_commit_message_suffix():
+    # The human-merge workflow bump and the grouped actions bump can carry the
+    # same digest in their titles. The suffix tells the two apart in the PR
+    # list (#1438). Renovate appends it to both the commit message and the title.
+    rule = _rule_with_branch_prefix("human-merge-paths-")
+    suffix = rule.get("commitMessageSuffix")
+    assert isinstance(suffix, str) and suffix.strip(), (
+        "the human-merge-paths rule needs a non-empty commitMessageSuffix so its "
+        "PR title is distinct"
+    )
