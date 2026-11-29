@@ -80,7 +80,7 @@ def before_all(context):
     from tests.shared.dx_image import image_under_test, is_developer_edition_image
 
     context.is_developer_edition_image = is_developer_edition_image(
-        image_under_test()
+        image_under_test(context.config.userdata)
     )
     context.sandbox = None
     context.shell = None
@@ -115,7 +115,7 @@ def before_scenario(context, scenario):
     if not getattr(context, "is_developer_edition_image", False) and "dx_only" in scenario_tags:
         from tests.shared.dx_image import image_under_test as _dx_image_under_test
 
-        scenario.skip(f"not a developer-edition image ({_dx_image_under_test() or 'unknown'})")
+        scenario.skip(f"not a developer-edition image ({_dx_image_under_test(context.config.userdata) or 'unknown'})")
         return
     # @requires_cached_image scenarios assume their image is already in the
     # VM's podman store; running one without it would pull from the registry

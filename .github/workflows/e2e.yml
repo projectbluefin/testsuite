@@ -2408,15 +2408,15 @@ jobs:
           # image under test (plasmashell --version, /etc/os-release).
           SKIP_REASON: ${{ steps.kde_webdriver.outputs.skip_reason }}
         run: |
-          # smoke-firefox skips its only scenario on images that ship Firefox
-          # only as a Flatpak (#924); an all-skipped run is a pass there. The
-          # dx suite skips every scenario on a non-developer-edition image: each
-          # scenario is @dx_only, so a standard image (for example Dakota, which
-          # the VM/v1 checks boot on) has nothing to run (#1409). That all-skip
-          # is a graceful pass too; the failed-setup marker still fails a real
-          # before_all error, because assert_passed.py checks it first.
-          ALLOW=()
-          if [[ "${SUITE}" == "smoke-firefox" || "${SUITE}" == "dx" ]]; then
+          # smoke-firefox skips its only scenario on Flatpak-only-Firefox images
+          # (#924); an all-skipped run is a pass there. The dx suite skips every
+          # scenario on a non-developer-edition image (each is @dx_only), so an
+          # all-skip is a graceful pass there too. On a -dx image the scenarios
+          # must run (#1401 acceptance), so a full skip means detection
+          # regressed and must not be passed as green.
+          img_name="${BASE_IMAGE##*/}"; img_name="${img_name%%[:@]*}"
+          if [[ "${SUITE}" == "smoke-firefox" ]] ||
+             { [[ "${SUITE}" == "dx" ]] && [[ ! "${img_name}" == *-dx ]]; }; then
             ALLOW=(--allow-all-skipped)
           fi
           python3 scripts/assert_passed.py results/results.json \

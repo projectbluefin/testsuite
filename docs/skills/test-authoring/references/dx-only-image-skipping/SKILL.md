@@ -54,11 +54,18 @@ failed to start, which hid the gap; #1335 made the v1 gate boot the dx suite on
    ```python
    scenario_tags = set(getattr(scenario, "effective_tags", scenario.tags))
    if not getattr(context, "is_developer_edition_image", False) and "dx_only" in scenario_tags:
-       scenario.skip(f"not a developer-edition image ({image_under_test() or 'unknown'})")
+       scenario.skip(f"not a developer-edition image ({image_under_test(context.config.userdata) or 'unknown'})")
        return
    ```
-3. **An all-skipped dx run is green**: `scripts/all_skipped.py` treats a fully
-   skipped suite as a pass.
+3. **An all-skipped dx run is green only on non-developer-edition images**:
+   `scripts/all_skipped.py` only relaxes the screenshot-promotion step
+   (`.github/workflows/e2e.yml`). The pass/fail verdict is
+   `scripts/assert_passed.py`, which fails on `passed == 0` unless it is passed
+   `--allow-all-skipped`. `e2e.yml` grants that flag to the `dx` suite only when
+   the image under test is not a developer-edition image (its name does not end
+   in `-dx`, the same name-only rule `is_developer_edition_image` uses). On a
+   `-dx` image the scenarios must run, so a full skip is a detection regression
+   and must not be passed as green.
 4. **Keep the failed-setup marker**: the desktop-not-starting failure (from #1335)
    still fails the job — the skip above only applies to `@dx_only` scenarios.
 
