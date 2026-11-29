@@ -20,6 +20,7 @@ from tests.shared.failed_setup import record_failed_setup, write_failed_setup_ma
 from tests.shared.image_family import (
     image_under_test,
     is_bluefin_image,
+    is_composed_common_image,
     is_dakota_family_image,
     is_dakota_image,
 )
@@ -334,10 +335,14 @@ def _detect_image_family(context) -> None:
         context.is_bluefin_image = is_bluefin_image(image_ref)
         context.is_dakota_image = is_dakota_image(image_ref)
         context.is_dakota_family_image = is_dakota_family_image(image_ref)
+        # Common's composed candidate image overlays Common's own files on its
+        # base image, so the shipped uupd timer check must skip there (#1404).
+        context.is_composed_common_image = is_composed_common_image(image_ref)
     else:
         context.is_bluefin_image = True  # default to Bluefin when no image is known
         context.is_dakota_image = False
         context.is_dakota_family_image = False
+        context.is_composed_common_image = False
 
 
 def before_all(context) -> None:
@@ -348,6 +353,10 @@ def before_all(context) -> None:
     # context.ssh_key/ssh_user/vm_ip — populate them from userdata/env.
     from tests.shared.ssh_config import populate_ssh_context
     populate_ssh_context(context)
+
+    # Variant gates only read the image ref, so set them before the qecore
+    # branch: container lanes without qecore still skip variant-tagged scenarios.
+    _detect_image_family(context)
 
     # Give GDM/GNOME Shell time to start the session
     time.sleep(5)
@@ -533,8 +542,6 @@ def before_all(context) -> None:
     else:
         print("WARNING: clock/system toggles not found after 15s — proceeding anyway", flush=True)
 
-    _detect_image_family(context)
-
     try:
         context.optional_scenario_availability = {
             tag: launch_target_available(targets)
@@ -654,6 +661,21 @@ def before_scenario(context, scenario) -> None:
                 scenario.skip()
             print(f"Skipping {scenario.name}: @dakota_only on non-Dakota image", flush=True)
             return
+
+    # Common's composed candidate image copies Common's own uupd timer over the
+    # base image's, so the check on the shipped timer cannot pass there (#1404).
+    if "skip_common_composed" in scenario_tags and getattr(
+        context, "is_composed_common_image", False
+    ):
+        try:
+            scenario.skip(
+                "Skipping the shipped-uupd check on Common's composed candidate "
+                "image: Common's own timer and config win there"
+            )
+        except TypeError:
+            scenario.skip()
+        print(f"Skipping {scenario.name}: @skip_common_composed on Common's composed image", flush=True)
+        return
 
     # Bluefin-classic and Dakota-family desktop defaults differ (for example
     # the default-enabled GNOME Shell extension set), so each side's

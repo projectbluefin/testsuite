@@ -22,11 +22,28 @@ the image-name component, not the org: `projectbluefin` contains `bluefin`, so a
 URL-wide check would select Bluefin scenarios on Dakota.
 
 Bluefin-family names are `bluefin`, `bazzite`, `utah`, and `common`. Common's PR
-e2e image is named `common`, but it overlays common's `shared` and `bluefin`
+and post-merge E2E image is named `dakota-common` (`common` before
+projectbluefin/testsuite#1262), and it overlays Common's `shared` and `bluefin`
 trees onto its base image. Utah is Bluefin built on Fedora Hummingbird. Dakota
 remains separate and selects `@dakota_only` scenarios. Use `@bluefin_classic`
 for a common-suite assertion that Dakota deliberately does not ship, such as a
 Bluefin-only MIME handler or ujust recipe.
+
+## Composed candidates replace the base image's files
+
+A composed candidate is not the shipped image, even though `/etc/os-release`
+still reports the base image's `IMAGE_ID`. Common's PR and post-merge E2E copy
+Common's own `system_files` over `dakota:testing`, so Common's versions of the
+files win: for example its `uupd.timer` fires at `00,06,12,18:00` and its
+`/etc/uupd/config.json` has no `checks` key, while Dakota ships a 04:00 timer
+and `checks.hardware.enable == true` (projectbluefin/testsuite#1404).
+
+Scenarios that assert the distro's own files carry `@skip_common_composed`.
+`is_composed_common_image()` in `tests/shared/image_family.py` matches the image
+name `common` or any `*-common` name, so the two `uupd` checks still run on
+`dakota:testing` and `utah:testing` but skip on `dakota-common:e2e-*`. Use it for
+file assertions the candidate overlay owns; do not widen it to behaviour that
+Common also ships, such as `uupd.service`'s distrobox module check.
 
 Desktop defaults split differently from the common layer. The Dakota family
 (`dakota`, `utah`; `is_dakota_family_image()`) follows Dakota's desktop

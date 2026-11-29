@@ -160,6 +160,34 @@ def test_other_settings_scenarios_do_not_probe_power_hardware():
 
 
 @pytest.mark.parametrize(
+    ("image", "expected_skip"),
+    [
+        ("ghcr.io/projectbluefin/dakota-common:e2e-pr-1745-abc123", True),
+        ("ghcr.io/projectbluefin/dakota:testing", False),
+        ("ghcr.io/projectbluefin/utah@sha256:abc123", False),
+    ],
+)
+def test_composed_common_image_skips_the_shipped_uupd_check(
+    monkeypatch, image, expected_skip,
+):
+    """#1404: Common's composed image replaces the timer the check asserts."""
+    _setup_stubs()
+    env = importlib.import_module("tests.smoke.features.environment")
+    sys.modules["steps.steps"]._run_host = MagicMock()
+    monkeypatch.delenv("IMAGE", raising=False)
+    monkeypatch.setenv("BASE_IMAGE", image)
+    context = MagicMock(failed_setup=None, optional_scenario_availability={})
+    env._detect_image_family(context)
+    scenario = MagicMock(
+        tags=["health", "uupd", "skip_common_composed"],
+        effective_tags=["health", "uupd", "skip_common_composed"],
+    )
+    with patch("tests.shared.quarantine.skip_quarantine", return_value=False):
+        env.before_scenario(context, scenario)
+    assert scenario.skip.called is expected_skip
+
+
+@pytest.mark.parametrize(
     "is_dakota_family,tag,expected_skip",
     [
         (True, "bluefin_classic", True),
