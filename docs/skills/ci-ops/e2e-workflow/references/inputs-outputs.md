@@ -118,9 +118,10 @@ The short-SHA tag is **not immutable**: reruns and parallel image or suite jobs 
 overwrite it. In particular, the scheduled Dakota and Utah chairlift jobs share
 both the short-SHA and `chairlift-latest` tags. Use the per-image tag when the
 image matters; even that tag is last-writer-wins for concurrent runs or shards
-of the same image and suite. The workflow's job summary currently labels the
-shared short-SHA tag immutable and recommends the shared suite tag; do not rely
-on those labels for image-specific or historical screenshots.
+of the same image and suite. The workflow's job summary uses the same labels as
+this table — the per-image tag is preferred, and the suite and short-SHA tags are
+marked last-writer-wins — so never treat any job-summary tag as image-specific or
+historical.
 
 **No `:latest` tag is pushed.**
 

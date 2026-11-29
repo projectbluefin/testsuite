@@ -54,7 +54,8 @@ After a successful run, pull any app's screenshot with `oras`:
 # Stable tag — updated on every passing run for this image
 oras pull ghcr.io/projectbluefin/testsuite/desktop-screenshot:flatpak-org-gnome-calculator-latest
 
-# Or check the job summary for the immutable per-run ref
+# Or check the job summary for the per-commit ref (shared by every image, suite
+# and rerun of this commit; last writer wins)
 ```
 
 Tag format: `flatpak-<app-id-slug>-latest`

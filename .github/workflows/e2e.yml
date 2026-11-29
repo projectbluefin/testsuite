@@ -2130,6 +2130,8 @@ jobs:
         run: |
           # Push the screenshot as an OCI artifact. No bare :latest tag is pushed;
           # pull :<image-slug>-<suite>-latest (per image) or :<suite>-latest (shared).
+          # <suite> is SCREENSHOT_SUITE, the parent suite for sharded runs
+          # (suite=smoke-a pushes :<image-slug>-smoke-latest).
 
           echo "${{ github.token }}" | oras login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
 
@@ -2264,6 +2266,9 @@ jobs:
           if not slug:
             from scripts.image_slug import get_image_slug
             slug = get_image_slug(os.environ.get('BASE_IMAGE', ''))
+          # Tags are pushed with SCREENSHOT_SUITE, the parent suite for sharded
+          # runs (suite=smoke-a pushes :<slug>-smoke-latest), so pull that name.
+          screenshot_suite = os.environ.get('SCREENSHOT_SUITE') or suite
           if screenshot_ref:
             lines += [
               '',
@@ -2271,10 +2276,10 @@ jobs:
               '',
               f'```sh',
               f'# Per-image tag (preferred; still last writer wins for concurrent runs):',
-              f'oras pull {screenshot_image}:{slug}-{suite}-latest',
+              f'oras pull {screenshot_image}:{slug}-{screenshot_suite}-latest',
               f'# Suite tag (shared by every image running this suite; last writer wins):',
               f'oras pull {screenshot_suite_tag}',
-              f'# Tag for this commit (shared by reruns of the same commit):',
+              f'# Tag for this commit (shared by every image, suite and rerun of this commit; last writer wins):',
               f'oras pull {screenshot_ref}',
               f'```',
               '',
