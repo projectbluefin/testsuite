@@ -2,8 +2,8 @@
 Feature: Bluefin logo menu entries
   The logo menu is the custom-command-list extension. Its entries come from
   the distro dconf file 04-bluefin-custom-command-menu. Dakota takes
-  projectbluefin/common's file and points Documentation at the image's own
-  Papers. Utah ships its own file at the same path.
+  projectbluefin/common's file and points Documentation at the Papers Flatpak
+  that the image preinstalls. Utah ships its own file at the same path.
 
   # Tags: untagged scenarios run on Dakota and Utah. dakota_only runs on
   # Dakota only. bluefin plus the feature's dakota_family runs on Utah only:
@@ -43,9 +43,9 @@ Feature: Bluefin logo menu entries
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command11" has value "('Ask Bluefin', '/home/linuxbrew/.linuxbrew/bin/chairlift-wrapper --ask-bluefin', '', true)"
 
   @dakota_only
-  Scenario: Dakota's Documentation entry opens the offline PDF in the image's Papers
-    * Dconf path "/org/gnome/shell/extensions/custom-command-list/command10" has value "('Documentation', '/usr/bin/papers /usr/share/doc/bluefin/bluefin.pdf', '', true)"
-    * Run command on VM: "test -x /usr/bin/papers && test -s /usr/share/doc/bluefin/bluefin.pdf"
+  Scenario: Dakota's Documentation entry opens the offline PDF in the Papers Flatpak
+    * Dconf path "/org/gnome/shell/extensions/custom-command-list/command10" has value "('Documentation', 'flatpak run --filesystem=/usr/share/doc/bluefin:ro org.gnome.Papers /usr/share/doc/bluefin/bluefin.pdf', '', true)"
+    * Run command on VM: "test -x /usr/bin/flatpak && test -s /usr/share/doc/bluefin/bluefin.pdf"
     * VM command return code is "0"
 
   @bluefin
