@@ -8,6 +8,11 @@ stage ``tests/<suite>``, ``tests/shared`` and ``tests/__init__.py`` only, not
 the ``scripts/`` package: a step module importing ``scripts.startup_lane``
 fails to load in the guest (#1433). It also stays free of PyYAML, which only
 the lane's inventory loader needs.
+
+An earlier head of #1433 kept this parser next to the lane under ``scripts/``,
+which fixed the dry-run's missing PyYAML but not the guest. That is why it lives
+here, and why ``scripts/startup_lane.py`` adds the repository root to
+``sys.path`` to import it rather than the other way round.
 """
 
 from __future__ import annotations
