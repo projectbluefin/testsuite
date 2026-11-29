@@ -395,6 +395,9 @@ runs:
     # ── Boot VM ───────────────────────────────────────────────────────────────
     - name: Boot VM with QEMU + KVM
       shell: bash
+      env:
+        VM_MEMORY: ${{ inputs.memory }}
+        VM_CPUS: ${{ inputs.cpus }}
       run: |
         touch "$(pwd)/vm-serial.log"
         chmod 666 "$(pwd)/vm-serial.log"
@@ -402,8 +405,8 @@ runs:
         sudo qemu-system-x86_64 \
           -machine  q35,accel=kvm \
           -cpu      host \
-          -m        ${{ inputs.memory }} \
-          -smp      ${{ inputs.cpus }} \
+          -m        "${VM_MEMORY}" \
+          -smp      "${VM_CPUS}" \
           -kernel   ./vmlinuz \
           -initrd   ./initramfs.img \
           -append   "${GNOME_E2E_KERNEL_ARGS}" \
