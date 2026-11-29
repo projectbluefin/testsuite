@@ -71,6 +71,38 @@ def test_before_scenario_skips_parked_scenarios_and_a_failed_setup(env):
     context.sandbox.before_scenario.assert_not_called()
 
 
+@pytest.mark.parametrize("variable", ["IMAGE", "BASE_IMAGE"])
+def test_before_scenario_skips_dakota_only_scenarios_on_another_image(env, monkeypatch, variable):
+    monkeypatch.delenv("IMAGE", raising=False)
+    monkeypatch.delenv("BASE_IMAGE", raising=False)
+    monkeypatch.setenv(variable, "ghcr.io/projectbluefin/utah:testing")
+    context = _context()
+    scenario = _scenario("chairlift", "preview_mode", "dakota_only")
+    env.before_scenario(context, scenario)
+    scenario.skip.assert_called_once()
+    assert "utah:testing" in scenario.skip.call_args.kwargs["reason"]
+    context.sandbox.before_scenario.assert_not_called()
+    assert not hasattr(context, "scenario")
+
+    untagged = _scenario("chairlift", "preview_mode")
+    env.before_scenario(context, untagged)
+    untagged.skip.assert_not_called()
+    context.sandbox.before_scenario.assert_called_once_with(context, untagged)
+
+
+@pytest.mark.parametrize("image", ["ghcr.io/projectbluefin/dakota:testing", ""])
+def test_before_scenario_runs_dakota_only_scenarios_on_dakota_and_on_an_unknown_image(env, monkeypatch, image):
+    monkeypatch.delenv("IMAGE", raising=False)
+    monkeypatch.delenv("BASE_IMAGE", raising=False)
+    if image:
+        monkeypatch.setenv("IMAGE", image)
+    context = _context()
+    scenario = _scenario("chairlift", "preview_mode", "dakota_only")
+    env.before_scenario(context, scenario)
+    scenario.skip.assert_not_called()
+    context.sandbox.before_scenario.assert_called_once_with(context, scenario)
+
+
 def test_after_scenario_cleans_up_an_admin_scenario_even_when_a_step_raises(env, monkeypatch, capsys):
     steps = MagicMock(PROCESS="chairlift")
     steps.restore_automatic_updates.side_effect = AssertionError("still masked")

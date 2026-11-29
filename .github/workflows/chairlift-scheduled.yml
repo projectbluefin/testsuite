@@ -1,19 +1,23 @@
 # ChairLift scheduled run — the advisory chairlift suite, once a day (#1326)
 #
-# Boots ghcr.io/projectbluefin/dakota:testing through e2e.yml and runs the
-# chairlift suite: Control Center (ChairLift) as the image ships it, installed
-# by Homebrew at the first login, with one admin action through the real
-# password prompt. Tests come from the commit this run is on (main for the
-# schedule), so the suite and e2e.yml's guest preparation for it always match.
+# Boots ghcr.io/projectbluefin/dakota:testing and
+# ghcr.io/projectbluefin/utah:testing through e2e.yml, one job each, and runs
+# the chairlift suite: Control Center (ChairLift) as the image ships it,
+# installed by Homebrew at the first login, with one admin action through the
+# real password prompt. Tests come from the commit this run is on (main for
+# the schedule), so the suite and e2e.yml's guest preparation for it always
+# match. Scenarios tagged @dakota_only skip on Utah, which publishes no stable
+# or gaming image for Control Center to switch to.
 #
 # The suite gates nothing. scripts/vm_validation_plan.py lists it in
 # ADVISORY_SUITES, so neither the PR VM check nor the v1 gate boots it and a
 # change to it never holds v1. This workflow is not a required check, and no
 # gate calls it. Its only output is one alert issue:
 #
-#   - a failed run opens "chairlift suite failing on dakota:testing", or adds
-#     a comment to that issue while it is open; it never opens a second one;
-#   - the next passing run closes it with a comment.
+#   - a run that fails on either image opens "chairlift suite failing", or
+#     adds a comment to that issue while it is open; it never opens a second
+#     one. The comment links the failed jobs, and each job name has its image;
+#   - the next run that passes on both images closes it with a comment.
 #
 # Only runs on main in projectbluefin/testsuite touch the issue: a fork never
 # runs the suite, and a manual run on another branch runs the suite without
@@ -27,7 +31,7 @@ name: ChairLift scheduled run
 
 on:
   schedule:
-    # 09:23 UTC = 04:23 EST / 05:23 EDT, after dakota's overnight builds.
+    # 09:23 UTC = 04:23 EST / 05:23 EDT, after the overnight image builds.
     - cron: "23 9 * * *"
   workflow_dispatch:
 
@@ -39,14 +43,22 @@ concurrency:
 
 jobs:
   suite:
-    name: chairlift on dakota:testing
+    name: chairlift on ${{ matrix.image }}
     if: github.repository == 'projectbluefin/testsuite'
+    strategy:
+      # One image failing must not cancel the other: each is its own answer.
+      # The moving :testing tags are the thing under test, so no digest here.
+      fail-fast: false
+      matrix:
+        image:
+          - ghcr.io/projectbluefin/dakota:testing
+          - ghcr.io/projectbluefin/utah:testing
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/e2e.yml
     with:
-      image: ghcr.io/projectbluefin/dakota:testing
+      image: ${{ matrix.image }}
       suites: chairlift
       # The raw image, never a composed one: this suite tests the image as
       # it boots. e2e.yml composes by default unless E2E_COMPOSE_IMAGE=0.
@@ -76,7 +88,7 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       SHA: ${{ github.sha }}
       EVENT: ${{ github.event_name }}
-      ALERT_TITLE: chairlift suite failing on dakota:testing
+      ALERT_TITLE: chairlift suite failing
     steps:
       - name: Open, update or close the alert issue
         run: |
@@ -93,7 +105,7 @@ jobs:
           if [ "${RESULT}" = "success" ]; then
             if [ -n "${ALERT}" ]; then
               gh issue close "${ALERT}" \
-                --comment "The chairlift suite passed on dakota:testing again: ${RUN_URL} (tests at \`${SHA}\`). Closing."
+                --comment "The chairlift suite passed on every image again: ${RUN_URL} (tests at \`${SHA}\`). Closing."
               echo "Closed #${ALERT}."
             else
               echo "Passed; no open alert issue."
@@ -105,7 +117,7 @@ jobs:
             | jq -r '[.[].jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out")
                      | "- [\(.name)](\(.html_url)) (\(.conclusion))"] | join("\n")')
           BODY=$(printf '%s\n\n%s\n\n%s\n\n%s\n\n%s\n\n%s\n' \
-            "**Needs a maintainer:** the chairlift suite failed on \`ghcr.io/projectbluefin/dakota:testing\` (${EVENT} run)." \
+            "**Needs a maintainer:** the chairlift suite failed on at least one image (${EVENT} run). It runs on \`dakota:testing\` and \`utah:testing\`; each failed job below names its image." \
             "Run: ${RUN_URL}"$'\n'"Tests: \`${SHA}\` (main)" \
             "Failed jobs:"$'\n'"${FAILED:-- (none listed; see the run)}" \
             "The suite is advisory: it gates nothing, so no merge and no \`v1\` move is blocked, and this issue is the only place the failure shows up." \
@@ -129,5 +141,5 @@ jobs:
           for LABEL in "good first issue" "help wanted"; do
             gh issue edit "${ALERT}" --remove-label "${LABEL}" > /dev/null 2>&1 || true
           done
-          echo "::error::the chairlift suite failed on dakota:testing; see #${ALERT}"
+          echo "::error::the chairlift suite failed; see #${ALERT}"
           exit 1
