@@ -85,6 +85,7 @@ Dependency updates for this repo and `projectbluefin/bluefin` are managed by Ren
 |---|---|
 | `digest`, `pin`, `patch`, `minor` | Automerged when CI passes (squash) |
 | Third-party GitHub Actions (not `projectbluefin/**`) | Same, but only once the release is 3 days old (`minimumReleaseAge`) |
+| KDE runner Python pins | Wait until the release is 3 days old, like third-party Actions (#1447) |
 | `major` | Opens a PR — requires manual review |
 
 Action bumps in the three release workflows (`e2e.yml`, `build-runner.yml`, `build-kde-runner.yml`) arrive in their own PR, "release workflow action pins". The hive merges a pure pin bump to those files without a person (its pin-only exception) only when the PR touches nothing else. The VM jobs' `runs-on: ubuntu-24.04` pin is excluded from major runner updates (#1131).
@@ -92,6 +93,8 @@ Action bumps in the three release workflows (`e2e.yml`, `build-runner.yml`, `bui
 That PR and the grouped actions bump can mention the same digest, so the human-merge-paths rule sets `commitMessageSuffix` to `"(human-merge workflows)"`. Renovate appends it to the commit message and PR title, which keeps the two distinguishable in the PR list (#1438). `tests/unit/test_renovate_config.py` fails if the suffix is missing or empty.
 
 **Python requirements files:** Renovate's `pip_requirements` manager only reads files matching its default pattern `(^|/)[\w-]*requirements([-._]\w+)?\.(txt|pip)$`. A hyphen after the first suffix character breaks the match, so `container/requirements.kde-runner.txt` is listed explicitly under `pip_requirements.managerFilePatterns` in `renovate.json` (#1240). Add any new requirements file whose name falls outside the default pattern there too; `tests/unit/test_renovate_config.py` fails if a `container/requirements*.txt` file is not matched.
+
+Bumps to `container/requirements.kde-runner.txt` wait until the PyPI release is three days old, the same window third-party Actions get (#1447). Renovate proposed lxml 6.2.1 about three hours after PyPI published it, before every wheel had been uploaded, and the runner build failed. The wait is scoped to pip, so the runner's base-image digest in `container/Containerfile.kde-runner` still bumps without delay.
 
 **Triggering Renovate manually** (e.g. after config changes):
 
