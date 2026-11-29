@@ -183,7 +183,7 @@ jobs:
       - name: Log in to GHCR
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | \
-            sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+            sudo podman login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
 
       - name: Build and push composed image
         id: build
@@ -383,7 +383,7 @@ jobs:
           # (fresh packages default to private) — authenticate before pulling.
           if [[ -n "${COMPOSED_IMAGE}" ]]; then
             echo "${{ secrets.GITHUB_TOKEN }}" | \
-              sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+              sudo podman login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
           fi
           sudo podman pull "${IMAGE}" &
           PULL_PID=$!
@@ -2131,7 +2131,7 @@ jobs:
           # Push the screenshot as an OCI artifact so any workflow
           # in the org can pull it with: oras pull ghcr.io/projectbluefin/testsuite/desktop-screenshot:latest
 
-          echo "${{ github.token }}" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+          echo "${{ github.token }}" | oras login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
 
           SHORT_SHA="${GITHUB_SHA::8}"
           # Tag with short SHA (immutable) and suite-stable tag.
@@ -2414,16 +2414,21 @@ jobs:
       # blocked result; fail the job here so the block is loud, never silent.
       - name: Fail blocked hardware-only suite
         if: steps.run.outputs.suite_blocked == 'true'
+        env:
+          REQUESTED_SUITES: ${{ inputs.suites }}
         run: |
-          echo "::error::Suite '${{ inputs.suites }}' is blocked: every scenario requires hardware the CI VM lacks (see https://github.com/projectbluefin/testsuite/issues/706). This is a hardware gap, not a test failure."
+          echo "::error::Suite '${REQUESTED_SUITES}' is blocked: every scenario requires hardware the CI VM lacks (see https://github.com/projectbluefin/testsuite/issues/706). This is a hardware gap, not a test failure."
           exit 1
 
       - name: Write e2e metadata
         if: always()
+        env:
+          METADATA_IMAGE: ${{ inputs.image }}
+          METADATA_SUITE: ${{ matrix.suite }}
         run: |
           mkdir -p meta
           printf '{"image":"%s","suite":"%s","conclusion":"%s"}\n' \
-            "${{ inputs.image }}" "${{ matrix.suite }}" "${{ job.status }}" \
+            "${METADATA_IMAGE}" "${METADATA_SUITE}" "${{ job.status }}" \
             > meta/e2e-metadata.json
 
       - name: Upload e2e metadata
