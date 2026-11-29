@@ -43,6 +43,8 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "vm_validation_plan.py"
         "scripts/quarantine_citations.py",
         "scripts/quarantine_followup.py",
         ".github/workflows/quarantine-followup.yml",
+        ".github/workflows/refs-validation.yml",
+        "scripts/refs_validation.py",
     ],
 )
 def test_paths_that_never_reach_a_vm_need_no_boot(path):
