@@ -143,7 +143,6 @@ Set `image` (e.g. `ghcr.io/projectbluefin/dakota:latest`), `suites: lifecycle`, 
 | `@smoke_suite` | Runs as part of the standard smoke suite |
 | `@bluefin` | Scenario runs on Bluefin-family image names (`bluefin`, `bazzite`, `utah`, `common`); common also runs shared contract scenarios on Dakota, while smoke and common read `BASE_IMAGE` before `IMAGE`, so composed runs keep their family |
 | `@dakota_only` | Scenario runs only when the image name contains `dakota`; smoke and common read `BASE_IMAGE` before `IMAGE`. Only the image **name** is matched, so the `projectbluefin` org name cannot false-positive |
-| `@skip_utah` | Common scenario skips when the image name contains `utah`: it asserts content Bluefin's common pin still ships but Utah's newer pin does not. Remove it when the scenario is replaced (#1076) |
 | `@dakota_family` | Smoke scenario runs only on Dakota-family image names (`dakota`, `utah`): images that follow Dakota's desktop defaults, such as its default-enabled extension set. Keep Dakota-specific UUIDs or content under `@dakota_only`; content Utah ships too, such as bling's `syncthing-toggle@projectbluefin.io` and its `start-stop-only` default, belongs under `@dakota_family` |
 | `@bluefin_classic` | Scenario asserts Bluefin-classic defaults or content and skips on Dakota-family images in smoke (Dakota and Utah) but only on Dakota in common, which does not skip on Utah. Utah is in both families, so a plain `@bluefin` scenario still runs there |
 | `@dx_only` / `@developer_suite` | DX variant only |

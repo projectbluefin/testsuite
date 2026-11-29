@@ -24,11 +24,8 @@ URL-wide check would select Bluefin scenarios on Dakota.
 Bluefin-family names are `bluefin`, `bazzite`, `utah`, and `common`. Common's PR
 e2e image is named `common`, but it overlays common's `shared` and `bluefin`
 trees onto its base image. Utah is Bluefin built on Fedora Hummingbird. Dakota
-remains separate and selects `@dakota_only` scenarios. In the common suite,
-`@skip_utah` excludes a `@bluefin` scenario on Utah only: it marks content that
-Bluefin's common pin still ships but Utah's newer pin does not (the Searchlight
-dconf scenario, until #1076 replaces it). Use `@bluefin_classic` for a
-common-suite assertion that Dakota deliberately does not ship, such as a
+remains separate and selects `@dakota_only` scenarios. Use `@bluefin_classic`
+for a common-suite assertion that Dakota deliberately does not ship, such as a
 Bluefin-only MIME handler or ujust recipe.
 
 Desktop defaults split differently from the common layer. The Dakota family
