@@ -41,7 +41,7 @@ except Exception:  # noqa: BLE001
     tree = None  # type: ignore[assignment]
 
 from app_support import describe_subtree, launch_background, stop_app_instances
-from scripts.startup_lane import declared_preinstalls, parse_sections
+from scripts.flatpak_preinstall import declared_preinstalls, parse_sections
 from steps.steps import _run_host, _shell_eval
 
 FRAME_ROLES = {"frame", "filler"}
