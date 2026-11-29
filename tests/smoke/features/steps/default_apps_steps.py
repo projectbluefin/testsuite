@@ -1,0 +1,293 @@
+"""Launch checks for the desktop apps that the Dakota and Utah images ship themselves.
+
+Each check starts the app by its command, waits for its window and for two of
+the app's own controls inside it, closes the window and waits until the window
+and the process are gone. The app, window and control names come from the
+accessibility trees an app-tree probe recorded on ``dakota:testing`` and
+``utah:testing`` (branch ``spike/tree-probe``).
+
+Why it does not reuse ``gnome_apps_steps._launch_targets_assert_and_close``:
+
+- That helper skips the scenario when the app is missing. These apps are part
+  of the image, so a missing app must fail the scenario.
+- On Dakota, Disks, Disk Usage Analyzer, Ghostty and Tour are D-Bus-activatable,
+  and launching their desktop file activated them without mapping a window (the
+  case ``FILES_LAUNCH_TARGETS`` already works around for Files). Started by
+  their command they all opened a window. So the command is the only launch
+  target here. That also keeps the check on the image's own copy: on Dakota the
+  test harness installs a Papers Flatpak beside the image's Papers, and a
+  desktop-file fallback could start the Flatpak instead.
+- The app is found by process id, not by name. Ghostty 1.4 registers on the
+  accessibility bus as ``Unnamed``, and a name match could also pick up the
+  harness's Papers Flatpak, which registers as ``papers`` too.
+- The window is closed with ``Shell.Eval`` ``delete()`` aimed at that process
+  only, the same polite close request as Alt+F4 and the close the probe used.
+"""
+
+import json
+import shlex
+from dataclasses import dataclass
+from time import monotonic, sleep
+
+from behave import step
+
+try:
+    from dogtail import tree
+except Exception:  # noqa: BLE001
+    tree = None  # type: ignore[assignment]
+
+from app_support import describe_subtree, launch_background, stop_app_instances
+from steps.steps import _run_host, _shell_eval
+
+FRAME_ROLES = {"frame", "filler"}
+WINDOW_TIMEOUT = 20.0
+CLOSE_TIMEOUT = 15.0
+POLL = 0.2
+
+
+@dataclass(frozen=True)
+class ShippedApp:
+    """One desktop app as the image ships it, with names read from its accessibility tree."""
+
+    label: str
+    command: str
+    desktop_id: str
+    # Accessible application names the app may register as; empty means not checked.
+    app_names: tuple[str, ...]
+    # Accessible name of the main window; None means any name.
+    window_name: str | None
+    # (role, name) pairs that must be showing inside that window.
+    controls: tuple[tuple[str, str], ...]
+
+
+SHIPPED_APPS = {
+    app.label: app
+    for app in (
+        ShippedApp(
+            "Disks", "gnome-disks", "org.gnome.DiskUtility.desktop",
+            ("gnome-disks",), "Disks",
+            (("toggle button", "Menu"), ("tree table", "")),
+        ),
+        ShippedApp(
+            "Disk Usage Analyzer", "baobab", "org.gnome.baobab.desktop",
+            ("baobab",), "Devices & Locations",
+            (("toggle button", "Main Menu"), ("grouping", "This Device")),
+        ),
+        # Papers', Tour's and Tweaks' main windows have no accessible name in
+        # the probe's trees, so their controls identify them instead.
+        ShippedApp(
+            "Papers", "papers", "org.gnome.Papers.desktop",
+            ("papers",), None,
+            (("grouping", "Open a Document"), ("button", "Open…")),
+        ),
+        # Ghostty registers as "Unnamed", and its window title is the shell's
+        # working directory, so neither name is checked.
+        ShippedApp(
+            "Ghostty", "ghostty", "com.mitchellh.ghostty.desktop",
+            (), None,
+            (("button", "New Split"), ("toggle button", "View Open Tabs")),
+        ),
+        ShippedApp(
+            "Tour", "gnome-tour", "org.gnome.Tour.desktop",
+            ("gnome-tour",), None,
+            (("button", "Start"), ("label", "Let's Begin")),
+        ),
+        ShippedApp(
+            "Tweaks", "gnome-tweaks", "org.gnome.tweaks.desktop",
+            ("gnome-tweaks",), None,
+            (("label", "Tweaks"), ("label", "Appearance")),
+        ),
+    )
+}
+
+
+def _attr(node, name: str, default=None):
+    try:
+        return getattr(node, name)
+    except Exception:  # noqa: BLE001 - the tree changes while it is read
+        return default
+
+
+def _name(node) -> str:
+    return (_attr(node, "name", "") or "").strip()
+
+
+def _role(node) -> str:
+    return _attr(node, "roleName", "") or ""
+
+
+def _pid(node) -> int:
+    try:
+        return int(node.get_process_id())
+    except Exception:  # noqa: BLE001
+        return -1
+
+
+def parse_pids(output: str) -> set[int]:
+    """Process ids from ``pgrep`` output, one per line; anything else is ignored."""
+    return {int(word) for word in (output or "").split() if word.isdigit()}
+
+
+def running_pids(command: str) -> set[int]:
+    """Ids of the guest processes named ``command`` (cut to the kernel's 15 characters)."""
+    out, _rc, _err = _run_host(f"pgrep -x {shlex.quote(command[:15])} 2>/dev/null || true", timeout=10)
+    return parse_pids(out)
+
+
+def missing_parts(app: ShippedApp, desktop_rc: int, command_rc: int) -> list[str]:
+    """What of the shipped app is absent, from the two ``test`` return codes."""
+    missing = []
+    if desktop_rc != 0:
+        missing.append(f"/usr/share/applications/{app.desktop_id}")
+    if command_rc != 0:
+        missing.append(f"the {app.command} command")
+    return missing
+
+
+def _assert_shipped(app: ShippedApp) -> None:
+    _out, desktop_rc, _err = _run_host(f"test -f /usr/share/applications/{shlex.quote(app.desktop_id)}", timeout=10)
+    _out, command_rc, _err = _run_host(f"command -v {shlex.quote(app.command)} >/dev/null", timeout=10)
+    missing = missing_parts(app, desktop_rc, command_rc)
+    assert not missing, (
+        f"{app.label} is not installed as the image ships it: missing {' and '.join(missing)}"
+    )
+
+
+def _frames(node) -> list:
+    """Showing top-level windows of an application (frame or filler role)."""
+    children = _attr(node, "children", []) or []
+    return [c for c in children if _role(c) in FRAME_ROLES and _attr(c, "showing", False)]
+
+
+def _find(frame, role: str, name: str) -> bool:
+    try:
+        return bool(frame.findChildren(
+            lambda n: _role(n) == role and _name(n) == name and _attr(n, "showing", False)
+        ))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def missing_controls(app: ShippedApp, frame) -> list[tuple[str, str]]:
+    """The app's (role, name) controls that are not showing inside ``frame``."""
+    return [(role, name) for role, name in app.controls if not _find(frame, role, name)]
+
+
+def match_window(app: ShippedApp, atspi_app):
+    """(window, problems) for one accessible application of the launched process.
+
+    The window is a showing frame with the expected name (when one is set) and
+    every control showing inside it; otherwise it is None and ``problems``
+    says what was seen instead.
+    """
+    problems = []
+    app_name = _name(atspi_app)
+    if app.app_names and app_name not in app.app_names:
+        problems.append(f"accessible application name {app_name!r}, expected one of {list(app.app_names)}")
+        return None, problems
+    frames = _frames(atspi_app)
+    if not frames:
+        problems.append(f"{app_name!r} has no showing window")
+    for frame in frames:
+        if app.window_name is not None and _name(frame) != app.window_name:
+            problems.append(f"window {_name(frame)!r}, expected {app.window_name!r}")
+            continue
+        missing = missing_controls(app, frame)
+        if not missing:
+            return frame, []
+        problems.append(f"window {_name(frame)!r} is missing {missing}")
+    return None, problems
+
+
+def _apps_of(pids: set[int]) -> list:
+    if not pids:
+        return []
+    try:
+        return [a for a in tree.root.applications() if _pid(a) in pids]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def window_poll(app: ShippedApp, pids: set[int], atspi_apps: list):
+    """One poll: (window, pids, problems, a frame to describe on failure)."""
+    if not pids:
+        return None, pids, [f"no {app.command} process is running"], None
+    if not atspi_apps:
+        return None, pids, [f"{app.command} processes {sorted(pids)} are not on the accessibility bus"], None
+    problems: list[str] = []
+    last_frame = None
+    for atspi_app in atspi_apps:
+        frame, seen = match_window(app, atspi_app)
+        if frame is not None:
+            return frame, pids, [], frame
+        problems.extend(seen)
+        last_frame = next(iter(_frames(atspi_app)), last_frame)
+    return None, pids, problems, last_frame
+
+
+def _wait_for_window(app: ShippedApp):
+    deadline = monotonic() + WINDOW_TIMEOUT
+    while True:
+        pids = running_pids(app.command)
+        window, pids, problems, last_frame = window_poll(app, pids, _apps_of(pids))
+        if window is not None:
+            return window, pids
+        if monotonic() >= deadline:
+            break
+        sleep(POLL)
+    detail = f"\n{describe_subtree(last_frame, max_lines=80)}" if last_frame is not None else ""
+    raise AssertionError(
+        f"{app.label} did not show its window within {WINDOW_TIMEOUT:.0f}s: {problems}{detail}"
+    )
+
+
+def close_windows_js(pids: set[int]) -> str:
+    """Shell JS that asks every window of these processes to close, and lists them."""
+    return (
+        "(() => { const pids = " + json.dumps(sorted(pids)) + "; const out = []; "
+        "global.get_window_actors().forEach(a => { try { const w = a.meta_window; "
+        "if (pids.includes(w.get_pid())) { out.push(`${w.get_title()} pid=${w.get_pid()}`); "
+        "w.delete(global.get_current_time()); } } catch (e) { out.push(`error ${e}`); } }); "
+        "return out.join(' ;; '); })()"
+    )
+
+
+def _wait_until_gone(app: ShippedApp, pids: set[int]) -> None:
+    deadline = monotonic() + CLOSE_TIMEOUT
+    while True:
+        windows = [_name(f) for a in _apps_of(pids) for f in _frames(a)]
+        left = running_pids(app.command)
+        if not windows and not left:
+            return
+        if monotonic() >= deadline:
+            raise AssertionError(
+                f"{app.label} is not gone {CLOSE_TIMEOUT:.0f}s after its window was asked to close: "
+                f"windows still showing {windows}, processes still running {sorted(left)}"
+            )
+        sleep(POLL)
+
+
+@step('the "{label}" app that the image ships opens its window and closes')
+def shipped_app_opens_and_closes(context, label: str) -> None:
+    app = SHIPPED_APPS.get(label)
+    assert app is not None, f"Unknown app {label!r}; known: {sorted(SHIPPED_APPS)}"
+    if tree is None:
+        try:
+            context.scenario.skip("AT-SPI unavailable: dogtail not imported in this environment")
+        except Exception:  # noqa: BLE001
+            pass
+        return
+    _assert_shipped(app)
+    if running_pids(app.command):
+        # A copy left by an earlier scenario or a retry would answer the launch
+        # with its own window and state.
+        stop_app_instances(app.command)
+    context.last_launch_target = launch_background((("command", app.command),))
+    try:
+        window, pids = _wait_for_window(app)
+        context.last_launched_app_window = window
+        print(f"{app.label}: close request -> {_shell_eval(close_windows_js(pids)).strip()}", flush=True)
+        _wait_until_gone(app, pids)
+    finally:
+        if running_pids(app.command):
+            stop_app_instances(app.command)
