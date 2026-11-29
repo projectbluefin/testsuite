@@ -1,16 +1,17 @@
-"""Unit tests for scripts/flatpak_preinstall.py.
+"""Unit tests for tests/shared/startup_evidence.py.
 
-The parser is split out of ``scripts/startup_lane.py`` so the smoke suite can
-check what an image declares without importing the lane's YAML dependency,
-which the behave dry-run container does not install (it failed the "Behave
-dry-run" check when the step module imported the lane).
+The parser is shared by ``scripts/startup_lane.py`` and the smoke suite's
+"app that the image ships" steps. It lives under ``tests/shared`` because the
+guest stages ``tests/`` but not ``scripts/``, and it uses only the standard
+library because the behave dry-run container does not install PyYAML
+(testsuite#1433: importing it through the lane failed "Behave dry-run").
 """
 
 import subprocess
 import sys
 from pathlib import Path
 
-from scripts import flatpak_preinstall as preinstall
+from tests.shared import startup_evidence as evidence
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -30,7 +31,7 @@ def _app(ref: str, branch: str = "stable", install: str | None = None) -> str:
 def test_imports_without_pyyaml():
     code = (
         "import sys; sys.modules['yaml'] = None; "
-        "from scripts.flatpak_preinstall import declared_preinstalls; "
+        "from tests.shared.startup_evidence import declared_preinstalls; "
         "print(declared_preinstalls([]))"
     )
     result = subprocess.run(
@@ -40,13 +41,13 @@ def test_imports_without_pyyaml():
 
 
 def test_parse_sections_splits_blocks():
-    sections = preinstall.parse_sections("@@ one\nbody\n@@ two arg\nmore\n")
+    sections = evidence.parse_sections("@@ one\nbody\n@@ two arg\nmore\n")
     assert sections == [("one", "", "body"), ("two", "arg", "more")]
 
 
 def test_declares_a_ref_and_its_branch():
     dump = _dump(("/usr/share/flatpak/preinstall.d/10-apps.preinstall", _app("org.gnome.Papers")))
-    assert preinstall.declared_preinstalls(preinstall.parse_sections(dump)) == {
+    assert evidence.declared_preinstalls(evidence.parse_sections(dump)) == {
         "org.gnome.Papers": "stable"
     }
 
@@ -56,7 +57,7 @@ def test_etc_file_overrides_usr_with_the_same_name():
         ("/usr/share/flatpak/preinstall.d/10-apps.preinstall", _app("org.gnome.Papers")),
         ("/etc/flatpak/preinstall.d/10-apps.preinstall", _app("org.example.Other")),
     )
-    assert preinstall.declared_preinstalls(preinstall.parse_sections(dump)) == {
+    assert evidence.declared_preinstalls(evidence.parse_sections(dump)) == {
         "org.example.Other": "stable"
     }
 
@@ -66,11 +67,11 @@ def test_install_false_removes_the_ref():
         ("/usr/share/flatpak/preinstall.d/10-apps.preinstall", _app("org.gnome.Papers")),
         ("/etc/flatpak/preinstall.d/90-opt-out.preinstall", _app("org.gnome.Papers", install="false")),
     )
-    assert preinstall.declared_preinstalls(preinstall.parse_sections(dump)) == {}
+    assert evidence.declared_preinstalls(evidence.parse_sections(dump)) == {}
 
 
 def test_no_preinstall_files_declares_nothing():
-    assert preinstall.declared_preinstalls(preinstall.parse_sections("")) == {}
+    assert evidence.declared_preinstalls(evidence.parse_sections("")) == {}
 
 
 def test_startup_lane_keeps_its_public_names():

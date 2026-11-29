@@ -41,16 +41,17 @@ from pathlib import Path
 
 import yaml
 
-try:
-    from flatpak_preinstall import declared_preinstalls, parse_keyfile, parse_sections
-except ImportError:  # imported as scripts.startup_lane (unit tests)
-    from scripts.flatpak_preinstall import (  # noqa: F401
-        declared_preinstalls,
-        parse_keyfile,
-        parse_sections,
-    )
-
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+# Parsing lives in tests/shared so behave step modules can import it in the
+# guest, where only tests/ is staged (#1433).
+from tests.shared.startup_evidence import (  # noqa: E402
+    declared_preinstalls,
+    parse_keyfile,
+    parse_sections,
+)
+
 INVENTORY = REPO / "startup_service_inventory.yaml"
 
 PASS, FAIL, PENDING, DEFERRED = "pass", "fail", "pending", "not qualified"

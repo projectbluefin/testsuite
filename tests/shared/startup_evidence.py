@@ -1,18 +1,19 @@
-"""Parse the Flatpak ``preinstall.d`` files an image ships.
+"""Parse an image's Flatpak ``preinstall.d`` declarations and keyfiles.
 
-Shared by ``scripts/startup_lane.py``, which judges whether the image's own
-preinstalls installed, and by the smoke suite's "app that the image ships"
-steps, which must check the same declaration. Standard library only: the
-smoke suite imports this from a behave step module, where the lane's YAML
-dependency is not installed.
+Shared by ``scripts/startup_lane.py`` (startup-qualification evidence) and
+``tests/smoke/features/steps/default_apps_steps.py`` (shipped-app check).
+
+It lives under ``tests/shared`` rather than ``scripts`` because the e2e lanes
+stage ``tests/<suite>``, ``tests/shared`` and ``tests/__init__.py`` only, not
+the ``scripts/`` package: a step module importing ``scripts.startup_lane``
+fails to load in the guest (#1433). It also stays free of PyYAML, which only
+the lane's inventory loader needs.
 """
 
 from __future__ import annotations
 
 import configparser
 from pathlib import Path
-
-PREINSTALL_GROUP = "Flatpak Preinstall "
 
 
 def parse_sections(text: str) -> list[tuple[str, str, str]]:
@@ -51,9 +52,9 @@ def declared_preinstalls(sections) -> dict[str, str]:
     for body in by_basename.values():
         keyfile = parse_keyfile(body)
         for group in keyfile.sections():
-            if not group.startswith(PREINSTALL_GROUP):
+            if not group.startswith("Flatpak Preinstall "):
                 continue
-            ref = group.removeprefix(PREINSTALL_GROUP).strip()
+            ref = group.removeprefix("Flatpak Preinstall ").strip()
             install = keyfile.get(group, "Install", fallback="true").strip().lower()
             if install == "false":
                 wanted.pop(ref, None)

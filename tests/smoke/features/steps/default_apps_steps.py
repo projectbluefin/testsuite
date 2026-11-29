@@ -41,8 +41,8 @@ except Exception:  # noqa: BLE001
     tree = None  # type: ignore[assignment]
 
 from app_support import describe_subtree, launch_background, stop_app_instances
-from scripts.flatpak_preinstall import declared_preinstalls, parse_sections
 from steps.steps import _run_host, _shell_eval
+from tests.shared.startup_evidence import declared_preinstalls, parse_sections
 
 FRAME_ROLES = {"frame", "filler"}
 WINDOW_TIMEOUT = 20.0
