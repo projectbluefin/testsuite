@@ -80,3 +80,25 @@ def test_startup_lane_keeps_its_public_names():
     assert lane.declared_preinstalls([]) == {}
     assert lane.parse_sections("@@ a\nb\n") == [("a", "", "b")]
     assert lane.parse_keyfile("[x]\ny=1\n").get("x", "y") == "1"
+
+
+def test_default_flatpaks_read_brewfile_entries_only():
+    brewfile = (
+        "# Default system-wide flatpaks for Bluefin\n"
+        'flatpak "org.gnome.Papers"\n'
+        "flatpak 'org.gnome.baobab'\n"
+        'brew "jq"\n'
+        'cask "ghostty"\n'
+        '  flatpak   "org.gnome.Loupe"  # trailing comment is fine\n'
+    )
+    assert evidence.declared_default_flatpaks(brewfile) == {
+        "org.gnome.Papers",
+        "org.gnome.baobab",
+        "org.gnome.Loupe",
+    }
+
+
+def test_default_flatpaks_ignores_comments_and_empty_input():
+    assert evidence.declared_default_flatpaks('# flatpak "org.example.Commented"\n') == set()
+    assert evidence.declared_default_flatpaks("") == set()
+    assert evidence.declared_default_flatpaks(None) == set()

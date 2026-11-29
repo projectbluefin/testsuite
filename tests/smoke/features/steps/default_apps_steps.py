@@ -15,13 +15,15 @@ Why it does not reuse ``gnome_apps_steps._launch_targets_assert_and_close``:
   case ``FILES_LAUNCH_TARGETS`` already works around for Files). Started by
   their command they all opened a window. So the command is the only launch
   target for native apps.
-- Dakota ships Papers as the org.gnome.Papers Flathub app, not a native build
-  (projectbluefin/dakota#1914). Apps with a ``flatpak_id`` are launched through
-  ``flatpak run`` and found through ``flatpak ps`` as well as ``pgrep``, because
-  the sandboxed process name is not guaranteed to match the launcher command.
-  CI masks ``flatpak-preinstall.service`` and installs its own copy of those
-  apps, so an installed Flatpak counts as shipped only when the image's
-  ``preinstall.d`` also asks for it.
+- Dakota ships Papers and Disk Usage Analyzer as Flathub apps, not native
+  builds (projectbluefin/dakota#1914). Apps with a ``flatpak_id`` are launched
+  through ``flatpak run`` and found through ``flatpak ps`` as well as
+  ``pgrep``, because the sandboxed process name is not guaranteed to match the
+  launcher command. CI masks the image's first-boot installers
+  (``flatpak-preinstall.service`` and ``brew-setup.service``) and installs its
+  own copy of those apps, so an installed Flatpak counts as shipped only when
+  the image's own defaults also list it: ``preinstall.d`` or
+  ``system-flatpaks.Brewfile``.
 - The app is found by process id, not by name. Ghostty 1.4 registers on the
   accessibility bus as ``Unnamed``, so a name match would be unreliable.
 - The window is closed with ``Shell.Eval`` ``delete()`` aimed at that process
@@ -42,12 +44,19 @@ except Exception:  # noqa: BLE001
 
 from app_support import describe_subtree, launch_background, stop_app_instances
 from steps.steps import _run_host, _shell_eval
-from tests.shared.startup_evidence import declared_preinstalls, parse_sections
+from tests.shared.startup_evidence import (
+    declared_default_flatpaks,
+    declared_preinstalls,
+    parse_sections,
+)
 
 FRAME_ROLES = {"frame", "filler"}
 WINDOW_TIMEOUT = 20.0
 CLOSE_TIMEOUT = 15.0
 POLL = 0.2
+# The image's default system-wide Flatpaks, installed by `ujust
+# install-system-flatpaks` (Brewfile syntax, `flatpak "<app id>"`).
+DEFAULT_FLATPAKS_BREWFILE = "/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile"
 
 
 @dataclass(frozen=True)
@@ -79,6 +88,7 @@ SHIPPED_APPS = {
             "Disk Usage Analyzer", "baobab", "org.gnome.baobab.desktop",
             ("baobab",), "Devices & Locations",
             (("toggle button", "Main Menu"), ("grouping", "This Device")),
+            flatpak_id="org.gnome.baobab",
         ),
         # Papers', Tour's and Tweaks' main windows have no accessible name in
         # the probe's trees, so their controls identify them instead.
@@ -192,16 +202,28 @@ def image_preinstalls() -> dict[str, str]:
     return declared_preinstalls(parse_sections(out))
 
 
+def image_default_flatpaks() -> set[str]:
+    """App ids the image lists as its default system-wide Flatpaks.
+
+    ``brew-setup.service`` installs these at first boot and is masked in CI,
+    exactly like ``flatpak-preinstall.service``.
+    """
+    out, _rc, _err = _run_host(
+        f"cat {shlex.quote(DEFAULT_FLATPAKS_BREWFILE)} 2>/dev/null || true", timeout=15
+    )
+    return declared_default_flatpaks(out)
+
+
 def _assert_shipped(app: ShippedApp) -> None:
-    declared: dict[str, str] = {}
+    declared: set[str] = set()
     if app.flatpak_id:
-        declared = image_preinstalls()
+        declared = set(image_preinstalls()) | image_default_flatpaks()
         _out, flatpak_rc, _err = _run_host(
             f"flatpak info {shlex.quote(app.flatpak_id)}", timeout=10
         )
-        # CI masks flatpak-preinstall.service and installs its own copy of the
-        # app, so an installed Flatpak alone proves nothing about the image.
-        # Accept it only when the image also asks for it at first boot.
+        # CI masks the image's first-boot installers and installs its own copy
+        # of the app, so an installed Flatpak alone proves nothing about the
+        # image. Accept it only when the image's own defaults list it too.
         if app.flatpak_id in declared and flatpak_rc == 0:
             return
     _out, desktop_rc, _err = _run_host(f"test -f /usr/share/applications/{shlex.quote(app.desktop_id)}", timeout=10)
@@ -213,7 +235,10 @@ def _assert_shipped(app: ShippedApp) -> None:
         if app.flatpak_id in declared:
             missing.append(f"the {app.flatpak_id} Flatpak")
         else:
-            missing.append(f"a flatpak preinstall.d entry for {app.flatpak_id}")
+            missing.append(
+                f"an entry for {app.flatpak_id} in the image's preinstall.d or "
+                "system-flatpaks.Brewfile"
+            )
     assert not missing, (
         f"{app.label} is not installed as the image ships it: missing {' and '.join(missing)}"
     )

@@ -122,6 +122,7 @@ class TestAppTable:
         assert (disks.command, disks.app_names, disks.window_name) == ("gnome-disks", ("gnome-disks",), "Disks")
         baobab = mod.SHIPPED_APPS["Disk Usage Analyzer"]
         assert baobab.window_name == "Devices & Locations"
+        assert baobab.flatpak_id == "org.gnome.baobab"
         assert mod.SHIPPED_APPS["Ghostty"].app_names == ()
         assert ("button", "Open…") in mod.SHIPPED_APPS["Papers"].controls
         assert mod.SHIPPED_APPS["Papers"].flatpak_id == "org.gnome.Papers"
@@ -190,25 +191,57 @@ class TestShipped:
         with patch.object(mod, "_run_host", return_value=(dump, 0, "")):
             assert mod.image_preinstalls() == {"org.gnome.Papers": "stable"}
 
+    def test_image_default_flatpaks_reads_the_images_brewfile(self, mod):
+        with patch.object(mod, "_run_host", return_value=("", 0, "")) as run_host:
+            mod.image_default_flatpaks()
+        assert run_host.call_args.args[0].startswith(
+            "cat /usr/share/ublue-os/homebrew/system-flatpaks.Brewfile"
+        )
+
     def test_papers_is_shipped_when_the_image_declares_its_flatpak(self, mod):
         dump = _preinstall_dump(("org.gnome.Papers", "stable"))
-        with patch.object(mod, "_run_host", side_effect=[(dump, 0, ""), ("", 0, "")]) as run_host:
+        with patch.object(
+            mod, "_run_host", side_effect=[(dump, 0, ""), ("", 0, ""), ("", 0, "")]
+        ) as run_host:
             mod._assert_shipped(mod.SHIPPED_APPS["Papers"])
-        assert [call.args[0] for call in run_host.call_args_list][1] == "flatpak info org.gnome.Papers"
+        assert [call.args[0] for call in run_host.call_args_list][2] == "flatpak info org.gnome.Papers"
+
+    def test_papers_is_shipped_when_the_default_brewfile_lists_it(self, mod):
+        # dakota:testing's pinned common ships the preinstall from #1720 only
+        # after a later bump; its system-flatpaks.Brewfile names Papers today.
+        brewfile = 'flatpak "org.gnome.Papers"\nflatpak "org.gnome.baobab"\n'
+        with patch.object(
+            mod, "_run_host", side_effect=[("", 0, ""), (brewfile, 0, ""), ("", 0, "")]
+        ):
+            mod._assert_shipped(mod.SHIPPED_APPS["Papers"])
+
+    def test_baobab_is_shipped_when_only_the_default_brewfile_lists_it(self, mod):
+        brewfile = 'flatpak "org.gnome.Papers"\nflatpak "org.gnome.baobab"\n'
+        with patch.object(
+            mod, "_run_host", side_effect=[("", 0, ""), (brewfile, 0, ""), ("", 0, "")]
+        ) as run_host:
+            mod._assert_shipped(mod.SHIPPED_APPS["Disk Usage Analyzer"])
+        assert [call.args[0] for call in run_host.call_args_list][2] == "flatpak info org.gnome.baobab"
 
     def test_papers_fails_when_the_image_does_not_declare_the_flatpak(self, mod):
         # CI installs its own copy, so the Flatpak is present on a harness
-        # install; only the image's preinstall.d can show it still ships.
-        with patch.object(mod, "_run_host", side_effect=[("", 0, ""), ("", 0, ""), ("", 1, ""), ("", 1, "")]):
+        # install; only the image's own defaults can show it still ships.
+        with patch.object(
+            mod, "_run_host", side_effect=[("", 0, ""), ("", 0, ""), ("", 0, ""), ("", 1, ""), ("", 1, "")]
+        ):
             with pytest.raises(
                 AssertionError,
-                match="Papers is not installed.*flatpak preinstall.d entry for org.gnome.Papers",
+                match="Papers is not installed.*preinstall.d or system-flatpaks.Brewfile",
             ):
                 mod._assert_shipped(mod.SHIPPED_APPS["Papers"])
 
     def test_papers_fails_when_declared_but_not_installed(self, mod):
         dump = _preinstall_dump(("org.gnome.Papers", "stable"))
-        with patch.object(mod, "_run_host", side_effect=[(dump, 0, ""), ("", 1, ""), ("", 1, ""), ("", 1, "")]):
+        with patch.object(
+            mod,
+            "_run_host",
+            side_effect=[(dump, 0, ""), ("", 0, ""), ("", 1, ""), ("", 1, ""), ("", 1, "")],
+        ):
             with pytest.raises(
                 AssertionError,
                 match="Papers is not installed.*org.gnome.Papers.desktop.*papers command.*org.gnome.Papers Flatpak",
@@ -219,7 +252,7 @@ class TestShipped:
         with patch.object(
             mod,
             "_run_host",
-            side_effect=[("", 0, ""), ("", 1, ""), ("", 0, ""), ("", 0, "")],
+            side_effect=[("", 0, ""), ("", 0, ""), ("", 1, ""), ("", 0, ""), ("", 0, "")],
         ):
             mod._assert_shipped(mod.SHIPPED_APPS["Papers"])
 

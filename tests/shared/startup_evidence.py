@@ -1,4 +1,10 @@
-"""Parse an image's Flatpak ``preinstall.d`` declarations and keyfiles.
+"""Parse the Flatpaks an image declares for itself.
+
+Two declarations are read:
+
+- ``system-flatpaks.Brewfile`` — the image's default system-wide Flatpaks, the
+  list ``ujust install-system-flatpaks`` installs (Brewfile syntax).
+- ``preinstall.d`` — the refs flatpak-preinstall installs at first boot.
 
 Shared by ``scripts/startup_lane.py`` (startup-qualification evidence) and
 ``tests/smoke/features/steps/default_apps_steps.py`` (shipped-app check).
@@ -18,7 +24,12 @@ here, and why ``scripts/startup_lane.py`` adds the repository root to
 from __future__ import annotations
 
 import configparser
+import re
 from pathlib import Path
+
+# A Brewfile entry is `flatpak "<app id>"`; other entries (brew, cask, tap) and
+# comments are not app declarations.
+FLATPAK_BREWFILE_ENTRY = re.compile(r"""^\s*flatpak\s+["']([^"']+)["']""")
 
 
 def parse_sections(text: str) -> list[tuple[str, str, str]]:
@@ -66,3 +77,13 @@ def declared_preinstalls(sections) -> dict[str, str]:
             else:
                 wanted[ref] = keyfile.get(group, "Branch", fallback="").strip()
     return wanted
+
+
+def declared_default_flatpaks(text: str) -> set[str]:
+    """App ids an image's ``system-flatpaks.Brewfile`` installs system-wide."""
+    declared = set()
+    for line in (text or "").splitlines():
+        match = FLATPAK_BREWFILE_ENTRY.match(line)
+        if match:
+            declared.add(match.group(1))
+    return declared

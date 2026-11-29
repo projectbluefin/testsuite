@@ -49,18 +49,28 @@ named blocker instead.
 
 ## Image apps delivered as Flatpaks
 
-Dakota moved Papers (and Baobab/Sushi) from native builds to Flathub
-preinstalls (projectbluefin/dakota#1914). A test that looks for
+Dakota moved Papers and Baobab (and Sushi) from native builds to Flathub apps
+(projectbluefin/dakota#1914). A test that looks for
 `/usr/share/applications/org.gnome.Papers.desktop` or a `papers` command now
-fails even though the image ships the app.
+fails even though the image still declares the app.
 
 - Check `flatpak info <app-id>`, not the native launcher path.
-- Also require the image's `preinstall.d` to declare the app id. CI installs
-  its own copy of the app, so `flatpak info` alone passes even if the image
-  stopped shipping it. `declared_preinstalls` in
-  `tests/shared/startup_evidence.py` parses those files (`/etc` overrides
-  `/usr` by file name). It lives under `tests/shared` because the guest stages
-  `tests/` but not `scripts/`, so a step file may import it;
+- Also require the image's own defaults to list the app id. CI installs its own
+  copy of the app, so `flatpak info` alone passes even if the image stopped
+  declaring it. An image declares default Flatpaks in two places, and either
+  one counts:
+  - `/usr/share/flatpak/preinstall.d/*.preinstall` — `flatpak-preinstall`
+    installs these at first boot. `declared_preinstalls` in
+    `tests/shared/startup_evidence.py` parses them (`/etc` overrides `/usr` by
+    file name).
+  - `/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile` — the image's
+    default system-wide Flatpaks that `ujust install-system-flatpaks` installs,
+    as Brewfile `flatpak "<app id>"` entries. `declared_default_flatpaks`
+    parses it. Check both: dakota's pinned common carries the Brewfile entry
+    long before it carries the newer `preinstall.d` file, and a test that only
+    reads `preinstall.d` fails on an image that has not bumped the pin yet.
+- `tests/shared/startup_evidence.py` lives under `tests/shared` because the
+  guest stages `tests/` but not `scripts/`, so a step file may import it;
   `scripts/startup_lane.py` imports the same helper.
 - Launch with the existing `("flatpak", "<app-id>")` target in
   `tests/shared/app_support.py`.
@@ -69,10 +79,13 @@ fails even though the image ships the app.
 - A Flatpak's AT-SPI process id can be its sandbox id, so fall back to the
   application name when matching windows, and close by window class when the
   host pid does not match.
+- Add the app to `flatpak-app-list.txt` so CI installs it, and say there why:
+  the harness stands in for the masked first-boot installers.
 
-CI masks `flatpak-preinstall.service`, so the image's own preinstall does not
-run. The harness installs the same app for MIME checks; on bare metal the
-image's preinstall provides it.
+CI masks both `flatpak-preinstall.service` and `brew-setup.service` (the
+service that applies the Brewfiles), so neither of the image's own installers
+runs. The harness installs the apps they declare; on bare metal the image's
+installers provide them.
 
 ## `_flatpak` takes `context` first
 
