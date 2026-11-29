@@ -55,7 +55,7 @@ Feature: The Updates page shows this system's updates
 
   # dakota:testing follows the testing channel, so Control Center shows the
   # Get Updates Early switch on (internal/imageinfo channel table).
-  @chairlift @preview_mode @retry
+  @chairlift @preview_mode @retry @dakota_only
   Scenario: Get Updates Early is on for a system on the testing channel
     * Control Center is installed
     * Launch Control Center in preview mode

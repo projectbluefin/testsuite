@@ -27,7 +27,7 @@ Feature: Controls pressed in preview mode only report what they would do
 
   # ChairLift refuses a system switch while an update check runs, so each
   # switch below waits for the first check to end.
-  @chairlift @preview_mode @retry
+  @chairlift @preview_mode @retry @dakota_only
   Scenario: Turning Get Updates Early off in preview mode only records the channel switch
     * Control Center is installed
     * Launch Control Center in preview mode with the action journal
@@ -42,7 +42,7 @@ Feature: Controls pressed in preview mode only report what they would do
     * No system update is staged
     * Close Control Center
 
-  @chairlift @preview_mode @retry
+  @chairlift @preview_mode @retry @dakota_only
   Scenario: Turning Game Mode on in preview mode asks first and only records the switch
     * Control Center is installed
     * Launch Control Center in preview mode with the action journal
