@@ -39,9 +39,22 @@ def test_refs_without_closing_keyword_is_validated():
     assert rv.reference_only_issues("Fixes the check.\n\nRefs #1349", [], REPO) == [1349]
 
 
-def test_refs_list_and_part_of():
-    body = "Refs #10, #11 and #12\nPart of projectbluefin/testsuite#13"
+def test_refs_list():
+    body = "Refs #10, #11 and #12\nRefs projectbluefin/testsuite#13"
     assert rv.reference_only_issues(body, [], REPO) == [10, 11, 12, 13]
+
+
+def test_part_of_parent_issue_is_never_validated():
+    # "Part of #N" names a parent or umbrella issue whose work isn't done
+    # (e.g. #1273 "Part of #1215"); closing it on one PR's scenarios is wrong.
+    assert rv.reference_only_issues("Part of #1215 (lifecycle still pending)", [], REPO) == []
+    assert rv.reference_only_issues("Fixes #1179 (part of #1026)\nRefs #7", [], REPO) == [7]
+
+
+def test_crlf_body_from_the_web_editor():
+    body = f"Refs #1\r\nValidate-on: {UTAH}\r\n"
+    assert rv.reference_only_issues(body, [], REPO) == [1]
+    assert rv.validate_on_image(body) == (UTAH, "")
 
 
 def test_refs_plus_closes_for_same_issue_is_skipped():
@@ -297,3 +310,43 @@ def test_a_longer_file_name_does_not_match():
     touched = [{**b, "path": "f.feature"} for b in rv.scenario_blocks(FEATURE)[1][:1]]
     element = {"type": "scenario", "location": "tests/notf.feature:6", "status": "passed"}
     assert rv.scenario_results([[{"elements": [element]}]], touched)[0]["statuses"] == []
+
+
+def _pass_plan(tmp_path):
+    pr = {"number": 1366, "body": f"Refs #1349\nValidate-on: {UTAH}"}
+    plan = rv.build_plan(REPO, "d" * 40, pr, [], DIFF, lambda path: FEATURE)
+    plan_file = tmp_path / "plan.json"
+    plan_file.write_text(json.dumps(plan))
+    shard = tmp_path / "results" / "shard"
+    shard.mkdir(parents=True)
+    feature_path = "tests/common/features/portal_integration.feature"
+    (shard / "results.json").write_text(json.dumps([{"elements": [
+        {"type": "scenario", "location": f"{feature_path}:6", "status": "passed"},
+    ]}]))
+    return plan_file
+
+
+def _run_report(tmp_path, monkeypatch, *, open_, commented):
+    calls = []
+    monkeypatch.setattr(rv, "_issue_open", lambda repo, issue: open_)
+    monkeypatch.setattr(rv, "_already_commented", lambda repo, issue, marker: commented)
+    monkeypatch.setattr(rv.subprocess, "run", lambda cmd, **kw: calls.append(cmd[:3]))
+    rv.main(["report", "--plan", str(_pass_plan(tmp_path)), "--suites", "common",
+             "--results-dir", str(tmp_path / "results"), "--validate-result", "success",
+             "--run-url", "https://example.invalid/run/3"])
+    return calls
+
+
+def test_pass_closes_before_commenting(tmp_path, monkeypatch):
+    calls = _run_report(tmp_path, monkeypatch, open_=True, commented=False)
+    assert calls == [["gh", "issue", "close"], ["gh", "issue", "comment"]]
+
+
+def test_rerun_retries_a_close_the_last_run_missed(tmp_path, monkeypatch):
+    # Commented before (marker present) but still open: close it, don't re-comment.
+    calls = _run_report(tmp_path, monkeypatch, open_=True, commented=True)
+    assert calls == [["gh", "issue", "close"]]
+
+
+def test_rerun_after_a_closed_issue_does_nothing(tmp_path, monkeypatch):
+    assert _run_report(tmp_path, monkeypatch, open_=False, commented=True) == []

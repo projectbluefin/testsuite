@@ -60,15 +60,23 @@ _CLOSING_RE = re.compile(
     r"(?P<refs>(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#\d+)",
     re.IGNORECASE,
 )
-# Reference-only wording, one or more issues: "Refs #1, #2 and #3".
+# Reference-only wording, one or more issues: "Refs #1, #2 and #3". "Part of
+# #N" is left out on purpose: this repo uses it for parent and umbrella issues
+# whose work is not finished (e.g. #1273 "Part of #1215"), which must never be
+# closed by one PR's scenarios passing.
 _REFS_RE = re.compile(
-    r"\b(?:refs?|references|part of)\b:?[ \t]+"
+    r"\b(?:refs?|references)\b:?[ \t]+"
     r"(?P<refs>(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#\d+"
     r"(?:(?:[ \t]*,[ \t]*|[ \t]+and[ \t]+)(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#\d+)*)",
     re.IGNORECASE,
 )
 _ONE_REF_RE = re.compile(r"(?:(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+))?#(?P<num>\d+)")
 _VALIDATE_ON_RE = re.compile(r"^[ \t]*Validate-on:[ \t]*(?P<image>\S*)[ \t]*$", re.IGNORECASE | re.MULTILINE)
+
+
+def _normalize(text: str | None) -> str:
+    """Unix line endings: a body edited in GitHub's web page uses CRLF."""
+    return (text or "").replace("\r\n", "\n").replace("\r", "\n")
 
 _SCENARIO_RE = re.compile(r"^\s*(?:Scenario|Scenario Outline|Scenario Template|Example):")
 _PREFIX_RE = re.compile(r"^\s*(?:@|#)")
@@ -97,16 +105,17 @@ def closing_refs(texts: list[str], repo: str) -> set[int]:
 
 
 def reference_only_issues(body: str, commit_messages: list[str], repo: str) -> list[int]:
-    """Issues the PR body references with ``Refs``/``Part of`` and nothing closes."""
+    """Issues the PR body references with ``Refs`` and nothing closes."""
     referenced: set[int] = set()
-    for match in _REFS_RE.finditer(body or ""):
+    body = _normalize(body)
+    for match in _REFS_RE.finditer(body):
         referenced |= _issue_numbers(match.group("refs"), repo)
-    return sorted(referenced - closing_refs([body or "", *commit_messages], repo))
+    return sorted(referenced - closing_refs([body, *map(_normalize, commit_messages)], repo))
 
 
 def validate_on_image(body: str) -> tuple[str | None, str]:
     """The one allowlisted ``Validate-on:`` image, or ``None`` and why not."""
-    images = {m.group("image") for m in _VALIDATE_ON_RE.finditer(body or "")}
+    images = {m.group("image") for m in _VALIDATE_ON_RE.finditer(_normalize(body))}
     if not images:
         return None, "no Validate-on line"
     if len(images) > 1:
@@ -340,6 +349,10 @@ def _already_commented(repo: str, issue: int, marker: str) -> bool:
     return any(marker in (c.get("body") or "") for c in comments)
 
 
+def _issue_open(repo: str, issue: int) -> bool:
+    return _gh_json(f"repos/{repo}/issues/{issue}").get("state") == "open"
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     plan = json.loads(Path(args.plan).read_text())
     plan["suites"] = [s for s in args.suites.split(",") if s]
@@ -362,12 +375,17 @@ def cmd_report(args: argparse.Namespace) -> int:
         if args.dry_run:
             print(f"--- issue #{issue}: {'close' if outcome == 'pass' else 'comment, keep open'}\n{body}")
             continue
+        # Close first, then comment: a close that fails must not leave a
+        # "Closing" comment on an open issue that the marker then hides from a
+        # re-run. A re-run closes an issue a previous run commented on but
+        # could not close, and comments on one it closed but could not
+        # comment on.
+        if outcome == "pass" and _issue_open(plan["repo"], issue):
+            subprocess.run(["gh", "issue", "close", str(issue), "-R", plan["repo"], "--reason", "completed"], check=True)
         if _already_commented(plan["repo"], issue, marker):
-            print(f"issue #{issue}: already reported for {plan['sha'][:12]}")
+            print(f"issue #{issue}: {outcome}; already commented for {plan['sha'][:12]}")
             continue
         subprocess.run(["gh", "issue", "comment", str(issue), "-R", plan["repo"], "--body-file", "-"], input=body, text=True, check=True)
-        if outcome == "pass":
-            subprocess.run(["gh", "issue", "close", str(issue), "-R", plan["repo"], "--reason", "completed"], check=True)
         print(f"issue #{issue}: {outcome}")
     return 0
 
