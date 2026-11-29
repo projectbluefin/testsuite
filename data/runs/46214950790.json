@@ -1,12 +1,12 @@
 {
   "id": "46214950790",
-  "timestamp": "2026-11-29T04:07:04Z",
+  "timestamp": "2026-11-29T06:07:50Z",
   "stream": "testing",
   "flavor": "dakota",
   "suite": "smoke",
   "version": "40.latest",
   "git_commit": {
-    "sha": "0eb8ebf3d90876901d3fe6fff49517b9762494ae",
+    "sha": "991a1520b4ffbde0154f812b67fcb0c7063c33ec",
     "message": "E2E test run compiled via projectbluefin/testsuite",
     "author": "KubeVirt Lab",
     "repo_url": "https://github.com/projectbluefin/testsuite"
