@@ -320,6 +320,22 @@ OPTIONAL_SCENARIO_TARGETS = {
 }
 
 
+def _image_ref(context):
+    userdata = getattr(getattr(context, "config", None), "userdata", None)
+    return image_under_test(userdata if isinstance(userdata, dict) else None)
+
+
+def _detect_composed_common_image(context) -> None:
+    """Set the flag used by @skip_common_composed scenarios.
+
+    Common's composed candidate image overlays Common's own files on its base
+    image, so the shipped uupd timer check must skip there (#1404). This runs
+    on qecore-less runs too, unlike the variant-family flags.
+    """
+    image_ref = _image_ref(context)
+    context.is_composed_common_image = bool(image_ref) and is_composed_common_image(image_ref)
+
+
 def _detect_image_family(context) -> None:
     """Set the image-family flags used by variant-tagged scenarios.
 
@@ -329,20 +345,16 @@ def _detect_image_family(context) -> None:
     IMAGE, so ``-D image=`` only applies to local runs without it. Only the
     image name is matched, so the "projectbluefin" org cannot false-positive.
     """
-    userdata = getattr(getattr(context, "config", None), "userdata", None)
-    image_ref = image_under_test(userdata if isinstance(userdata, dict) else None)
+    image_ref = _image_ref(context)
+    _detect_composed_common_image(context)
     if image_ref:
         context.is_bluefin_image = is_bluefin_image(image_ref)
         context.is_dakota_image = is_dakota_image(image_ref)
         context.is_dakota_family_image = is_dakota_family_image(image_ref)
-        # Common's composed candidate image overlays Common's own files on its
-        # base image, so the shipped uupd timer check must skip there (#1404).
-        context.is_composed_common_image = is_composed_common_image(image_ref)
     else:
         context.is_bluefin_image = True  # default to Bluefin when no image is known
         context.is_dakota_image = False
         context.is_dakota_family_image = False
-        context.is_composed_common_image = False
 
 
 def before_all(context) -> None:
@@ -353,10 +365,6 @@ def before_all(context) -> None:
     # context.ssh_key/ssh_user/vm_ip — populate them from userdata/env.
     from tests.shared.ssh_config import populate_ssh_context
     populate_ssh_context(context)
-
-    # Variant gates only read the image ref, so set them before the qecore
-    # branch: container lanes without qecore still skip variant-tagged scenarios.
-    _detect_image_family(context)
 
     # Give GDM/GNOME Shell time to start the session
     time.sleep(5)
@@ -477,6 +485,10 @@ def before_all(context) -> None:
     else:
         print("WARNING: could not confirm unsafe_mode=true; Shell.Eval steps may fail", flush=True)
 
+    # Composed-image skip must hold on qecore-less runs too (#1404); the
+    # variant-family flags stay qecore-only to keep prior lane defaults.
+    _detect_composed_common_image(context)
+
     if not _QECORE_AVAILABLE:
         print("Sandbox disabled: qecore/dogtail not available in this environment", flush=True)
         context.optional_scenario_availability = {}
@@ -541,6 +553,8 @@ def before_all(context) -> None:
         time.sleep(1)
     else:
         print("WARNING: clock/system toggles not found after 15s — proceeding anyway", flush=True)
+
+    _detect_image_family(context)
 
     try:
         context.optional_scenario_availability = {
