@@ -417,6 +417,13 @@ PDF/PNG/video checks are active after #529: `projectbluefin/common` ships
 `/etc/xdg/mimeapps.list` with Papers/Loupe/Showtime defaults. The video allow-set
 already accepts `org.gnome.Showtime.desktop`; keep these regression checks active.
 
+When an image swaps a native app for a Flatpak preinstall (Dakota's Papers and
+Disk Usage Analyzer, projectbluefin/dakota#1914), assert the image's
+`[Flatpak Preinstall <id>]` line in `/usr/share/flatpak/preinstall.d`, not an
+installed app: CI masks `flatpak-preinstall.service`. A Flatpak MIME handler's
+desktop file lives in `/var/lib/flatpak/exports/share/applications`, so a
+fallback that only searches `/usr/share/applications` misses it (#1436).
+
 **common-a/b:** 13 scenarios in dconf, flatpak, immutable, polkit (#531)
 - Flatpak: /var/lib/flatpak not preserved from OCI build; flatpak-preinstall.service masked in CI
 - dconf: some schema defaults may require un-investigated setup; Ptyxis palette is user-session state

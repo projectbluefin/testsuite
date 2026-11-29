@@ -100,7 +100,7 @@ def _ctx():
 class TestAppTable:
     def test_every_feature_label_is_in_the_table(self, mod):
         labels = re.findall(r'the "([^"]+)" app that the image ships', FEATURE.read_text(encoding="utf-8"))
-        assert len(labels) == 6
+        assert len(labels) == 4
         assert sorted(labels) == sorted(mod.SHIPPED_APPS)
 
     def test_each_app_has_a_command_a_desktop_file_and_two_controls(self, mod):
@@ -112,10 +112,13 @@ class TestAppTable:
     def test_values_read_from_the_probe_trees(self, mod):
         disks = mod.SHIPPED_APPS["Disks"]
         assert (disks.command, disks.app_names, disks.window_name) == ("gnome-disks", ("gnome-disks",), "Disks")
-        baobab = mod.SHIPPED_APPS["Disk Usage Analyzer"]
-        assert baobab.window_name == "Devices & Locations"
         assert mod.SHIPPED_APPS["Ghostty"].app_names == ()
-        assert ("button", "Open…") in mod.SHIPPED_APPS["Papers"].controls
+        assert ("button", "Start") in mod.SHIPPED_APPS["Tour"].controls
+
+    def test_flatpak_preinstalls_are_not_launched_as_shipped_apps(self, mod):
+        # Dakota preinstalls these as Flatpaks (projectbluefin/dakota#1914).
+        assert "Disk Usage Analyzer" not in mod.SHIPPED_APPS
+        assert "Papers" not in mod.SHIPPED_APPS
 
 
 class TestParsePids:
@@ -139,9 +142,9 @@ class TestShipped:
         assert mod.missing_parts(mod.SHIPPED_APPS["Disks"], 0, 0) == []
 
     def test_names_the_missing_desktop_file_and_command(self, mod):
-        app = mod.SHIPPED_APPS["Papers"]
-        assert mod.missing_parts(app, 1, 0) == ["/usr/share/applications/org.gnome.Papers.desktop"]
-        assert mod.missing_parts(app, 0, 1) == ["the papers command"]
+        app = mod.SHIPPED_APPS["Tour"]
+        assert mod.missing_parts(app, 1, 0) == ["/usr/share/applications/org.gnome.Tour.desktop"]
+        assert mod.missing_parts(app, 0, 1) == ["the gnome-tour command"]
         assert len(mod.missing_parts(app, 1, 127)) == 2
 
     def test_assert_shipped_fails_when_the_desktop_file_is_absent(self, mod):
@@ -163,9 +166,9 @@ class TestMatchWindow:
         assert window is None and "accessible application name 'papers'" in problems[0]
 
     def test_wrong_window_name(self, mod):
-        app = mod.SHIPPED_APPS["Disk Usage Analyzer"]
-        window, problems = mod.match_window(app, Node("application", "baobab", children=[_window(app, name="Scanning")]))
-        assert window is None and "window 'Scanning', expected 'Devices & Locations'" in problems[0]
+        app = mod.SHIPPED_APPS["Disks"]
+        window, problems = mod.match_window(app, Node("application", "gnome-disks", children=[_window(app, name="Scanning")]))
+        assert window is None and "window 'Scanning', expected 'Disks'" in problems[0]
 
     def test_missing_control(self, mod):
         app = mod.SHIPPED_APPS["Tour"]
@@ -174,16 +177,16 @@ class TestMatchWindow:
         assert window is None and "[('label', \"Let's Begin\")]" in problems[0]
 
     def test_a_hidden_control_does_not_count(self, mod):
-        app = mod.SHIPPED_APPS["Papers"]
+        app = mod.SHIPPED_APPS["Tour"]
         frame = _window(app)
         frame.children[0].children[1].showing = False
-        window, _problems = mod.match_window(app, Node("application", "papers", children=[frame]))
+        window, _problems = mod.match_window(app, Node("application", "gnome-tour", children=[frame]))
         assert window is None
 
     def test_hidden_window_is_not_a_window(self, mod):
-        app = mod.SHIPPED_APPS["Papers"]
-        window, problems = mod.match_window(app, Node("application", "papers", children=[_window(app, showing=False)]))
-        assert window is None and problems == ["'papers' has no showing window"]
+        app = mod.SHIPPED_APPS["Tour"]
+        window, problems = mod.match_window(app, Node("application", "gnome-tour", children=[_window(app, showing=False)]))
+        assert window is None and problems == ["'gnome-tour' has no showing window"]
 
     def test_ghostty_accepts_any_application_and_window_name(self, mod):
         app = mod.SHIPPED_APPS["Ghostty"]
@@ -271,17 +274,17 @@ class TestStep:
 
         def launch(targets):
             state["pids"] = [42]
-            return "command:baobab"
+            return "command:gnome-disks"
 
-        mod.tree.root.applications = MagicMock(return_value=[Node("application", "baobab", pid=42)])
+        mod.tree.root.applications = MagicMock(return_value=[Node("application", "gnome-disks", pid=42)])
         with patch.object(mod, "_run_host", side_effect=self._guest(state)), \
              patch.object(mod, "stop_app_instances") as stopper, \
              patch.object(mod, "launch_background", side_effect=launch), \
              patch.object(mod, "WINDOW_TIMEOUT", 0), \
              patch.object(mod, "sleep"):
-            with pytest.raises(AssertionError, match="Disk Usage Analyzer did not show its window.*no showing window"):
-                mod.shipped_app_opens_and_closes(_ctx(), "Disk Usage Analyzer")
-        stopper.assert_called_once_with("baobab")
+            with pytest.raises(AssertionError, match="Disks did not show its window.*no showing window"):
+                mod.shipped_app_opens_and_closes(_ctx(), "Disks")
+        stopper.assert_called_once_with("gnome-disks")
 
     def test_app_that_keeps_running_after_close_fails_and_is_stopped(self, mod):
         app = mod.SHIPPED_APPS["Tweaks"]
