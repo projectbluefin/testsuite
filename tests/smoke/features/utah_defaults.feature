@@ -9,9 +9,9 @@ Feature: Utah system defaults
   Scenario: SELinux is enforcing and Utah's two policy modules are installed
     * Run command on VM: "getenforce"
     * VM command output contains "Enforcing"
-    * Run command on VM: "find /usr/lib/selinux/targeted/active/modules /var/lib/selinux/targeted/active/modules -mindepth 2 -maxdepth 2 -name utah_bootc_probe 2>/dev/null | grep -q ."
+    * Run command on VM: "sudo -n find /usr/lib/selinux/targeted/active/modules /var/lib/selinux/targeted/active/modules -mindepth 2 -maxdepth 2 -type d -name utah_bootc_probe 2>/dev/null | grep -q ."
     * VM command return code is "0"
-    * Run command on VM: "find /usr/lib/selinux/targeted/active/modules /var/lib/selinux/targeted/active/modules -mindepth 2 -maxdepth 2 -name utah-swapfile 2>/dev/null | grep -q ."
+    * Run command on VM: "sudo -n find /usr/lib/selinux/targeted/active/modules /var/lib/selinux/targeted/active/modules -mindepth 2 -maxdepth 2 -type d -name utah-swapfile 2>/dev/null | grep -q ."
     * VM command return code is "0"
 
   Scenario: Utah's per-user desktop services are enabled for the user
