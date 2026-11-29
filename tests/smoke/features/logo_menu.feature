@@ -8,11 +8,9 @@ Feature: Bluefin logo menu entries
   # Tags: untagged scenarios run on Dakota and Utah. dakota_only runs on
   # Dakota only. bluefin plus the feature's dakota_family runs on Utah only:
   # bluefin skips Dakota and dakota_family skips Bluefin-classic images.
-  # Utah's System Monitor entry (command3) is not checked yet: on the Utah
-  # image it runs /usr/bin/missioncenter-helper, which the image does not
-  # ship. projectbluefin/utah#1691 fixed the entry to launch MissionCenter
-  # through Flatpak, like Dakota; the check moves into an untagged scenario
-  # once the Utah image is rebuilt with that fix.
+  # Utah's System Monitor entry (command3) now launches MissionCenter through
+  # Flatpak, like Dakota. The Utah image was rebuilt with
+  # projectbluefin/utah#1691, so the entry is checked below.
 
   Scenario: Logo menu starts with the host name header and About
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command1" has value "('---$(hostname)', '', '', true)"
@@ -49,7 +47,8 @@ Feature: Bluefin logo menu entries
     * VM command return code is "0"
 
   @bluefin
-  Scenario: Utah's Extensions, Documentation and Ask Bluefin entries
+  Scenario: Utah's System Monitor, Extensions, Documentation and Ask Bluefin entries
+    * Dconf path "/org/gnome/shell/extensions/custom-command-list/command3" has value "('System Monitor', '/usr/bin/flatpak run io.missioncenter.MissionCenter', '', true)"
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command7" has value "('Extensions', 'flatpak run com.mattjakeman.ExtensionManager', '', true)"
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command10" has value "('Documentation', 'xdg-open https://docs.projectbluefin.io/', '', true)"
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command11" has value "('Ask Bluefin', 'xdg-open https://ask.projectbluefin.io', '', true)"
