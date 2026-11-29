@@ -47,6 +47,11 @@ def test_pass_uses_element_location_and_exact_name(tmp_path):
     assert "Touched: passed" in body
 
 
+def test_guest_checkout_prefix_matches_scenario(tmp_path):
+    common_results(tmp_path, [scenario(location="bluefin-tests/" + PATH + ":42")])
+    assert render(tmp_path)[1]
+
+
 @pytest.mark.parametrize("status", ["failed", "skipped", "undefined", "untested", "pending", "error", "hook_error", "new_status"])
 def test_touched_nonpass_never_closes(tmp_path, status):
     common_results(tmp_path, [scenario(status=status)])
@@ -134,6 +139,13 @@ def test_no_work_comments_without_closing(tmp_path):
     assert not close
     assert "could not run" in body
 
+def test_refusal_explains_manual_validation(tmp_path):
+    body, close = render(tmp_path, plan(work=False, reason="ambiguous scenario"), result="skipped")
+    assert not close
+    assert "ambiguous scenario" in body
+    assert "Validate manually" in body
+
+
 
 def test_cli_uses_argument_lists_stdin_and_deduplicates_issues(tmp_path, monkeypatch):
     common_results(tmp_path)
@@ -176,6 +188,17 @@ def test_dry_run_does_not_call_gh(tmp_path, monkeypatch, capsys):
     assert report.main(["--plan", str(path), "--results", str(tmp_path), "--run-url", "url",
                         "--validation-result", "success", "--dry-run"]) == 0
     assert "would close" in capsys.readouterr().out
+
+def test_skipped_dry_run_prints_prospective_scenarios(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(plan()))
+    monkeypatch.setattr(report.subprocess, "run", lambda *a, **k: pytest.fail("called gh"))
+    assert report.main(["--plan", str(path), "--results", str(tmp_path), "--run-url", "url",
+                        "--validation-result", "skipped", "--dry-run"]) == 0
+    output = capsys.readouterr().out
+    assert PATH in output and "Touched" in output and "common" in output
+    assert "could not run" not in output
+    assert "leave open" in output
 
 
 def test_invalid_issue_cannot_be_gh_option(tmp_path, monkeypatch):

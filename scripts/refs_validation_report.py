@@ -14,7 +14,11 @@ from pathlib import Path
 def feature_path(value: object) -> str:
     if not isinstance(value, str):
         return ""
-    return re.sub(r":\d+$", "", value).removeprefix("./")
+    path = re.sub(r":\d+$", "", value).removeprefix("./")
+    if not path.startswith("tests/"):
+        at = path.find("/tests/")
+        path = path[at + 1:] if at >= 0 else path
+    return path
 
 
 def load_results(root: Path, suites: str, image: str) -> tuple[dict[tuple[str, str], list[str]], list[str]]:
@@ -78,6 +82,8 @@ def load_results(root: Path, suites: str, image: str) -> tuple[dict[tuple[str, s
 def build_report(plan: dict, results_dir: Path, run_url: str, validation_result: str) -> tuple[str, bool]:
     scenarios = [(item["path"], item["name"]) for item in plan["scenarios"]]
     header = f"Refs validation for PR #{plan['pr']} ({plan['sha']}).\n\nImage: {plan['image']}\nRun: {run_url}\n"
+    if plan.get("reason"):
+        return header + f"\nAutomatic validation is not possible: {plan['reason']}. Validate manually; this issue remains open.\n", False
     if not plan["work"] or validation_result not in {"success", "failure"}:
         return header + f"\nValidation could not run (workflow result: {validation_result}); this issue remains open.\n", False
 
@@ -124,6 +130,8 @@ def validate_plan(plan: object) -> dict:
         not isinstance(plan.get("scenarios"), list) or
         any(not isinstance(s, dict) or not all(isinstance(s.get(k), str) and s[k] for k in ("path", "name")) for s in plan["scenarios"])):
         raise ValueError("invalid plan fields")
+    if "reason" in plan and (not isinstance(plan["reason"], str) or not plan["reason"]):
+        raise ValueError("invalid plan reason")
     return plan
 
 
@@ -137,7 +145,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         plan = validate_plan(json.loads(args.plan.read_text(encoding="utf-8")))
-        body, close = build_report(plan, args.results, args.run_url, args.validation_result)
+        if args.dry_run and args.validation_result == "skipped" and plan["work"]:
+            listed = "\n".join(f"- {s['path']} — {s['name']}" for s in plan["scenarios"])
+            body = (f"Refs validation for PR #{plan['pr']} ({plan['sha']}) would run on {plan['image']} "
+                    f"(suites: {plan['suites']}).\n\n"
+                    f"Scenarios that must pass to close the issue:\n{listed}\n")
+            close = False
+        else:
+            body, close = build_report(plan, args.results, args.run_url, args.validation_result)
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
         print(f"Cannot report validation: {exc}", file=sys.stderr)
         return 1

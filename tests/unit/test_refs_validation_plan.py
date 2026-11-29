@@ -175,7 +175,7 @@ def test_no_vm_required_is_clean_no_work(github):
     assert planner.build_plan(123, SHA, [IMAGE])['work'] is False
 
 
-@pytest.mark.parametrize('mutation', ['wrong_merge', 'not_merged', 'wrong_base', 'missing_files', 'missing_commits'])
+@pytest.mark.parametrize('mutation', ['wrong_merge', 'not_merged', 'wrong_base', 'missing_commits'])
 def test_untrusted_pr_metadata_fails_closed(github, mutation):
     metadata, commits, files, _ = github
     if mutation == 'wrong_merge':
@@ -184,18 +184,32 @@ def test_untrusted_pr_metadata_fails_closed(github, mutation):
         metadata['merged'] = False
     elif mutation == 'wrong_base':
         metadata['base']['ref'] = 'other'
-    elif mutation == 'missing_files':
-        files.clear()
     else:
         commits.clear()
     with pytest.raises(planner.PlanningError):
         planner.build_plan(123, SHA, [IMAGE])
 
 
-def test_merged_content_mismatch_fails_closed(github, monkeypatch):
+def test_merged_content_mismatch_reports_manual_validation(github, monkeypatch):
     monkeypatch.setattr(planner, 'file_at', lambda path, sha: OLD if sha in (BASE, SHA) else NEW)
-    with pytest.raises(planner.PlanningError):
-        planner.build_plan(123, SHA, [IMAGE])
+    result = planner.build_plan(123, SHA, [IMAGE])
+    assert not result['work']
+    assert result['issues'] == [9]
+    assert 'merged feature differs' in result['reason']
+
+
+@pytest.mark.parametrize('case', ['missing_files', 'step_only', 'ambiguous'])
+def test_eligible_refusal_reports_manual_validation(github, monkeypatch, case):
+    if case == 'missing_files':
+        github[2].clear()
+    elif case == 'step_only':
+        github[2][:] = [{'filename': 'tests/common/steps/example.py', 'status': 'modified'}]
+    else:
+        monkeypatch.setattr(planner, 'touched_scenarios', lambda *args: (_ for _ in ()).throw(planner.PlanningError('ambiguous scenario')))
+    result = planner.build_plan(123, SHA, [IMAGE])
+    assert not result['work']
+    assert result['issues'] == [9]
+    assert result['reason']
 
 
 def test_cli_json_and_invalid_arguments(github, capsys):

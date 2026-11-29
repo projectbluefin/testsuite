@@ -27,6 +27,7 @@ jobs:
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
       work: ${{ steps.plan.outputs.work }}
+      report: ${{ steps.plan.outputs.report }}
       image: ${{ steps.plan.outputs.image }}
       suites: ${{ steps.plan.outputs.suites }}
       sha: ${{ steps.plan.outputs.sha }}
@@ -71,6 +72,7 @@ jobs:
                   if isinstance(value, bool):
                       value = str(value).lower()
                   print(f'{key}={value}', file=f)
+              print('report=' + str(bool(plan['work'] or plan.get('reason'))).lower(), file=f)
               print('plan=' + json.dumps(plan, separators=(',', ':')), file=f)
           PY
 
@@ -87,7 +89,7 @@ jobs:
 
   report:
     needs: [plan, validate]
-    if: always() && needs.plan.result == 'success' && needs.plan.outputs.work == 'true'
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.report == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

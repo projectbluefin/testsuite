@@ -182,6 +182,15 @@ def build_plan(pr: int, sha: str, allowed_images: list[str]) -> dict:
     issues, image = eligibility(metadata.get('body') or '', [c['commit']['message'] for c in commits], allowed_images)
     if not issues:
         return result
+    try:
+        return plan_eligible(result, metadata, issues, image)
+    except PlanningError as exc:
+        result.update(issues=issues, image=image, reason=str(exc))
+        return result
+
+
+def plan_eligible(result: dict, metadata: dict, issues: list[int], image: str) -> dict:
+    pr, sha = result['pr'], result['sha']
     files = api(f'repos/{{owner}}/{{repo}}/pulls/{pr}/files?per_page=100', pages=True)
     if len(files) != metadata['changed_files']:
         raise PlanningError('incomplete PR file list')
