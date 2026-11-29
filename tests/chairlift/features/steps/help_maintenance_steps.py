@@ -1,0 +1,72 @@
+"""Steps for chairlift_help_and_maintenance.feature: the Help links against
+the image's own Control Center configuration, and Powerwash against bootc
+(projectbluefin/testsuite#1326).
+
+The Help page lists one row per link the configuration names
+(help_page.help_resources_group: website, issues, chat), titled by ChairLift
+(internal/views/pageview HelpResources). The first configuration file that
+exists wins (CONFIG.md): /etc/chairlift/config.yml, then
+/usr/share/chairlift/config.yml.
+"""
+
+import re
+
+from behave import step
+
+try:
+    from steps import navigation_steps as nav
+except ImportError:
+    from tests.chairlift.features.steps import navigation_steps as nav
+
+base = nav.base
+
+CONFIG_FILES = ("/etc/chairlift/config.yml", "/usr/share/chairlift/config.yml")
+HELP_GROUP = "Help & Resources"
+# Configuration key -> row title, in ChairLift's order.
+HELP_LINKS = (("website", "Browse Documentation"), ("issues", "Report a Problem"), ("chat", "Ask for Help"))
+LINK_LINE = re.compile(r"^\s+(website|issues|chat):\s*(\S+)\s*(?:#.*)?$")
+READ_CONFIG = (
+    "for f in " + " ".join(CONFIG_FILES) + '; do if [ -e "$f" ]; then echo "file=$f"; cat "$f"; exit 0; fi; done; '
+    "echo file=none"
+)
+
+
+def configured_links(text: str) -> dict[str, str]:
+    """``website``/``issues``/``chat`` -> URL from the configuration text (first of each key)."""
+    links: dict[str, str] = {}
+    for line in text.splitlines():
+        match = LINK_LINE.match(line)
+        if match and match.group(1) not in links:
+            links[match.group(1)] = match.group(2).strip("'\"")
+    return links
+
+
+def read_configuration(context) -> tuple[str, str]:
+    out, rc = base.run_ssh(context, READ_CONFIG)
+    first, _, text = out.partition("\n")
+    assert rc == 0 and first.startswith("file="), f"could not read Control Center's configuration (rc={rc}): {out[-500:]}"
+    path = first.removeprefix("file=")
+    assert path != "none", f"none of {CONFIG_FILES} exists, so Control Center shows no help links"
+    return path, text
+
+
+@step("The help links are the ones this image's Control Center configuration names")
+def help_links_match_the_configuration(context) -> None:
+    path, text = read_configuration(context)
+    links = configured_links(text)
+    expected = [(title, links[key]) for key, title in HELP_LINKS if links.get(key)]
+    assert expected, f"{path} names no help link (website, issues or chat)"
+    nav.group_lists_the_rows(context, HELP_GROUP, ", ".join(title for title, _ in expected))
+    for title, url in expected:
+        nav.row_says(context, title, url)
+    print(f"CHAIRLIFT help: the links are the ones {path} names: {expected}", flush=True)
+
+
+@step("This system has no previous version to roll back to")
+def no_previous_version(context) -> None:
+    status = nav.bootc_status(context)
+    assert status.get("rollback") is None, (
+        f"bootc has a rollback deployment, so this scenario's freshly installed system is not what it expects: "
+        f"{status.get('rollback')}"
+    )
+    print("[chairlift] bootc status: no rollback deployment", flush=True)
