@@ -110,15 +110,23 @@ The screenshot is:
 
 | Tag | Meaning |
 |-----|---------|
-| `ghcr.io/projectbluefin/testsuite/desktop-screenshot:<suite>-latest` | Most recent run for that suite, e.g. `:smoke-latest` |
-| `ghcr.io/projectbluefin/testsuite/desktop-screenshot:<slug>-<suite>-latest` | Per-image slug tag, e.g. `bluefin-testing-smoke-latest` — used by publish-to-pages |
-| `ghcr.io/projectbluefin/testsuite/desktop-screenshot:<short-sha>` | Immutable per-commit tag |
+| `ghcr.io/projectbluefin/testsuite/desktop-screenshot:<suite>-latest` | Shared by every image running the suite; last writer wins |
+| `ghcr.io/projectbluefin/testsuite/desktop-screenshot:<slug>-<suite>-latest` | Latest per-image and suite tag, e.g. `bluefin-testing-smoke-latest` — used by publish-to-pages |
+| `ghcr.io/projectbluefin/testsuite/desktop-screenshot:<short-sha>` | Shared by runs with the same caller commit, regardless of image or suite; last writer wins |
 
-**No `:latest` tag is pushed.** `latest` is not a tag used in this repo — do not add it.
+The short-SHA tag is **not immutable**: reruns and parallel image or suite jobs can
+overwrite it. In particular, the scheduled Dakota and Utah chairlift jobs share
+both the short-SHA and `chairlift-latest` tags. Use the per-image tag when the
+image matters; even that tag is last-writer-wins for concurrent runs or shards
+of the same image and suite. The workflow's job summary currently labels the
+shared short-SHA tag immutable and recommends the shared suite tag; do not rely
+on those labels for image-specific or historical screenshots.
+
+**No `:latest` tag is pushed.**
 
 Pull the latest screenshot locally:
 ```bash
-oras pull ghcr.io/projectbluefin/testsuite/desktop-screenshot:smoke-latest
+oras pull ghcr.io/projectbluefin/testsuite/desktop-screenshot:bluefin-testing-smoke-latest
 ```
 
 ### E2E summary heading
@@ -133,7 +141,7 @@ The summary heading omits the desktop and GNOME version entirely (`E2E Results (
 
 The working approach:
 
-1. **`e2e.yml` pushes a slug-specific GHCR tag per run** alongside the existing suite tag:
+1. **`e2e.yml` pushes a slug-specific GHCR tag per run**:
    ```
    ghcr.io/projectbluefin/testsuite/desktop-screenshot:<slug>-<suite>-latest
    ```

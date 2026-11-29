@@ -13,10 +13,10 @@ metadata:
 `oras pull <ref> --output <path>` (or `-o <path>`) expects a **directory**. Passing a file path creates a directory with that name and puts the artifact inside it.
 
 ```bash
-oras pull "${REGISTRY}:smoke-latest" --output scratch/smoke.png
+oras pull "${REGISTRY}:bluefin-testing-smoke-latest" --output scratch/smoke.png
 
 mkdir -p scratch/smoke
-oras pull "${REGISTRY}:smoke-latest" -o scratch/smoke/
+oras pull "${REGISTRY}:bluefin-testing-smoke-latest" -o scratch/smoke/
 SHOT=$(find scratch/smoke/ -name "*.png" | head -1)
 cp "$SHOT" screenshots/target.png
 ```

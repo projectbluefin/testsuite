@@ -54,7 +54,7 @@ chunk = files[shard_index * chunk_size:(shard_index + 1) * chunk_size]
 
 Do **not** hardcode per-shard feature lists. New `.feature` files must land in a shard automatically or they will be silently skipped.
 
-Smoke shards still use `tests/smoke/` (same directory, same `environment.py`, same steps) and normalize screenshot publishing to `:smoke-latest` (last writer wins). Common shards use `tests/common/` and pass their feature-file paths directly to the runner-side behave invocation.
+Smoke shards still use `tests/smoke/` (same directory, same `environment.py`, same steps) and normalize screenshot publishing to `:<image-slug>-smoke-latest` (last shard writer wins for that image). Common shards use `tests/common/` and pass their feature-file paths directly to the runner-side behave invocation.
 
 ### Unit-test parallelism
 
