@@ -354,10 +354,6 @@ def before_all(context) -> None:
     from tests.shared.ssh_config import populate_ssh_context
     populate_ssh_context(context)
 
-    # Variant gates only read the image ref, so set them before the qecore
-    # branch: container lanes without qecore still skip variant-tagged scenarios.
-    _detect_image_family(context)
-
     # Give GDM/GNOME Shell time to start the session
     time.sleep(5)
 
@@ -541,6 +537,8 @@ def before_all(context) -> None:
         time.sleep(1)
     else:
         print("WARNING: clock/system toggles not found after 15s — proceeding anyway", flush=True)
+
+    _detect_image_family(context)
 
     try:
         context.optional_scenario_availability = {

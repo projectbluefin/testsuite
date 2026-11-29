@@ -3,6 +3,7 @@ import importlib
 import sys
 import subprocess
 import types
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -157,6 +158,22 @@ def test_other_settings_scenarios_do_not_probe_power_hardware():
     with patch("tests.shared.quarantine.skip_quarantine", return_value=False):
         env.before_scenario(context, scenario)
     guest_probe.assert_not_called()
+
+
+def test_before_all_keeps_variant_defaults_without_qecore(monkeypatch):
+    _setup_stubs()
+    env = importlib.import_module("tests.smoke.features.environment")
+    monkeypatch.setattr(env, "_QECORE_AVAILABLE", False)
+    context = SimpleNamespace()
+
+    with patch("time.sleep"), \
+         patch("tests.shared.ssh_config.populate_ssh_context"), \
+         patch("builtins.open", MagicMock()):
+        env.before_all(context)
+
+    assert not hasattr(context, "is_bluefin_image")
+    assert not hasattr(context, "is_dakota_image")
+    assert not hasattr(context, "is_dakota_family_image")
 
 
 @pytest.mark.parametrize(
