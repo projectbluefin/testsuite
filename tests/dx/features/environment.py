@@ -7,6 +7,8 @@ import os
 import time
 import traceback
 
+from tests.shared.failed_setup import write_failed_setup_marker
+
 try:
     from tests.shared.timing import record_end, record_start
 except Exception:  # noqa: BLE001
@@ -85,6 +87,9 @@ def before_all(context):
     except BaseException as error:  # noqa: BLE001 -- catch SystemExit too
         print(f"Environment error: before_all: {error}", flush=True)
         # Do NOT set context.failed_setup -- qecore calls sys.exit(1) when it is set.
+        # The marker file alone fails the e2e gate: the GUI scenarios are
+        # skipped, so a pass from the @plain_ssh ones must not turn the job green.
+        write_failed_setup_marker(context, traceback.format_exc())
 
 
 def before_scenario(context, scenario):
