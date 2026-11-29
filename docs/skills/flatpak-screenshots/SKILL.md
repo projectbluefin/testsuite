@@ -48,15 +48,18 @@ not installed in the image are skipped (the step continues with the next app).
 
 ## Pulling a screenshot
 
-After a successful run, pull any app's screenshot with `oras`:
+After a run that requested an app, pull its screenshot with `oras`:
 
 ```sh
-# Stable tag — updated on every passing run for this image
+# One shared tag per app — every later run that requests this app overwrites
+# it, whichever image or suite produced it
 oras pull ghcr.io/projectbluefin/testsuite/desktop-screenshot:flatpak-org-gnome-calculator-latest
 ```
 
-The job summary's per-commit ref is the desktop screenshot, not any app's; use
-the app tag above.
+There is no per-commit tag for app screenshots. The job summary's per-commit ref
+is the desktop screenshot, not any app's. If you need the capture from one
+specific run, download that run's `e2e-results-*` artifact — the app's PNG is
+included there.
 
 Tag format: `flatpak-<app-id-slug>-latest`
 where `<app-id-slug>` is the app ID lowercased with dots/underscores replaced by dashes.
