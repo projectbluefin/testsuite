@@ -1,0 +1,115 @@
+name: Validate referenced fixes
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Merged pull request number to inspect
+        required: true
+        type: string
+      dry_run:
+        description: Print the plan and prospective report without running tests or posting
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  packages: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      work: ${{ steps.plan.outputs.work }}
+      image: ${{ steps.plan.outputs.image }}
+      suites: ${{ steps.plan.outputs.suites }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Plan validation
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PR: ${{ inputs.pr }}
+          PUSH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = push ]; then
+            pr=$(gh api "repos/$GH_REPO/commits/$PUSH_SHA/pulls" | python3 -c 'import json, os, sys; prs = [p["number"] for p in json.load(sys.stdin) if p.get("merged_at") and p["base"]["ref"] == "main" and p.get("merge_commit_sha") == os.environ["PUSH_SHA"]]; print(prs[0] if len(prs) == 1 else "")')
+            if [ -z "$pr" ]; then
+              echo 'No merged pull request for this commit.'
+              echo 'work=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sha="$PUSH_SHA"
+          else
+            pr=$(python3 -c 'import os, re; s=os.environ["INPUT_PR"]; assert re.fullmatch(r"[1-9][0-9]*", s); print(s)')
+            sha=$(gh api "repos/$GH_REPO/pulls/$pr" --jq '.merge_commit_sha // empty')
+            if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo 'Pull request has no merge commit.' >&2
+              exit 1
+            fi
+          fi
+          python3 scripts/refs_validation_plan.py --pr "$pr" --sha "$sha" \
+            --allowed-image ghcr.io/projectbluefin/utah:testing > plan.json
+          cat plan.json
+          python3 - <<'PY'
+          import json, os
+          with open('plan.json') as f:
+              plan = json.load(f)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              for key in ('work', 'image', 'suites', 'sha'):
+                  value = plan.get(key, '')
+                  if isinstance(value, bool):
+                      value = str(value).lower()
+                  print(f'{key}={value}', file=f)
+              print('plan=' + json.dumps(plan, separators=(',', ':')), file=f)
+          PY
+
+  validate:
+    needs: plan
+    if: needs.plan.outputs.work == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    uses: ./.github/workflows/e2e.yml
+    with:
+      image: ${{ needs.plan.outputs.image }}
+      suites: ${{ needs.plan.outputs.suites }}
+      test_ref: ${{ needs.plan.outputs.sha }}
+      test_repository: ${{ github.repository }}
+      selinux_enforcing: true
+
+  report:
+    needs: [plan, validate]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.work == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Download results
+        if: needs.validate.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: e2e-results-*
+          path: results
+      - name: Report validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+          VALIDATION_RESULT: ${{ needs.validate.result }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$PLAN" > plan.json
+          args=()
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          python3 scripts/refs_validation_report.py --plan plan.json --results results \
+            --run-url "$RUN_URL" --validation-result "$VALIDATION_RESULT" "${args[@]}"

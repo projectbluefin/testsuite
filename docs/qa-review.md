@@ -52,6 +52,8 @@ Run unit tests with `python3 -m pytest tests/unit/ -q`. The `pytest` CI check (`
 
 | File | What it covers |
 |---|---|
+| `test_refs_validation_plan.py` | Referenced issue selection, image allowlist and changed scenario planning |
+| `test_refs_validation_report.py` | Scenario evidence, incomplete runs and issue reporting decisions |
 | `test_selinux_collect_avc.py` | Piped SELinux collector preserves audit, journal, and kernel records |
 | `test_first_login_probe.py` | First-login probe: image's own loader (no `--bootloader`, no `-kernel`), no seeded user or auto-login, key-only root, fresh OVMF vars, private key never uploaded, and checkpoint logic |
 | `test_first_login_journey.py` | First-boot journey: admission-record page order (network optional, required pages named when missing), per-page deadlines and bounded Tab focus, the four cases and their named failures, no frames from private pages, password scan and evidence deletion, read-only guest reader |

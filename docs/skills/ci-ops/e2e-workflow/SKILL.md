@@ -80,6 +80,16 @@ workflow changed. Keep `scripts/runner-image-changes.sh` aligned with the
 publishing workflows; the gate never pushes images or uses registry credentials.
 A maintainer must add `Runner images` to the repository's required checks.
 
+## Post-merge validation of referenced fixes
+
+`refs-validation.yml` accepts a standalone `Validate-on:` line only for an
+allowlisted image. It uses the merged PR's changed scenarios as the proof for
+referenced issues; a skipped, missing, ambiguous or incomplete result cannot
+prove a fix. Suite failures outside those scenarios are reported separately.
+The `workflow_dispatch` dry run prints the plan and prospective report without
+booting a VM or changing issues. The manual workflow remains available for
+other images and reruns.
+
 ## PR validation sidecars
 
 

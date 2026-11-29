@@ -119,7 +119,7 @@ files there. Never write to `ublue-os/*` or any KDE property at all.
 - **Never create issues, PRs, comments, forks, or writes in read-only upstream namespaces.** Read-only API calls are allowed; see `docs/skills/meta/human-gates/SKILL.md` for the prohibition details. **This explicitly includes all KDE properties (`invent.kde.org`, `bugs.kde.org`, KDE Matrix rooms, `KDE/*` mirrors) — read-only, no exceptions, for sub-agents and scheduled jobs too.**
 - **Workflow action references must be pinned.** External `uses:` must be a full commit SHA with a version comment. Never use floating tags.
 - **No WIP PRs.** Every open PR must be ready to merge: green CI, complete scope, no placeholder commits.
-- **Closing keywords only when this PR's checks can prove the fix.** If the issue's failure appears only on an image the PR VM check doesn't boot (today anything but `dakota:testing`, for example Utah or a `@bluefin` scenario), write `Refs #N` in the PR body, and make sure `Fixes #N`, `Closes #N` or `Resolves #N` appears nowhere in the body or in commit messages. GitHub acts on the keyword wherever it appears. A maintainer validates on that image and closes the issue; see "Validating a fix for another image" below.
+- **Closing keywords only when this PR's checks can prove the fix.** If the issue's failure appears only on an image the PR VM check doesn't boot (today anything but `dakota:testing`, for example Utah or a `@bluefin` scenario), write `Refs #N` in the PR body, and make sure `Fixes #N`, `Closes #N` or `Resolves #N` appears nowhere in the body or in commit messages. GitHub acts on the keyword wherever it appears. Add a separate `Validate-on: ghcr.io/projectbluefin/utah:testing` line when that is the image to validate; after merge the validation workflow can close the issue if all changed scenarios pass. Other images still need manual validation; see "Validating a fix for another image" below.
 - **Concurrent PRs must own disjoint files.** There is no cap on how many PRs
   you may have open. The real constraint is conflict, not count: before opening
   a PR, check that no other open PR already touches the files you are about to
@@ -171,9 +171,13 @@ Stop and request human input when you are:
 
 See `docs/skills/meta/human-gates/SKILL.md` for full examples.
 
-### Validating a fix for another image (maintainers)
+### Validating a fix for another image
 
-- Run it from `main` without pushing a branch:
+- For allowlisted images, `refs-validation.yml` runs the affected suites after a
+  merge when the PR has both `Refs #N` and `Validate-on: <image>`. It closes the
+  issue only when the changed scenarios passed; missing results and failures
+  leave it open. The initial allowlist contains `ghcr.io/projectbluefin/utah:testing`.
+- To rerun manually, run from `main` without pushing a branch:
   `gh workflow run manual.yml -R projectbluefin/testsuite --ref main -f image=<image> -f suites=<suites> -f test_ref=<PR head SHA>`.
   Run 43271798804 is a worked example (PR #1171 on `utah:testing`).
 - If a merged PR closed the issue without fixing it, reopen it with a comment
