@@ -28,6 +28,9 @@ and confidence. Run `zizmor --min-severity=medium --min-confidence=medium .`
 from the repository root before changing workflows; pass untrusted expressions
 through environment variables and quote their shell expansions. Any accepted
 finding belongs in `.github/zizmor.yml` with its reason.
+Pins of projectbluefin/actions with a `# v1` comment are listed there under
+`ref-version-mismatch`, because `v1` moves on every merge; keep their line
+numbers current when you move one.
 
 
 Unit tests temporarily stub shared modules in `sys.modules`; the unit-test
