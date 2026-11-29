@@ -73,6 +73,15 @@ def before_all(context):
     context.ssh_rc = 0
     # failed_setup must be falsy so qecore before_scenario does not call sys.exit(1)
     context.failed_setup = None
+    # A developer-edition image (name ending in -dx, e.g. bluefin-dx) is the
+    # only image that ships the DX tools this suite validates. Detect it here so
+    # before_scenario can skip @dx_only scenarios on every other image. Reads
+    # BASE_IMAGE before IMAGE, matching the other image-family skips.
+    from tests.shared.dx_image import image_under_test, is_developer_edition_image
+
+    context.is_developer_edition_image = is_developer_edition_image(
+        image_under_test()
+    )
     context.sandbox = None
     context.shell = None
 
@@ -97,6 +106,16 @@ def before_scenario(context, scenario):
     from tests.shared.quarantine import skip_quarantine
 
     if skip_quarantine(scenario):
+        return
+    # @dx_only scenarios (VS Code, devcontainer, distrobox, Node.js, …) only
+    # exist on a developer-edition image. Skip them on every other image so an
+    # image that ships no developer edition (for example Dakota) stays green
+    # instead of failing on tools it was never meant to have.
+    scenario_tags = set(getattr(scenario, "effective_tags", scenario.tags))
+    if not getattr(context, "is_developer_edition_image", False) and "dx_only" in scenario_tags:
+        from tests.shared.dx_image import image_under_test as _dx_image_under_test
+
+        scenario.skip(f"not a developer-edition image ({_dx_image_under_test() or 'unknown'})")
         return
     # @requires_cached_image scenarios assume their image is already in the
     # VM's podman store; running one without it would pull from the registry
