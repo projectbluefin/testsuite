@@ -26,8 +26,12 @@ Feature: Bluefin common desktop entry validation
     * Run SSH command: "xdg-mime query default text/html 2>/dev/null || grep -r 'text/html' /usr/share/applications/*.desktop | grep -c 'MimeType' | grep -v '^0$'"
     * SSH command return code is "0"
 
+  # Dakota delivers Papers as a Flatpak preinstall, so its desktop file is not
+  # in /usr/share/applications before flatpak-preinstall.service runs (masked
+  # in CI). Check the shipped mimeapps.list default first, then the images that
+  # still resolve the handler through a native desktop file.
   Scenario: PDF MIME type has a default handler registered
-    * Run SSH command: "xdg-mime query default application/pdf 2>/dev/null || grep -rl 'application/pdf' /usr/share/applications/*.desktop | wc -l | grep -v '^0$'"
+    * Run SSH command: "grep -q '^application/pdf=.*\.desktop' /etc/xdg/mimeapps.list 2>/dev/null || xdg-mime query default application/pdf 2>/dev/null | grep -q . || grep -rql 'application/pdf' /usr/share/applications/*.desktop 2>/dev/null"
     * SSH command return code is "0"
 
   Scenario: XDG icon theme directories are present

@@ -2128,13 +2128,16 @@ jobs:
         id: upload-screenshot
         continue-on-error: true
         run: |
-          # Push the screenshot as an OCI artifact so any workflow
-          # in the org can pull it with: oras pull ghcr.io/projectbluefin/testsuite/desktop-screenshot:latest
+          # Push the screenshot as an OCI artifact. No bare :latest tag is pushed;
+          # pull :<image-slug>-<suite>-latest (per image) or :<suite>-latest (shared).
+          # <suite> is SCREENSHOT_SUITE, the parent suite for sharded runs
+          # (suite=smoke-a pushes :<image-slug>-smoke-latest).
 
           echo "${{ github.token }}" | oras login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
 
           SHORT_SHA="${GITHUB_SHA::8}"
-          # Tag with short SHA (immutable) and suite-stable tag.
+          # Short-SHA and suite tags are shared: reruns, other images and other
+          # suites running this commit overwrite them, last writer wins.
           oras push "${SCREENSHOT_IMAGE}:${SHORT_SHA}" \
             --annotation "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --annotation "org.opencontainers.image.revision=${GITHUB_SHA}" \
@@ -2254,19 +2257,29 @@ jobs:
                       if err:
                         lines.append(f"    <pre>{err}</pre>")
 
-          # Desktop screenshot — pushed to GHCR, pull with oras from any org workflow
+          # Desktop screenshot — pushed to GHCR, pull with oras from any org workflow.
+          # Every published tag is shared and last-writer-wins; no bare :latest tag exists.
           screenshot_ref = os.environ.get('SCREENSHOT_REF', '').strip()
           screenshot_suite_tag = os.environ.get('SCREENSHOT_SUITE_TAG', '').strip()
           screenshot_image = os.environ.get('SCREENSHOT_IMAGE', '').strip()
+          slug = os.environ.get('SCREENSHOT_IMAGE_SLUG', '').strip()
+          if not slug:
+            from scripts.image_slug import get_image_slug
+            slug = get_image_slug(os.environ.get('BASE_IMAGE', ''))
+          # Tags are pushed with SCREENSHOT_SUITE, the parent suite for sharded
+          # runs (suite=smoke-a pushes :<slug>-smoke-latest), so pull that name.
+          screenshot_suite = os.environ.get('SCREENSHOT_SUITE') or suite
           if screenshot_ref:
             lines += [
               '',
               '### 🖥️ Desktop Screenshot',
               '',
               f'```sh',
-              f'# Suite-stable tag (recommended):',
+              f'# Per-image tag (preferred; still last writer wins for concurrent runs):',
+              f'oras pull {screenshot_image}:{slug}-{screenshot_suite}-latest',
+              f'# Suite tag (shared by every image running this suite; last writer wins):',
               f'oras pull {screenshot_suite_tag}',
-              f'# Immutable (this run):',
+              f'# Tag for this commit (shared by every image, suite and rerun of this commit; last writer wins):',
               f'oras pull {screenshot_ref}',
               f'```',
               '',
@@ -2275,11 +2288,6 @@ jobs:
             ]
 
           # gh-pages stable URL
-          slug = os.environ.get('SCREENSHOT_IMAGE_SLUG', '').strip()
-          if not slug:
-            from scripts.image_slug import get_image_slug
-            slug = get_image_slug(os.environ.get('BASE_IMAGE', ''))
-          suite = os.environ.get('SUITE', 'smoke')
           gh_pages_url = f'https://projectbluefin.github.io/testsuite/screenshots/{slug}-{suite}-latest.png'
           lines += [
             '',

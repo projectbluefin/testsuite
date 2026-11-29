@@ -5,7 +5,10 @@ Feature: Desktop apps the image ships
   the window and the process are gone. A missing app fails its scenario.
   Files, Settings and Ptyxis have their own launch checks. Apps the test
   harness installs as Flatpaks (Firefox, Bazaar, Image Viewer, Video Player,
-  and Papers on Utah) are not checked here.
+  and Papers on Utah) are not checked here. Papers and Disk Usage Analyzer are
+  now Flathub preinstalls on Dakota (projectbluefin/dakota#1914), and the test
+  VM masks flatpak-preinstall.service, so their native launchers are absent and
+  they have no launch scenario here.
 
   @retry @apps @dakota_family @sla_15s
   Scenario: Disks opens its window and closes
@@ -14,14 +17,6 @@ Feature: Desktop apps the image ships
   @retry @apps @dakota_family @sla_15s
   Scenario: Tour opens its window and closes
     * the "Tour" app that the image ships opens its window and closes
-
-  @retry @apps @dakota_only @sla_15s
-  Scenario: Disk Usage Analyzer opens its window and closes on Dakota
-    * the "Disk Usage Analyzer" app that the image ships opens its window and closes
-
-  @retry @apps @dakota_only @sla_15s
-  Scenario: Papers opens its window and closes on Dakota
-    * the "Papers" app that the image ships opens its window and closes
 
   @retry @apps @dakota_only @sla_15s
   Scenario: Ghostty opens its window and closes on Dakota

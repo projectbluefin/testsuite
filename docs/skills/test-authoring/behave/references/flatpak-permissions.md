@@ -47,6 +47,21 @@ asserting nothing. It is `@pending` on #706 until the lab seeds a guaranteed-pre
 Flatpak. Never ship a scenario whose only CI behaviour is a vacuous pass; tag it with a
 named blocker instead.
 
+## Flatpak-delivered image apps
+
+Dakota moved Papers, Baobab and Sushi from native builds to Flathub preinstalls
+(projectbluefin/dakota#1914). Their desktop files live under the Flatpak export
+path only after `flatpak-preinstall.service` has run, and CI masks that service,
+so a check for `/usr/share/applications/org.gnome.Papers.desktop` or a `papers`
+command now fails there. Assert what the image ships instead:
+
+- the default in `/etc/xdg/mimeapps.list` (`application/pdf=org.gnome.Papers.desktop`);
+- the declaration in `/usr/share/flatpak/preinstall.d/`;
+- for a launch scenario, skip or drop it — the app is a Flatpak, not a native
+  launcher, and the harness-installed copy would test the harness instead.
+
+Keep native-launch coverage only for apps the image still builds itself.
+
 ## `_flatpak` takes `context` first
 
 `tests/software/features/steps/steps.py` defines `_flatpak(context, args, timeout=10)`.
