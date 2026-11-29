@@ -149,6 +149,13 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("scripts/build_extension_artifact.py", (ACTION,)),
     ("scripts/stage_extension.py", (ACTION,)),
     (".github/workflows/extension-validation.yml", (ACTION,)),
+    # Run only inside the gnome-e2e composite action, never by e2e.yml: guest
+    # preflight and the canary's behave wrapper, and the isolated session's
+    # accounts and isolation check (#908).
+    ("scripts/guest_preflight.py", (ACTION,)),
+    ("scripts/gnomeos_canary_behave.py", (ACTION,)),
+    ("scripts/guest_accounts.py", (ACTION,)),
+    ("scripts/guest_session_isolation.py", (ACTION,)),
     ("scripts/*", (GUI, SSH)),
     ("flatpak-app-list.txt", (GUI, SSH)),
 )

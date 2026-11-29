@@ -86,6 +86,27 @@ def test_extension_validation_is_covered_by_the_canary():
     assert d["canary"] == "true"
 
 
+def test_scripts_the_canary_runs_are_covered_by_the_canary():
+    # action.yml runs guest_preflight.py for the extensions and canary suites,
+    # and gnomeos_canary_behave.py for the canary suite.
+    for path in ("scripts/guest_preflight.py", "scripts/gnomeos_canary_behave.py"):
+        d = decide(plan([path]))
+        assert d["action"] == "canary", path
+        assert d["canary"] == "true", path
+        assert d["suites"] == "", path
+
+
+def test_isolated_session_scripts_run_extension_validation():
+    # Only the isolated session runs these. suite=extensions forces it; the
+    # gate's canary run is not isolated.
+    for path in ("scripts/guest_accounts.py", "scripts/guest_session_isolation.py"):
+        d = decide(plan([path]), extension_gaps=())
+        assert d["action"] == "canary", path
+        assert d["extensions"] == "true", path
+        assert d["canary"] == "false", path
+        assert d["suites"] == "", path
+
+
 def test_changed_steps_the_canary_skips_keep_the_hold():
     d = decide(
         plan([".github/actions/gnome-e2e/action.yml"]),

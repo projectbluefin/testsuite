@@ -33,7 +33,7 @@ git diff --name-only upstream/main...HEAD | python3 scripts/vm_validation_plan.p
 | `tests/shared/extension_*`, `gnome_extensions_*` | `gnome-e2e-action` |
 | `tests/shared/ssh_*` | `common`, `lifecycle` |
 | other `tests/shared/*`, `container/` runner, `scripts/*` that `e2e.yml` runs | `smoke`, `common` |
-| `.github/actions/gnome-e2e/**`, `scripts/extension_validation.py`, `scripts/build_extension_artifact.py`, `scripts/stage_extension.py`, `extension-validation.yml` | `gnome-e2e-action` (reported under `composite_action`, not `suites`) |
+| `.github/actions/gnome-e2e/**`, `scripts/extension_validation.py`, `scripts/build_extension_artifact.py`, `scripts/stage_extension.py`, `scripts/guest_preflight.py`, `scripts/gnomeos_canary_behave.py`, `scripts/guest_accounts.py`, `scripts/guest_session_isolation.py`, `extension-validation.yml` | `gnome-e2e-action` (reported under `composite_action`, not `suites`) |
 | `.github/workflows/e2e.yml`, `manual.yml` | `smoke`, `common`, `lifecycle` |
 | `iso-*.yml` | `lifecycle` / `installer` |
 | anything else | `smoke`, `common`, `lifecycle` (fail-closed) |
@@ -136,7 +136,7 @@ and `.../check-runs`.
      holds `v1`. The gate catches testsuite regressions, not image bugs.
    - `canary`: every lane `e2e.yml` cannot boot is one the canary runs: the
      `gnome-e2e` action itself (`.github/actions/gnome-e2e/`),
-     `scripts/extension_validation.py` (the action runs it for the canary
+     `scripts/extension_validation.py`, `scripts/guest_preflight.py` and `scripts/gnomeos_canary_behave.py` (the action runs them for the canary
      suite), or the canary's own suite (`tests/gnomeos-canary/`). The gate calls
      `gnomeos-canary.yml` at the merged SHA, which drives that action end to
      end, and moves `v1` only if it passes. With suites to boot as well, the
@@ -145,7 +145,7 @@ and `.../check-runs`.
      forced the move (#1140, #1188).
      Extension-staging changes (#909: `scripts/stage_extension.py`,
      `scripts/build_extension_artifact.py`, `extension-validation.yml`,
-     `tests/extensions/**`, the shared extension helpers) set `extensions=true`:
+     `tests/extensions/**`, the shared extension helpers) and the isolated-session scripts (#908: `scripts/guest_accounts.py` and `scripts/guest_session_isolation.py`, which only `suite: extensions` runs) set `extensions=true`:
      the gate calls `extension-validation.yml` per profile at the merged SHA and
      needs every run to pass (#1218). The same run covers changed action steps
      that only `suite: extensions` executes
