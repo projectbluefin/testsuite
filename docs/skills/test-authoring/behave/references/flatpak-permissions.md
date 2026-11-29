@@ -47,7 +47,7 @@ asserting nothing. It is `@pending` on #706 until the lab seeds a guaranteed-pre
 Flatpak. Never ship a scenario whose only CI behaviour is a vacuous pass; tag it with a
 named blocker instead.
 
-## Image apps delivered as Flatpaks
+## Flatpak-delivered image apps
 
 Dakota moved Papers and Baobab (and Sushi) from native builds to Flathub apps
 (projectbluefin/dakota#1914). A test that looks for
