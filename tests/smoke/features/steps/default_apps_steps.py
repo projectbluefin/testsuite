@@ -10,12 +10,15 @@ Why it does not reuse ``gnome_apps_steps._launch_targets_assert_and_close``:
 
 - That helper skips the scenario when the app is missing. These apps are part
   of the image, so a missing app must fail the scenario.
-- On Dakota, Disks, Ghostty and Tour are D-Bus-activatable, and launching their
-  desktop file activated them without mapping a window (the case
-  ``FILES_LAUNCH_TARGETS`` already works around for Files). Started by their
-  command they all opened a window. So the command is the only launch target
-  here, which also keeps the check on the image's own native app rather than a
-  harness-installed Flatpak with the same name.
+- On Dakota, Disks, Disk Usage Analyzer, Ghostty and Tour are D-Bus-activatable,
+  and launching their desktop file activated them without mapping a window (the
+  case ``FILES_LAUNCH_TARGETS`` already works around for Files). Started by
+  their command they all opened a window. So the command is the only launch
+  target for native apps.
+- Dakota ships Papers as the org.gnome.Papers Flathub app, not a native build
+  (projectbluefin/dakota#1914). Apps with a ``flatpak_id`` are launched through
+  ``flatpak run`` and found through ``flatpak ps`` as well as ``pgrep``, because
+  the sandboxed process name is not guaranteed to match the launcher command.
 - The app is found by process id, not by name. Ghostty 1.4 registers on the
   accessibility bus as ``Unnamed``, so a name match would be unreliable.
 - The window is closed with ``Shell.Eval`` ``delete()`` aimed at that process
@@ -56,6 +59,8 @@ class ShippedApp:
     window_name: str | None
     # (role, name) pairs that must be showing inside that window.
     controls: tuple[tuple[str, str], ...]
+    # Flathub app id when the image delivers the app as a Flatpak.
+    flatpak_id: str | None = None
 
 
 SHIPPED_APPS = {
@@ -66,8 +71,19 @@ SHIPPED_APPS = {
             ("gnome-disks",), "Disks",
             (("toggle button", "Menu"), ("tree table", "")),
         ),
-        # Tour's and Tweaks' main windows have no accessible name in the
-        # probe's trees, so their controls identify them instead.
+        ShippedApp(
+            "Disk Usage Analyzer", "baobab", "org.gnome.baobab.desktop",
+            ("baobab",), "Devices & Locations",
+            (("toggle button", "Main Menu"), ("grouping", "This Device")),
+        ),
+        # Papers', Tour's and Tweaks' main windows have no accessible name in
+        # the probe's trees, so their controls identify them instead.
+        ShippedApp(
+            "Papers", "papers", "org.gnome.Papers.desktop",
+            ("papers",), None,
+            (("grouping", "Open a Document"), ("button", "Open…")),
+            flatpak_id="org.gnome.Papers",
+        ),
         # Ghostty registers as "Unnamed", and its window title is the shell's
         # working directory, so neither name is checked.
         ShippedApp(
@@ -116,10 +132,30 @@ def parse_pids(output: str) -> set[int]:
     return {int(word) for word in (output or "").split() if word.isdigit()}
 
 
-def running_pids(command: str) -> set[int]:
-    """Ids of the guest processes named ``command`` (cut to the kernel's 15 characters)."""
+def parse_flatpak_ps(output: str, app_id: str) -> set[int]:
+    """Process ids of ``app_id`` from ``flatpak ps --columns=application,pid``."""
+    pids = set()
+    for line in (output or "").splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[0] == app_id and fields[1].isdigit():
+            pids.add(int(fields[1]))
+    return pids
+
+
+def running_pids(command: str, flatpak_id: str | None = None) -> set[int]:
+    """Ids of the guest processes named ``command`` (cut to the kernel's 15 characters).
+
+    A Flatpak's sandboxed process name is not guaranteed to match its launcher,
+    so also ask ``flatpak ps`` for the app id when one is set.
+    """
     out, _rc, _err = _run_host(f"pgrep -x {shlex.quote(command[:15])} 2>/dev/null || true", timeout=10)
-    return parse_pids(out)
+    pids = parse_pids(out)
+    if flatpak_id:
+        out, _rc, _err = _run_host(
+            "flatpak ps --columns=application,pid 2>/dev/null || true", timeout=10
+        )
+        pids |= parse_flatpak_ps(out, flatpak_id)
+    return pids
 
 
 def missing_parts(app: ShippedApp, desktop_rc: int, command_rc: int) -> list[str]:
@@ -133,12 +169,34 @@ def missing_parts(app: ShippedApp, desktop_rc: int, command_rc: int) -> list[str
 
 
 def _assert_shipped(app: ShippedApp) -> None:
+    if app.flatpak_id:
+        _out, flatpak_rc, _err = _run_host(
+            f"flatpak info {shlex.quote(app.flatpak_id)}", timeout=10
+        )
+        if flatpak_rc == 0:
+            return
     _out, desktop_rc, _err = _run_host(f"test -f /usr/share/applications/{shlex.quote(app.desktop_id)}", timeout=10)
     _out, command_rc, _err = _run_host(f"command -v {shlex.quote(app.command)} >/dev/null", timeout=10)
     missing = missing_parts(app, desktop_rc, command_rc)
+    if app.flatpak_id and missing:
+        missing.append(f"the {app.flatpak_id} Flatpak")
     assert not missing, (
         f"{app.label} is not installed as the image ships it: missing {' and '.join(missing)}"
     )
+
+
+def launch_targets(app: ShippedApp) -> tuple[tuple[str, str], ...]:
+    """Launch candidates for an app, preferring its Flatpak when it has one."""
+    if app.flatpak_id:
+        return (("flatpak", app.flatpak_id), ("command", app.command))
+    return (("command", app.command),)
+
+
+def _stop_app(app: ShippedApp) -> None:
+    """Stop a running app, including a Flatpak instance with a renamed process."""
+    if app.flatpak_id:
+        _run_host(f"flatpak kill {shlex.quote(app.flatpak_id)} 2>/dev/null || true", timeout=10)
+    stop_app_instances(app.command)
 
 
 def _frames(node) -> list:
@@ -187,13 +245,24 @@ def match_window(app: ShippedApp, atspi_app):
     return None, problems
 
 
-def _apps_of(pids: set[int]) -> list:
-    if not pids:
-        return []
+def _apps_of(pids: set[int], app: ShippedApp | None = None) -> list:
+    """AT-SPI applications for these process ids.
+
+    A Flatpak's AT-SPI process id can be its sandbox id rather than its host
+    id, so match its known application names as a fallback.
+    """
     try:
-        return [a for a in tree.root.applications() if _pid(a) in pids]
+        apps = tree.root.applications()
     except Exception:  # noqa: BLE001
         return []
+    matches = [a for a in apps if _pid(a) in pids]
+    if app is not None and app.flatpak_id:
+        for atspi_app in apps:
+            if atspi_app in matches:
+                continue
+            if not app.app_names or _name(atspi_app) in app.app_names:
+                matches.append(atspi_app)
+    return matches
 
 
 def window_poll(app: ShippedApp, pids: set[int], atspi_apps: list):
@@ -216,8 +285,8 @@ def window_poll(app: ShippedApp, pids: set[int], atspi_apps: list):
 def _wait_for_window(app: ShippedApp):
     deadline = monotonic() + WINDOW_TIMEOUT
     while True:
-        pids = running_pids(app.command)
-        window, pids, problems, last_frame = window_poll(app, pids, _apps_of(pids))
+        pids = running_pids(app.command, app.flatpak_id)
+        window, pids, problems, last_frame = window_poll(app, pids, _apps_of(pids, app))
         if window is not None:
             return window, pids
         if monotonic() >= deadline:
@@ -229,12 +298,19 @@ def _wait_for_window(app: ShippedApp):
     )
 
 
-def close_windows_js(pids: set[int]) -> str:
-    """Shell JS that asks every window of these processes to close, and lists them."""
+def close_windows_js(pids: set[int], wm_classes: tuple[str, ...] = ()) -> str:
+    """Shell JS that asks these processes' windows to close, and lists them.
+
+    ``wm_classes`` lets a Flatpak app close by window class when its AT-SPI
+    process id is a sandbox id that does not match the host process id.
+    """
     return (
-        "(() => { const pids = " + json.dumps(sorted(pids)) + "; const out = []; "
+        "(() => { const pids = " + json.dumps(sorted(pids))
+        + "; const names = " + json.dumps(sorted(wm_classes)) + "; const out = []; "
         "global.get_window_actors().forEach(a => { try { const w = a.meta_window; "
-        "if (pids.includes(w.get_pid())) { out.push(`${w.get_title()} pid=${w.get_pid()}`); "
+        "const wc = (w.get_wm_class() || '').toLowerCase(); "
+        "if (pids.includes(w.get_pid()) || names.some(n => wc.includes(n))) { "
+        "out.push(`${w.get_title()} pid=${w.get_pid()}`); "
         "w.delete(global.get_current_time()); } } catch (e) { out.push(`error ${e}`); } }); "
         "return out.join(' ;; '); })()"
     )
@@ -243,8 +319,8 @@ def close_windows_js(pids: set[int]) -> str:
 def _wait_until_gone(app: ShippedApp, pids: set[int]) -> None:
     deadline = monotonic() + CLOSE_TIMEOUT
     while True:
-        windows = [_name(f) for a in _apps_of(pids) for f in _frames(a)]
-        left = running_pids(app.command)
+        windows = [_name(f) for a in _apps_of(pids, app) for f in _frames(a)]
+        left = running_pids(app.command, app.flatpak_id)
         if not windows and not left:
             return
         if monotonic() >= deadline:
@@ -266,16 +342,21 @@ def shipped_app_opens_and_closes(context, label: str) -> None:
             pass
         return
     _assert_shipped(app)
-    if running_pids(app.command):
+    if running_pids(app.command, app.flatpak_id):
         # A copy left by an earlier scenario or a retry would answer the launch
         # with its own window and state.
-        stop_app_instances(app.command)
-    context.last_launch_target = launch_background((("command", app.command),))
+        _stop_app(app)
+    context.last_launch_target = launch_background(launch_targets(app))
     try:
         window, pids = _wait_for_window(app)
         context.last_launched_app_window = window
-        print(f"{app.label}: close request -> {_shell_eval(close_windows_js(pids)).strip()}", flush=True)
+        wm_classes = app.app_names if app.flatpak_id else ()
+        print(
+            f"{app.label}: close request -> "
+            f"{_shell_eval(close_windows_js(pids, wm_classes)).strip()}",
+            flush=True,
+        )
         _wait_until_gone(app, pids)
     finally:
-        if running_pids(app.command):
-            stop_app_instances(app.command)
+        if running_pids(app.command, app.flatpak_id):
+            _stop_app(app)

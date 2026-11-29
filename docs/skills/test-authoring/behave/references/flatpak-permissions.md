@@ -47,20 +47,25 @@ asserting nothing. It is `@pending` on #706 until the lab seeds a guaranteed-pre
 Flatpak. Never ship a scenario whose only CI behaviour is a vacuous pass; tag it with a
 named blocker instead.
 
-## Flatpak-delivered image apps
+## Image apps delivered as Flatpaks
 
-Dakota moved Papers, Baobab and Sushi from native builds to Flathub preinstalls
-(projectbluefin/dakota#1914). Their desktop files live under the Flatpak export
-path only after `flatpak-preinstall.service` has run, and CI masks that service,
-so a check for `/usr/share/applications/org.gnome.Papers.desktop` or a `papers`
-command now fails there. Assert what the image ships instead:
+Dakota moved Papers (and Baobab/Sushi) from native builds to Flathub
+preinstalls (projectbluefin/dakota#1914). A test that looks for
+`/usr/share/applications/org.gnome.Papers.desktop` or a `papers` command now
+fails even though the image ships the app.
 
-- the default in `/etc/xdg/mimeapps.list` (`application/pdf=org.gnome.Papers.desktop`);
-- the declaration in `/usr/share/flatpak/preinstall.d/`;
-- for a launch scenario, skip or drop it — the app is a Flatpak, not a native
-  launcher, and the harness-installed copy would test the harness instead.
+- Check `flatpak info <app-id>`, not the native launcher path.
+- Launch with the existing `("flatpak", "<app-id>")` target in
+  `tests/shared/app_support.py`.
+- Find the process with `flatpak ps --columns=application,pid` as well as
+  `pgrep`; the sandboxed process name can differ from the launcher command.
+- A Flatpak's AT-SPI process id can be its sandbox id, so fall back to the
+  application name when matching windows, and close by window class when the
+  host pid does not match.
 
-Keep native-launch coverage only for apps the image still builds itself.
+CI masks `flatpak-preinstall.service`, so the image's own preinstall does not
+run. The harness installs the same app for MIME checks; on bare metal the
+image's preinstall provides it.
 
 ## `_flatpak` takes `context` first
 
