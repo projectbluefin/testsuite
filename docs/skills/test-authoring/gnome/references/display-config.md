@@ -49,27 +49,32 @@ if _IN_CONTAINER:
 Dakota and Utah ship **no** `xdg-mime` (`xdg_open.feature` keeps its resolution
 scenarios `@bluefin` for that reason), and Bluefin's PDF viewer is a Flatpak
 whose `.desktop` file only exists under `/var/lib/flatpak/exports/share` once
-the preinstall has run. A `Run SSH command:` step that calls `xdg-mime query
-default` therefore cannot be the only check: it fails on those images with an
-empty result, which reads like a missing handler even though
+the preinstall has run. Utah's browser has no native RPM at all: CI installs
+`org.mozilla.firefox` as a system Flatpak, so only its exported desktop entry
+names `text/html` (testsuite#1466). A `Run SSH command:` step that calls
+`xdg-mime query default` therefore cannot be the only check: it fails on those
+images with an empty result, which reads like a missing handler even though
 `/etc/xdg/mimeapps.list` still declares one (common suite PDF scenario, seen on
 `dakota:testing` after projectbluefin/dakota#1914).
 
-Check the shipped declaration first, then the resolution, then a native
-desktop file:
+Check the shipped declaration first, then the resolution, then a native or
+exported Flatpak desktop file:
 
 ```gherkin
-* Run SSH command: "grep -q '^application/pdf=.*\.desktop' /etc/xdg/mimeapps.list 2>/dev/null || xdg-mime query default application/pdf 2>/dev/null | grep -q . || grep -rql 'application/pdf' /usr/share/applications/*.desktop 2>/dev/null"
+* Run SSH command: "grep -q '^application/pdf=.*\.desktop' /etc/xdg/mimeapps.list 2>/dev/null || xdg-mime query default application/pdf 2>/dev/null | grep -q . || grep -rql 'application/pdf' /usr/share/applications/*.desktop /var/lib/flatpak/exports/share/applications/*.desktop $HOME/.local/share/flatpak/exports/share/applications/*.desktop 2>/dev/null"
 ```
 
 Pipe the query through `grep -q .`: some `xdg-mime` builds exit `0` with empty
 output when no default resolves, which a bare `cmd || fallback` treats as
 success. `tests/unit/test_feature_mime_handlers.py` fails a raw `xdg-mime` step
-that has no `/etc/xdg/mimeapps.list` fallback.
+that has no `/etc/xdg/mimeapps.list` fallback or does not read the Flatpak
+export directories.
 
 The Flatpak-aware form of the resolution query (`XDG_DATA_DIRS` above) belongs
 in the Python helpers that assert a *specific* desktop id; a feature step that
-only asks whether any handler is registered should not depend on it.
+only asks whether any handler is registered greps the export directories
+instead, so it needs neither the desktop session's environment nor a
+`xdg-mime` binary.
 
 ## Power panel on hardware-free VMs
 

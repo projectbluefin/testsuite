@@ -22,21 +22,22 @@ Feature: Bluefin common desktop entry validation
     * SSH command return code is "0"
 
   # The shipped mimeapps.list default is checked first: Dakota and Utah ship no
-  # xdg-mime, so a resolution query alone fails there. Papers is also a Flatpak
-  # on Dakota now (projectbluefin/dakota#1914), so its desktop file is not in
-  # /usr/share/applications; the resolution clause and the desktop-file clause
-  # cover the images that still resolve or ship a native handler.
+  # xdg-mime, so a resolution query alone fails there. Utah also ships no native
+  # browser RPM: CI installs org.mozilla.firefox as a system Flatpak, and the
+  # exported desktop entry is then the only file naming text/html. Papers is a
+  # Flatpak on Dakota too (projectbluefin/dakota#1914). The desktop-file clause
+  # therefore reads the Flatpak export directories as well.
   @bluefin_classic
   Scenario: HTML MIME type has a default handler registered
-    * Run SSH command: "grep -q '^text/html=.*\.desktop' /etc/xdg/mimeapps.list 2>/dev/null || xdg-mime query default text/html 2>/dev/null | grep -q . || grep -rql 'text/html' /usr/share/applications/*.desktop 2>/dev/null"
+    * Run SSH command: "grep -q '^text/html=.*\.desktop' /etc/xdg/mimeapps.list 2>/dev/null || xdg-mime query default text/html 2>/dev/null | grep -q . || grep -rql 'text/html' /usr/share/applications/*.desktop /var/lib/flatpak/exports/share/applications/*.desktop $HOME/.local/share/flatpak/exports/share/applications/*.desktop 2>/dev/null"
     * SSH command return code is "0"
 
   # Dakota delivers Papers as a Flatpak preinstall, so its desktop file is not
   # in /usr/share/applications before flatpak-preinstall.service runs (masked
   # in CI). Check the shipped mimeapps.list default first, then the images that
-  # still resolve the handler through a native desktop file.
+  # still resolve the handler through a native or exported Flatpak desktop file.
   Scenario: PDF MIME type has a default handler registered
-    * Run SSH command: "grep -q '^application/pdf=.*\.desktop' /etc/xdg/mimeapps.list 2>/dev/null || xdg-mime query default application/pdf 2>/dev/null | grep -q . || grep -rql 'application/pdf' /usr/share/applications/*.desktop 2>/dev/null"
+    * Run SSH command: "grep -q '^application/pdf=.*\.desktop' /etc/xdg/mimeapps.list 2>/dev/null || xdg-mime query default application/pdf 2>/dev/null | grep -q . || grep -rql 'application/pdf' /usr/share/applications/*.desktop /var/lib/flatpak/exports/share/applications/*.desktop $HOME/.local/share/flatpak/exports/share/applications/*.desktop 2>/dev/null"
     * SSH command return code is "0"
 
   Scenario: XDG icon theme directories are present
