@@ -57,6 +57,9 @@ def test_before_scenario_gives_only_gui_scenarios_the_sandbox_hooks(env):
     gui = _scenario("chairlift", "admin_action")
     env.before_scenario(context, gui)
     context.sandbox.before_scenario.assert_called_once_with(context, gui)
+    install = _scenario("chairlift", "app_install")
+    env.before_scenario(context, install)
+    context.sandbox.before_scenario.assert_called_with(context, install)
 
 
 def test_before_scenario_skips_parked_scenarios_and_a_failed_setup(env):
@@ -116,6 +119,19 @@ def test_after_scenario_cleans_up_an_admin_scenario_even_when_a_step_raises(env,
     steps.stop_app_instances.assert_called_once_with("chairlift")
     context.sandbox.after_scenario.assert_called_once_with(context, scenario)
     assert "WARNING: restoring automatic updates failed: AssertionError: still masked" in capsys.readouterr().out
+
+
+def test_after_scenario_stops_the_password_agent_after_a_live_install(env, monkeypatch):
+    steps = MagicMock(PROCESS="chairlift")
+    monkeypatch.setattr(env, "_steps", lambda: steps)
+    context = _context()
+    scenario = _scenario("chairlift", "app_install", status="failed")
+    env.after_scenario(context, scenario)
+    steps.dump_tree.assert_called_once_with(context, "install")
+    steps.stop_password_agent.assert_called_once_with(context)
+    steps.restore_automatic_updates.assert_not_called()
+    steps.stop_app_instances.assert_called_once_with("chairlift")
+    context.sandbox.after_scenario.assert_called_once_with(context, scenario)
 
 
 def test_after_scenario_leaves_ssh_only_and_skipped_scenarios_alone(env, monkeypatch):
