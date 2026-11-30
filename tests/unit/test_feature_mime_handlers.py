@@ -16,6 +16,12 @@ whose viewer only registers through a Flatpak — the
 projectbluefin/dakota#1914, and the HTML scenario on utah:testing, where
 ``org.mozilla.firefox`` is a system Flatpak whose desktop entry exists only in
 ``/var/lib/flatpak/exports/share/applications`` (testsuite#1466).
+
+CI masks the image's first-boot installers and installs its own copy of the
+image's default Flatpaks, so an exported desktop entry proves only that the
+harness installed the app. Accept it only when the image's own defaults list the
+app id (``preinstall.d`` or ``system-flatpaks.Brewfile``); see
+``docs/skills/test-authoring/behave/references/flatpak-permissions.md``.
 """
 
 from __future__ import annotations
@@ -32,6 +38,14 @@ SSH_STEP_MARKERS = (
 )
 FALLBACK = "/etc/xdg/mimeapps.list"
 FLATPAK_EXPORTS = "/var/lib/flatpak/exports/share/applications"
+# The image's own declarations of its default Flatpaks. CI masks the image's
+# first-boot installers and installs its own copy, so a Flatpak export is
+# evidence about the image only when one of these lists the app id.
+IMAGE_FLATPAK_DECLARATIONS = (
+    "/usr/share/flatpak/preinstall.d",
+    "/etc/flatpak/preinstall.d",
+    "/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile",
+)
 
 
 def _raw_xdg_mime_steps() -> Iterator[tuple[Path, int, str]]:
@@ -72,4 +86,21 @@ def test_raw_xdg_mime_steps_read_flatpak_exports():
         "these raw xdg-mime steps only look for a handler in "
         "/usr/share/applications, so a Flatpak-only handler is invisible: "
         f"{offenders}. Add '{FLATPAK_EXPORTS}' to the desktop-file fallback."
+    )
+
+
+def test_flatpak_exports_only_count_when_the_image_declares_the_app():
+    offenders = []
+    for path, lineno, line in _raw_xdg_mime_steps():
+        if FLATPAK_EXPORTS not in line:
+            continue
+        missing = [declared for declared in IMAGE_FLATPAK_DECLARATIONS if declared not in line]
+        if missing:
+            offenders.append(f"{path.relative_to(REPO)}:{lineno} (missing {', '.join(missing)})")
+    assert not offenders, (
+        "these raw xdg-mime steps accept a Flatpak export without checking that "
+        "the image's own defaults declare the app. CI installs its own copy of "
+        "the image's Flatpaks, so the export alone can pass on an image that no "
+        f"longer ships the handler: {offenders}. Gate the export on "
+        f"{', '.join(IMAGE_FLATPAK_DECLARATIONS)}."
     )

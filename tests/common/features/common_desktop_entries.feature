@@ -23,21 +23,25 @@ Feature: Bluefin common desktop entry validation
 
   # The shipped mimeapps.list default is checked first: Dakota and Utah ship no
   # xdg-mime, so a resolution query alone fails there. Utah also ships no native
-  # browser RPM: CI installs org.mozilla.firefox as a system Flatpak, and the
-  # exported desktop entry is then the only file naming text/html. Papers is a
-  # Flatpak on Dakota too (projectbluefin/dakota#1914). The desktop-file clause
-  # therefore reads the Flatpak export directories as well.
+  # browser RPM: the image declares org.mozilla.firefox as a default Flatpak,
+  # and once any install has run its exported desktop entry is the only file
+  # naming text/html. CI masks the image's installers and installs its own copy
+  # of those Flatpaks, so an exported entry proves only that the harness
+  # installed the app. Accept it only when the image's own defaults
+  # (preinstall.d or system-flatpaks.Brewfile) list the app id; see
+  # docs/skills/test-authoring/behave/references/flatpak-permissions.md.
   @bluefin_classic
   Scenario: HTML MIME type has a default handler registered
-    * Run SSH command: "grep -q '^text/html=.*\.desktop' /etc/xdg/mimeapps.list 2>/dev/null || xdg-mime query default text/html 2>/dev/null | grep -q . || grep -rql 'text/html' /usr/share/applications/*.desktop /var/lib/flatpak/exports/share/applications/*.desktop $HOME/.local/share/flatpak/exports/share/applications/*.desktop 2>/dev/null"
+    * Run SSH command: "handled=0; grep -q '^text/html=.*\.desktop' /etc/xdg/mimeapps.list 2>/dev/null && handled=1; [ $handled = 0 ] && xdg-mime query default text/html 2>/dev/null | grep -q . && handled=1; [ $handled = 0 ] && grep -rql 'text/html' /usr/share/applications/*.desktop 2>/dev/null && handled=1; if [ $handled = 0 ]; then for f in /var/lib/flatpak/exports/share/applications/*.desktop $HOME/.local/share/flatpak/exports/share/applications/*.desktop; do [ -f \"$f\" ] || continue; grep -q 'text/html' \"$f\" || continue; id=$(basename \"$f\" .desktop); if grep -rqsF \"$id\" /usr/share/flatpak/preinstall.d /etc/flatpak/preinstall.d /usr/share/ublue-os/homebrew/system-flatpaks.Brewfile; then handled=1; break; fi; done; fi; [ $handled = 1 ]"
     * SSH command return code is "0"
 
   # Dakota delivers Papers as a Flatpak preinstall, so its desktop file is not
   # in /usr/share/applications before flatpak-preinstall.service runs (masked
   # in CI). Check the shipped mimeapps.list default first, then the images that
   # still resolve the handler through a native or exported Flatpak desktop file.
+  # A Flatpak export counts only when the image's own defaults list its app id.
   Scenario: PDF MIME type has a default handler registered
-    * Run SSH command: "grep -q '^application/pdf=.*\.desktop' /etc/xdg/mimeapps.list 2>/dev/null || xdg-mime query default application/pdf 2>/dev/null | grep -q . || grep -rql 'application/pdf' /usr/share/applications/*.desktop /var/lib/flatpak/exports/share/applications/*.desktop $HOME/.local/share/flatpak/exports/share/applications/*.desktop 2>/dev/null"
+    * Run SSH command: "handled=0; grep -q '^application/pdf=.*\.desktop' /etc/xdg/mimeapps.list 2>/dev/null && handled=1; [ $handled = 0 ] && xdg-mime query default application/pdf 2>/dev/null | grep -q . && handled=1; [ $handled = 0 ] && grep -rql 'application/pdf' /usr/share/applications/*.desktop 2>/dev/null && handled=1; if [ $handled = 0 ]; then for f in /var/lib/flatpak/exports/share/applications/*.desktop $HOME/.local/share/flatpak/exports/share/applications/*.desktop; do [ -f \"$f\" ] || continue; grep -q 'application/pdf' \"$f\" || continue; id=$(basename \"$f\" .desktop); if grep -rqsF \"$id\" /usr/share/flatpak/preinstall.d /etc/flatpak/preinstall.d /usr/share/ublue-os/homebrew/system-flatpaks.Brewfile; then handled=1; break; fi; done; fi; [ $handled = 1 ]"
     * SSH command return code is "0"
 
   Scenario: XDG icon theme directories are present
