@@ -42,6 +42,8 @@ def test_common_layer_consumers_select_bluefin_scenarios(image):
         "ghcr.io/projectbluefin/dakota:testing",
         "ghcr.io/common/dakota:testing",
         "ghcr.io/utah/dakota@sha256:abc",
+        "ghcr.io/projectbluefin/dakota-common:e2e-pr-1745-abc",
+        "ghcr.io/projectbluefin/dakota-common:e2e-main-abc",
     ],
 )
 def test_org_name_never_selects_a_family(image):

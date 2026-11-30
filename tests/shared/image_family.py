@@ -27,8 +27,16 @@ def image_under_test(userdata=None) -> str:
 
 
 def is_bluefin_image(image: str) -> bool:
-    """Return True for images that ship Bluefin's common desktop layer."""
+    """Return True for images that ship Bluefin's common desktop layer on a Bluefin base.
+
+    A name containing "dakota" is a Dakota base even when it also carries
+    common's "-common" suffix (common's composed candidate is published as
+    ``dakota-common:e2e-*``), so it is never Bluefin-family. See
+    projectbluefin/common#1741 and projectbluefin/common#1765.
+    """
     name = image_name(image)
+    if "dakota" in name:
+        return False
     return any(family in name for family in _BLUEFIN_FAMILY_NAMES)
 
 
