@@ -38,6 +38,14 @@ The scenario flips the update timer through the recipe itself (detecting
 recipe's own logic), asserts the state changed and the recipe's confirmation
 output, then restores the original state so the scenario is repeatable.
 
+## Utah Secure Boot recipes
+
+The status and anti-cheat recipes delegate to `UTAH_SECURE_BOOT`
+(`/usr/local/libexec/utah-secure-boot` by default). Smoke tests substitute a
+temporary executable to check the subcommand without depending on firmware
+state. Check `reseal-tpm-unlock` with `ujust --show` only: executing it can
+change disk unlock state.
+
 ## `toggle-devmode` has no non-interactive entry point (verified 2026-09)
 
 `ujust toggle-devmode`

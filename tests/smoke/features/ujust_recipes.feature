@@ -2,7 +2,7 @@
 Feature: ujust recipes per Bluefin variant
   Dakota and Utah each ship their own ujust justfiles on top of
   projectbluefin/common's. These scenarios check the recipes each variant
-  must offer, and that Utah's placeholder and banner recipes behave.
+  must offer, and Utah's Secure Boot and banner behavior.
 
   # Tags: untagged scenarios run on Dakota and Utah. dakota_only runs on
   # Dakota only. bluefin plus the feature's dakota_family runs on Utah only.
@@ -19,8 +19,12 @@ Feature: ujust recipes per Bluefin variant
     * VM command return code is "0"
 
   @bluefin
-  Scenario: Utah's Secure Boot recipes are placeholders that explain and exit 1
-    * Run command on VM: "for r in enroll-secure-boot-key secure-boot-status check-anticheat reseal-tpm-unlock; do out=$(ujust $r 2>&1) && { echo $r exited 0; exit 1; }; echo $out | grep -q Utah || { echo $r does not name Utah; exit 2; }; echo $out | grep -q 1225 || { echo $r does not name utah#1225; exit 3; }; done"
+  Scenario: Utah's Secure Boot recipes report state without changing disk unlock
+    * Run command on VM: "out=$(ujust enroll-secure-boot-key 2>&1); rc=$?; test $rc -eq 1 && echo $out | grep -q Utah"
+    * VM command return code is "0"
+    * Run command on VM: "test -x /usr/local/libexec/utah-secure-boot || exit 1; d=$(mktemp -d) || exit 1; trap 'rm -rf $d' EXIT; echo '#!/bin/sh' > $d/helper; echo 'echo helper-$1' >> $d/helper; chmod +x $d/helper; for pair in secure-boot-status:status check-anticheat:anticheat; do r=${pair%:*}; action=${pair#*:}; out=$(UTAH_SECURE_BOOT=$d/helper ujust $r 2>&1) || exit 2; echo $out | grep -qx helper-$action || exit 3; done"
+    * VM command return code is "0"
+    * Run command on VM: "ujust --show reseal-tpm-unlock >/dev/null 2>&1"
     * VM command return code is "0"
 
   @bluefin

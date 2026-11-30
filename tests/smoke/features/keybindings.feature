@@ -1,8 +1,7 @@
 @smoke_suite @dakota_family
 Feature: Bluefin custom keyboard shortcuts
-  Bluefin's own shortcuts are custom media-keys slots in the distro dconf
-  database. Dakota and Utah ship the same values. The Ctrl+Alt+T slot
-  (custom0) is checked in the common suite and is not repeated here.
+  Bluefin's shortcuts are custom media-keys slots in the distro dconf
+  database. The Ctrl+Alt+T slot (custom0) is checked in the common suite.
 
   # Mission Center, Goose and Compass are not installed in the test VM
   # (Flatpak preinstall and Homebrew setup are switched off there), so their
@@ -30,10 +29,12 @@ Feature: Bluefin custom keyboard shortcuts
     * Run command on VM: "command -v nautilus"
     * VM command return code is "0"
 
+  # Preserve Dakota's existing check until its testing image is verified.
+  @dakota_only
   Scenario: Super+Space toggles Compass
     * Dconf path "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/compass/binding" has value "'<Super>space'"
     * Dconf path "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/compass/command" has value "'/home/linuxbrew/.linuxbrew/bin/compass toggle'"
 
-  Scenario: Exactly the seven Bluefin shortcut slots are registered and Home is unbound
-    * Run command on VM: "v=$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings | grep -o 'keybindings/[a-z0-9]*/' | cut -d/ -f2 | paste -sd, -); test x$v = xcustom0,custom1,custom2,custom3,custom4,custom5,compass && gsettings get org.gnome.settings-daemon.plugins.media-keys home | tr -d '\047' | grep -qx '\[\]'"
+  Scenario: Bluefin shortcut slots are registered and Home is unbound
+    * Run command on VM: ". /etc/os-release; case $IMAGE_ID in dakota*) expected=custom0,custom1,custom2,custom3,custom4,custom5,compass ;; utah) expected=custom0,custom1,custom2,custom3,custom4,custom5 ;; *) exit 1 ;; esac; v=$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings | grep -o 'keybindings/[a-z0-9]*/' | cut -d/ -f2 | paste -sd, -); test x$v = x$expected && gsettings get org.gnome.settings-daemon.plugins.media-keys home | tr -d '\047' | grep -qx '\[\]'"
     * VM command return code is "0"
