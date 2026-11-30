@@ -86,7 +86,7 @@ Which suites run on which image. Any bootc/ostree GNOME image can run via the Gi
 | `nvidia` | — | — | ✅ | — | — | — | — | GPU driver validation; NVIDIA variant only |
 | `flatcar` | — | — | — | — | — | — | ✅ | Flatcar OS boot and lifecycle |
 | `kde-smoke` | — | — | — | — | — | — | — | KDE Plasma harness proof-of-concept; Aurora-only, all scenarios `@informational` |
-| `chairlift` | — | — | — | ✅ | — | — | — | Control Center (ChairLift) on a freshly booted image; advisory: gates nothing, runs daily on `dakota:testing` and `utah:testing` (`chairlift-scheduled.yml`), and `e2e.yml` prepares its guest alone (#1326) |
+| `chairlift` | — | — | — | ✅ | — | — | — | Control Center (ChairLift) on a freshly booted image; advisory: gates nothing, runs daily on `dakota:testing` and `utah:testing` (`chairlift-scheduled.yml`), and `e2e.yml` prepares its guest alone (#1326); includes turning Docker on, running a container, and turning it off again |
 
 **GitHub Action consumers**:
 ```yaml
@@ -159,6 +159,7 @@ Set `image` (e.g. `ghcr.io/projectbluefin/dakota:latest`), `suites: lifecycle`, 
 | `@informational` | Bake-period tier; scenario runs and reports results but does not gate promotion until promoted to `@critical` |
 | `@requires_rpm_ostree` | Common scenario needs `rpm-ostree` on the device under test. It skips only on Dakota (not RPM-based) and Utah (bootc-only by design, utah#1329) when the binary is absent; on every other image a missing `rpm-ostree` is a defect and the scenario runs and fails |
 | `@chairlift_suite` | Feature tag of the `chairlift` suite (Control Center on a freshly booted image, #1326) |
+| `@docker_toggle` | Chairlift scenario that leaves preview mode and turns Docker on and off through the real password prompt. It is a GUI tag (sandbox hooks, password-agent cleanup), stops an in-flight `docker-enable` and restores Docker to off in `after_scenario`; the new `docker` group reaches a fresh SSH login without a reboot (#1454) |
 | `@app_install` | Chairlift scenario leaves preview mode and installs one app collection in the live window; gets the GUI sandbox hooks and stops the password agent afterwards (the `fonts` collection, #1455) |
 | `@requires_cached_image` | Scenario needs the OCI image named in its own steps to be pre-pulled on the DUT; `tests/shared/image_cache.py` probes `podman image exists` from `before_scenario` and skips while it is absent. A **runtime capability gate** like `@requires_brew`, not a non-runnable tag — never pair it with `@pending`/`@future`, which mask it (#501) |
 

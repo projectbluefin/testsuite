@@ -60,6 +60,44 @@ as shown when its navigation page (a `grouping` named like the page) is
 showing and its sidebar row is the one `selected` row. Read states from
 dogtail's `Node.state_set`; dogtail 2.x has no `getState()`.
 
+## Turning Docker on and off (chairlift suite)
+
+Control Center's Developer Mode page is a detail, not a sidebar page: the
+window publishes no `win.navigate-developer` action, its entry row in Features
+has no stable pointer target in this session, and the keyboard path the
+app's own tests use (Tab to the row, Return) depends on window activation.
+Launch the app with `--dx-mode` instead. It is the released intent for this
+route (`internal/navigation.DXModeRoute`), so the scenario still enters the
+same page a user enters, without inventing an action the window does not
+offer.
+
+The "Enable Docker" switch is the whole flow: `docker-enable` installs the
+daemon from verified Homebrew bottles when the image ships none, creates the
+`docker` group, adds the invoking account, and starts the units. If Developer
+Mode is off the app first runs `dx-enable` and then `docker-enable`, so the
+journal holds both actions and the single click can ask twice; keep the
+polkit agent alive for the whole click, not one prompt.
+
+The app's own process keeps the groups it started with, so it can truthfully
+say "Log out and back in to use Docker". The test gets its new login without a
+reboot: every `run_ssh()` opens a fresh SSH session, and sshd builds its
+supplementary groups from `/etc/group`, which `usermod` has just changed.
+Assert `docker` in `id -nG` before running `docker run`. If that group is
+missing, the grant failed; if the CLI cannot reach the socket, check the
+daemon's units and journal first. Turning Docker off stops and disables the
+units but keeps the runtime, its data, and the group, so the next enable is
+fast.
+
+Cleanup cannot decide from the units alone. `docker-enable` gets a 30-minute
+budget and leaves the units inactive until it is nearly done, so a failed run
+can leave a helper still installing whose units come up after `after_scenario`
+and make the next attempt skip ("Docker is already running"). Stop the helper
+first, as root because the helper is root, and only then read the units and
+`sudo -n systemctl disable --now docker.socket docker.service` if a finished
+enable had already started them. The helper's kernel process name is cut to 15
+characters, `chairlift-helpe`, and the probe has to wait for that name to go:
+the app is stopped after this hook, so nothing else can end the install.
+
 ## Installing an app collection (chairlift suite)
 
 `chairlift_apps_page.feature` leaves preview mode for one scenario and

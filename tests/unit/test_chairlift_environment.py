@@ -57,8 +57,13 @@ def test_before_scenario_gives_only_gui_scenarios_the_sandbox_hooks(env):
     gui = _scenario("chairlift", "admin_action")
     env.before_scenario(context, gui)
     context.sandbox.before_scenario.assert_called_once_with(context, gui)
+    docker = _scenario("chairlift", "docker_toggle")
+    env.before_scenario(context, docker)
+    assert context.sandbox.before_scenario.call_count == 2
+    context.sandbox.before_scenario.assert_called_with(context, docker)
     install = _scenario("chairlift", "app_install")
     env.before_scenario(context, install)
+    assert context.sandbox.before_scenario.call_count == 3
     context.sandbox.before_scenario.assert_called_with(context, install)
 
 
@@ -121,6 +126,24 @@ def test_after_scenario_cleans_up_an_admin_scenario_even_when_a_step_raises(env,
     assert "WARNING: restoring automatic updates failed: AssertionError: still masked" in capsys.readouterr().out
 
 
+def test_after_scenario_cleans_up_a_docker_scenario(env, monkeypatch, capsys):
+    steps = MagicMock(PROCESS="chairlift")
+    developer = MagicMock()
+    developer.restore_docker_state.side_effect = AssertionError("daemon will not stop")
+    monkeypatch.setattr(env, "_steps", lambda: steps)
+    monkeypatch.setattr(env, "_developer_steps", lambda: developer)
+    context = _context()
+    scenario = _scenario("chairlift", "docker_toggle", status="failed")
+    env.after_scenario(context, scenario)
+    steps.dump_tree.assert_called_once_with(context, "docker")
+    steps.stop_password_agent.assert_called_once_with(context)
+    steps.restore_automatic_updates.assert_not_called()
+    developer.restore_docker_state.assert_called_once_with(context)
+    steps.stop_app_instances.assert_called_once_with("chairlift")
+    context.sandbox.after_scenario.assert_called_once_with(context, scenario)
+    assert "WARNING: restoring Docker failed: AssertionError: daemon will not stop" in capsys.readouterr().out
+
+
 def test_after_scenario_stops_the_password_agent_after_a_live_install(env, monkeypatch):
     steps = MagicMock(PROCESS="chairlift")
     monkeypatch.setattr(env, "_steps", lambda: steps)
@@ -166,6 +189,7 @@ def test_the_homebrew_record_scenario_is_ssh_only(env, monkeypatch):
 
 def test_steps_module_resolves_outside_behave(env):
     assert env._steps().PROCESS == "chairlift"
+    assert env._developer_steps().DOCKER_ROW == "Enable Docker"
 
 
 def test_after_scenario_cleans_up_when_the_screenshot_or_timing_raises(env, monkeypatch, capsys):

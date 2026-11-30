@@ -48,8 +48,9 @@ except Exception as exc:  # noqa: BLE001
 
 
 SUITE_NAME = "chairlift"
-GUI_TAGS = {"preview_mode", "admin_action", "app_install"}
+GUI_TAGS = {"preview_mode", "admin_action", "docker_toggle", "app_install"}
 ADMIN_TAG = "admin_action"
+DOCKER_TAG = "docker_toggle"
 INSTALL_TAG = "app_install"
 
 
@@ -59,6 +60,15 @@ def _steps():
         from steps import steps as module
     except ImportError:
         from tests.chairlift.features.steps import steps as module
+    return module
+
+
+def _developer_steps():
+    """The Developer page steps, which own the Docker system state and cleanup."""
+    try:
+        from steps import developer_page_steps as module
+    except ImportError:
+        from tests.chairlift.features.steps import developer_page_steps as module
     return module
 
 
@@ -143,12 +153,20 @@ def after_scenario(context, scenario) -> None:
     if not (GUI_TAGS & tags) or scenario.status.name == "skipped":
         return
     steps = _steps()
-    label = "admin" if ADMIN_TAG in tags else ("install" if INSTALL_TAG in tags else "preview")
+    label = (
+        "docker" if DOCKER_TAG in tags
+        else "install" if INSTALL_TAG in tags
+        else "admin" if ADMIN_TAG in tags
+        else "preview"
+    )
     _cleanup("saving the accessibility tree", lambda: steps.dump_tree(context, label))
-    if ADMIN_TAG in tags or INSTALL_TAG in tags:
+    if ADMIN_TAG in tags or DOCKER_TAG in tags or INSTALL_TAG in tags:
         _cleanup("stopping the polkit agent", lambda: steps.stop_password_agent(context))
     if ADMIN_TAG in tags:
         _cleanup("restoring automatic updates", lambda: steps.restore_automatic_updates(context))
+    if DOCKER_TAG in tags:
+        developer = _developer_steps()
+        _cleanup("restoring Docker", lambda: developer.restore_docker_state(context))
     _cleanup("stopping Control Center", lambda: steps.stop_app_instances(steps.PROCESS))
     _cleanup("sandbox.after_scenario", lambda: context.sandbox.after_scenario(context, scenario))
 

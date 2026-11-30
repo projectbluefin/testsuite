@@ -76,9 +76,10 @@ AGENT_SCRIPT = str(Path(__file__).resolve().parents[2] / "polkit_tty_agent.py")
 AGENT_STOP_FILE = "/tmp/chairlift-polkit-agent.stop"
 # Must outlast every live action the suite starts, not just the admin flip:
 # the fonts collection install allows 1200 s to finish after 90 s to start and
-# 120 s to verify, so a 420 s agent would expire mid-install. The agent is
-# stopped in after_scenario, so this only bounds a leaked process.
-AGENT_LIFETIME = 1800
+# 120 s to verify, and the Docker enable gets a 30-minute helper budget and can
+# prompt again after auth_admin_keep lapses. The agent is stopped in
+# after_scenario, so this only bounds a leaked process.
+AGENT_LIFETIME = 2400
 TIMER = "uupd.timer"
 POLKIT_ACTION_PREFIX = "io.projectbluefin.chairlift.ublue."
 RESUME_TIMER = "uupd-resume.timer"
