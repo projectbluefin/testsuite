@@ -67,6 +67,13 @@ def test_before_scenario_gives_only_gui_scenarios_the_sandbox_hooks(env):
     context.sandbox.before_scenario.assert_called_with(context, install)
 
 
+def test_before_scenario_gives_the_first_run_tour_the_sandbox_hooks(env):
+    context = _context()
+    scenario = _scenario("chairlift", "first_run")
+    env.before_scenario(context, scenario)
+    context.sandbox.before_scenario.assert_called_once_with(context, scenario)
+
+
 def test_before_scenario_skips_parked_scenarios_and_a_failed_setup(env):
     parked = _scenario("chairlift", "pending")
     env.before_scenario(_context(), parked)
@@ -142,6 +149,19 @@ def test_after_scenario_cleans_up_a_docker_scenario(env, monkeypatch, capsys):
     steps.stop_app_instances.assert_called_once_with("chairlift")
     context.sandbox.after_scenario.assert_called_once_with(context, scenario)
     assert "WARNING: restoring Docker failed: AssertionError: daemon will not stop" in capsys.readouterr().out
+
+
+def test_after_scenario_labels_a_first_run_scenario_and_stops_the_app(env, monkeypatch):
+    steps = MagicMock(PROCESS="chairlift")
+    monkeypatch.setattr(env, "_steps", lambda: steps)
+    context = _context()
+    scenario = _scenario("chairlift", "first_run")
+    env.after_scenario(context, scenario)
+    steps.dump_tree.assert_called_once_with(context, "first_run")
+    steps.stop_password_agent.assert_not_called()
+    steps.restore_automatic_updates.assert_not_called()
+    steps.stop_app_instances.assert_called_once_with("chairlift")
+    context.sandbox.after_scenario.assert_called_once_with(context, scenario)
 
 
 def test_after_scenario_stops_the_password_agent_after_a_live_install(env, monkeypatch):
