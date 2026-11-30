@@ -8,12 +8,13 @@ Feature: Control Center's setup flow on a fresh image
   user-scoped io.projectbluefin.chairlift.firstrun disposition as completed
   (ChairLift internal/firstrun, v26.11.9; projectbluefin/testsuite#1456).
 
-  This is the suite's only launch with `--first-run`; every other chairlift
-  scenario launches in preview mode. The flow is walked with the default
-  choices. Next on Features applies the default-on Bluefin CLI, which installs
-  its Homebrew bundle and edits .bashrc, so that step waits on Homebrew's
-  install clock. Nothing restarts. The first step resets the disposition, so
-  the scenario can run on a used test user and can be retried.
+  This is the suite's only launch with `--first-run`; no other chairlift
+  scenario opens the setup. The flow is walked with the default choices. Next
+  on Features applies the default-on Bluefin CLI, which installs its Homebrew
+  bundle and edits .bashrc; that step presses Next again while ChairLift's
+  startup update check is still running, because the window turns a press down
+  until the check publishes. Nothing restarts. The first step resets the
+  disposition, so the scenario can run on a used test user and can be retried.
 
   Each step prints its evidence on lines that start with "CHAIRLIFT".
 
@@ -30,7 +31,7 @@ Feature: Control Center's setup flow on a fresh image
     * I press "Next" in the setup
     * The setup shows "Features"
     * I take a screenshot labeled "first_run_features"
-    * I press "Next" in the setup
+    * I press "Next" on "Features" until the setup shows "Apps"
     * The setup shows "Apps"
     * I take a screenshot labeled "first_run_apps"
     * I press "Next" in the setup

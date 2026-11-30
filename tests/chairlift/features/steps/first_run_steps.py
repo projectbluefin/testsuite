@@ -8,12 +8,14 @@ wizard on the window's own pages, ``--dry-run`` suppresses the disposition
 writes. These steps drive the flow the way a person does, through the buttons
 the window publishes over AT-SPI, with every choice left at its default.
 
-The only state the scenario writes is the disposition the application records
-when Finish is pressed. The first step resets that state first, both because
-the issue specifies a fresh test user and so a retried scenario starts from
-the same place. GSettings is read and reset over SSH as the test user with the
-guest's session bus; the window is read by role and accessible name, never by
-coordinates.
+Next on Features applies the default-on Bluefin CLI, which installs its Homebrew
+bundle and edits .bashrc; that is the only guest change the flow itself makes.
+The scenario's own state changes are the disposition the application records
+when Finish is pressed and the reset of that state in the first step, which
+arms a fresh setup both because the issue specifies a fresh test user and so a
+retried scenario starts from the same place. GSettings is read and reset over
+SSH as the test user with the guest's session bus; the window is read by role
+and accessible name, never by coordinates.
 """
 
 import time
@@ -45,6 +47,8 @@ DISPOSITION_TIMEOUT = 30
 # A relaunch that means to skip the setup still needs a moment to prove it:
 # the flow is revealed from window startup, before the window settles.
 QUIET_SECONDS = 3
+# Let the window answer a press before judging whether it was refused.
+REPRESS_SECONDS = 5
 
 RESET = (
     f"{base.SESSION}gsettings reset {SCHEMA} {COMPLETED_VERSION_KEY} && "
@@ -110,7 +114,9 @@ def _page_showing(window, title: str) -> bool:
     # "Features" also names the sidebar row; its page carries Developer Mode.
     if title == "Features" and "Developer Mode" not in texts:
         return False
-    return nav.page_is_showing(window, title)
+    # The setup collapses the split view, so the sidebar's selected row is not
+    # a reliable read; the destination page's own grouping is.
+    return title in nav.shown_pages(window)
 
 
 def _conclusion_showing(window) -> bool:
@@ -244,6 +250,42 @@ def press_in_the_setup(context, label: str) -> None:
     print(
         f"CHAIRLIFT first-run: pressed {label!r} with the AT-SPI action {used!r} "
         f"after {time.monotonic() - started:.1f}s",
+        flush=True,
+    )
+
+
+@step('I press "{label}" on "{page}" until the setup shows "{title}"')
+def press_until_the_setup_shows(context, label: str, page: str, title: str) -> None:
+    # ChairLift refuses Next on Features while its startup update check runs
+    # (internal/views/update_shell.go: beginMutation returns false until the
+    # check publishes) and while its Bash status probe is unfinished, and stays
+    # on the page. While the Bluefin CLI install runs, Next is insensitive.
+    # Press again rather than waiting on a press that was turned down.
+    started = time.monotonic()
+    presses = 0
+
+    def advanced():
+        nonlocal presses
+        window = base._window()
+        if _page_showing(window, title):
+            return True
+        if not _page_showing(window, page):
+            return False
+        button = _button(window, label)
+        if button is not None:
+            base.activate(button)
+            presses += 1
+            base.sleep(REPRESS_SECONDS)
+        return False
+
+    base._poll(
+        f"the {title!r} setup page",
+        nav.CHECK_TIMEOUT + SETUP_STEP_TIMEOUT,
+        advanced,
+    )
+    print(
+        f"CHAIRLIFT first-run: {title!r} showed after {presses} press(es) of {label!r} "
+        f"from {page!r}, {time.monotonic() - started:.0f}s",
         flush=True,
     )
 

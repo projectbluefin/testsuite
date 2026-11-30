@@ -138,14 +138,31 @@ def test_setup_is_showing_only_while_the_dismiss_button_is_published():
 
 def test_page_detection_requires_the_dismiss_button_title_and_showing_page(monkeypatch):
     page = _window(Node("label", "Livery"), _button(m.SETUP_DISMISS), _button("Next"))
-    monkeypatch.setattr(m.nav, "page_is_showing", lambda window, title: window is page and title == "Livery")
+    monkeypatch.setattr(m.nav, "shown_pages", lambda window: ["Livery"] if window is page else [])
     assert m._page_showing(page, "Livery") is True
     assert m._page_showing(page, "Apps") is False
     assert m._page_showing(_window(Node("label", "Livery")), "Livery") is False
 
 
+def test_page_detection_does_not_need_the_collapsed_sidebar(monkeypatch):
+    # The setup collapses the split view, so the sidebar row is not readable;
+    # the destination page's own grouping is enough.
+    def no_sidebar(_window):
+        raise AssertionError("the setup page read must not depend on the sidebar")
+
+    monkeypatch.setattr(m.nav, "page_is_showing", no_sidebar)
+    monkeypatch.setattr(m.nav, "selected_pages", no_sidebar)
+    page = _window(
+        Node("grouping", "Livery"),
+        Node("label", "Livery"),
+        _button(m.SETUP_DISMISS),
+        _button("Next"),
+    )
+    assert m._page_showing(page, "Livery") is True
+
+
 def test_features_needs_its_developer_mode_content(monkeypatch):
-    monkeypatch.setattr(m.nav, "page_is_showing", lambda window, title: True)
+    monkeypatch.setattr(m.nav, "shown_pages", lambda _window: ["Features"])
     bare = _window(Node("label", "Features"), _button(m.SETUP_DISMISS))
     populated = _window(
         Node("label", "Features"),
@@ -282,6 +299,66 @@ def test_press_step_uses_the_buttons_action(monkeypatch, capsys):
     monkeypatch.setattr(m.base, "activate", lambda _node: "click")
     m.press_in_the_setup(_context(), "Next")
     assert "pressed 'Next' with the AT-SPI action 'click'" in capsys.readouterr().out
+
+
+def test_press_until_the_setup_shows_presses_again_after_a_refusal(monkeypatch, capsys):
+    # ChairLift turns Next on Features down while its startup update check
+    # runs and stays on the page; the second press, after the check, advances.
+    window = _window(_button("Next"))
+    monkeypatch.setattr(m.base, "_window", lambda: window)
+    state = {"page": "Features"}
+    presses = []
+
+    def activate(_node):
+        presses.append(1)
+        if len(presses) == 2:
+            state["page"] = "Apps"
+        return "click"
+
+    monkeypatch.setattr(m, "_page_showing", lambda _window, title: state["page"] == title)
+    monkeypatch.setattr(m.base, "activate", activate)
+    m.press_until_the_setup_shows(_context(), "Next", "Features", "Apps")
+    assert len(presses) == 2
+    assert "'Apps' showed after 2 press(es) of 'Next' from 'Features'" in capsys.readouterr().out
+
+
+def test_press_until_the_setup_shows_waits_out_an_insensitive_next(monkeypatch):
+    # While the Bluefin CLI install runs, ChairLift makes Next insensitive;
+    # pressing it then would fail the step instead of waiting.
+    state = {"page": "Features", "sensitive": False}
+    sensitive = _window(_button("Next"))
+    insensitive = _window(_button("Next", sensitive=False))
+    reads = []
+
+    def window():
+        reads.append(1)
+        if len(reads) > 1:
+            state["sensitive"] = True
+        return sensitive if state["sensitive"] else insensitive
+
+    monkeypatch.setattr(m.base, "_window", window)
+    monkeypatch.setattr(m, "_page_showing", lambda _window, title: state["page"] == title)
+    pressed = []
+
+    def activate(_node):
+        pressed.append(1)
+        state["page"] = "Apps"
+        return "click"
+
+    monkeypatch.setattr(m.base, "activate", activate)
+    m.press_until_the_setup_shows(_context(), "Next", "Features", "Apps")
+    assert len(pressed) == 1
+
+
+def test_press_until_the_setup_shows_fails_when_the_page_never_advances(monkeypatch):
+    monkeypatch.setattr(m, "SETUP_STEP_TIMEOUT", 0)
+    monkeypatch.setattr(m.nav, "CHECK_TIMEOUT", 0)
+    window = _window(_button("Next"))
+    monkeypatch.setattr(m.base, "_window", lambda: window)
+    monkeypatch.setattr(m, "_page_showing", lambda _window, title: title == "Features")
+    monkeypatch.setattr(m.base, "activate", lambda _node: "click")
+    with pytest.raises(AssertionError, match="the 'Apps' setup page not reached"):
+        m.press_until_the_setup_shows(_context(), "Next", "Features", "Apps")
 
 
 def test_setup_closes_waits_for_the_footer_to_go(monkeypatch, capsys):
