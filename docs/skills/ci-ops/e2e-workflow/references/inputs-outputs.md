@@ -174,9 +174,10 @@ Add new slugs here when the fleet grows. **Do not add `dx`, `developer`, or `lif
 
 Never edit files on the `gh-pages` branch directly—always make edits inside the `dashboard/` directory on `main`.
 
-Stable URL format:
+Stable URL format uses the normalized screenshot suite name, so sharded runs
+such as `smoke-a` and `smoke-b` both link to the shared `smoke` screenshot:
 ```text
-https://projectbluefin.github.io/testsuite/screenshots/{slug}-{suite}-latest.png
+https://projectbluefin.github.io/testsuite/screenshots/{slug}-{screenshot_suite}-latest.png
 ```
 
 The historical runs are compiled and indexed natively at `https://projectbluefin.github.io/testsuite/`.

@@ -2218,7 +2218,7 @@ jobs:
           untested = counts['untested']
           other   = counts['other']
           total   = sum(counts.values())
-          suite   = os.environ.get('SUITE', 'smoke')
+          suite = os.environ.get('SUITE', 'smoke')
           # ✅ only when every scenario passed or was intentionally skipped;
           # ❌ on any failure; ⚠️ for undefined/untested/errored runs.
           icon    = summary_icon(counts)
@@ -2288,11 +2288,11 @@ jobs:
             ]
 
           # gh-pages stable URL
-          gh_pages_url = f'https://projectbluefin.github.io/testsuite/screenshots/{slug}-{suite}-latest.png'
+          gh_pages_url = f'https://projectbluefin.github.io/testsuite/screenshots/{slug}-{screenshot_suite}-latest.png'
           lines += [
             '',
             '### Desktop Screenshot (gh-pages)',
-            f'![{slug} {suite}]({gh_pages_url})',
+            f'![{slug} {screenshot_suite}]({gh_pages_url})',
             '_Note: URL updates after the publish-to-pages workflow completes (~1 min after this job)_',
           ]
 
