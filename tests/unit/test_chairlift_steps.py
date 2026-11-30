@@ -427,7 +427,8 @@ def test_agent_is_started_in_the_guest_for_the_gui_pid(monkeypatch):
     launch = next(call for call in calls if "systemd-run" in call)
     assert f"python3 {m.AGENT_SCRIPT} --process 4242 --password-file {m.PASSWORD_FILE}" in launch
     assert m.AGENT_SCRIPT.endswith("tests/chairlift/polkit_tty_agent.py")
-    assert "--stop-file /tmp/chairlift-polkit-agent.stop --timeout 420" in launch
+    assert f"--stop-file /tmp/chairlift-polkit-agent.stop --timeout {m.AGENT_LIFETIME}" in launch
+    assert m.AGENT_LIFETIME >= 1800, "the agent must outlast a live Docker enable"
     assert context.chairlift_agent_started is True
 
     monkeypatch.setattr(m, "run_ssh", _ssh({"pgrep": ("4242", 0), "cmdline": (f"{m.BINARY}\n--dry-run", 0)})[0])

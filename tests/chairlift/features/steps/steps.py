@@ -74,7 +74,9 @@ STATE_TIMEOUT = 20
 PASSWORD_FILE = "/var/home/bluefin-test/.config/testsuite/chairlift-admin-password"
 AGENT_SCRIPT = str(Path(__file__).resolve().parents[2] / "polkit_tty_agent.py")
 AGENT_STOP_FILE = "/tmp/chairlift-polkit-agent.stop"
-AGENT_LIFETIME = 420
+# The app's Docker enable gets a 30-minute helper budget and can prompt again
+# after auth_admin_keep lapses; the agent must outlast that whole click.
+AGENT_LIFETIME = 2400
 TIMER = "uupd.timer"
 POLKIT_ACTION_PREFIX = "io.projectbluefin.chairlift.ublue."
 RESUME_TIMER = "uupd-resume.timer"
