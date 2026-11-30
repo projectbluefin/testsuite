@@ -73,6 +73,15 @@ def before_all(context):
     context.ssh_rc = 0
     # failed_setup must be falsy so qecore before_scenario does not call sys.exit(1)
     context.failed_setup = None
+    # A developer-edition image (name ending in -dx, e.g. bluefin-dx) is the
+    # only image that ships the DX tools this suite validates. Detect it here so
+    # before_scenario can skip @dx_only scenarios on every other image. Reads
+    # BASE_IMAGE before IMAGE, matching the other image-family skips.
+    from tests.shared.dx_image import image_under_test, is_developer_edition_image
+
+    context.is_developer_edition_image = is_developer_edition_image(
+        image_under_test(context.config.userdata)
+    )
     context.sandbox = None
     context.shell = None
 
@@ -98,6 +107,23 @@ def before_scenario(context, scenario):
 
     if skip_quarantine(scenario):
         return
+    # qecore only clears _scenario_skipped inside sandbox.before_scenario(), which
+    # is never called for @plain_ssh scenarios, and the @dx_only / cached-image
+    # gates below return before reaching it. Notify it here so after_all doesn't
+    # assert "No scenario matched tags" when every scenario skips early (for
+    # example all @dx_only scenarios on a non-developer-edition image).
+    if getattr(context, "sandbox", None) is not None:
+        context.sandbox._scenario_skipped = False
+    # @dx_only scenarios (VS Code, devcontainer, distrobox, Node.js, …) only
+    # exist on a developer-edition image. Skip them on every other image so an
+    # image that ships no developer edition (for example Dakota) stays green
+    # instead of failing on tools it was never meant to have.
+    scenario_tags = set(getattr(scenario, "effective_tags", scenario.tags))
+    if not getattr(context, "is_developer_edition_image", False) and "dx_only" in scenario_tags:
+        from tests.shared.dx_image import image_under_test as _dx_image_under_test
+
+        scenario.skip(f"not a developer-edition image ({_dx_image_under_test(context.config.userdata) or 'unknown'})")
+        return
     # @requires_cached_image scenarios assume their image is already in the
     # VM's podman store; running one without it would pull from the registry
     # mid-scenario and hit the CI timeout instead of reporting a result.
@@ -109,12 +135,6 @@ def before_scenario(context, scenario):
     context.last_ssh_result = None
     context.ssh_rc = 0
     record_start(context)
-
-    # qecore only clears _scenario_skipped inside sandbox.before_scenario(), which
-    # is never called for @plain_ssh scenarios.  Notify it here so after_all doesn't
-    # assert "No scenario matched tags" when all GUI scenarios are @quarantine'd.
-    if context.sandbox is not None:
-        context.sandbox._scenario_skipped = False
 
     if 'plain_ssh' in scenario.tags:
         return

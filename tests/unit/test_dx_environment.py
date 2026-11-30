@@ -47,3 +47,23 @@ def test_a_desktop_that_starts_writes_no_marker(tmp_path):
     _run_before_all(context, lambda *_args, **_kwargs: SimpleNamespace(shell=object()))
     assert not (tmp_path / MARKER_FILENAME).exists()
     assert context.sandbox is not None
+
+
+def test_a_dx_only_skip_clears_qecore_scenario_skipped():
+    # When every scenario is @dx_only on a non-developer-edition image, qecore's
+    # after_all asserts "No scenario matched tags" unless _scenario_skipped was
+    # cleared before the @dx_only gate returned.
+    env = importlib.import_module("tests.dx.features.environment")
+    skipped = []
+    scenario = SimpleNamespace(
+        tags=["dx_only"], effective_tags=["dx_only"], skip=lambda reason=None: skipped.append(reason),
+    )
+    context = SimpleNamespace(
+        sandbox=SimpleNamespace(_scenario_skipped=True),
+        is_developer_edition_image=False,
+        config=SimpleNamespace(userdata={}),
+    )
+    with patch("tests.shared.quarantine.skip_quarantine", return_value=False):
+        env.before_scenario(context, scenario)
+    assert skipped, "@dx_only scenario should be skipped on a non-dx image"
+    assert context.sandbox._scenario_skipped is False
