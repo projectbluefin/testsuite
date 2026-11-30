@@ -1,8 +1,8 @@
 """Behave hooks for the chairlift suite: Control Center on a freshly booted image.
 
 See projectbluefin/testsuite#1326. The Homebrew scenarios only talk to the VM
-over SSH; the two tagged with a GUI tag drive the window, so only they get the
-qecore sandbox hooks and the cleanup that follows.
+over SSH; the ones tagged with a GUI tag drive the window, so only they get
+the qecore sandbox hooks and the cleanup that follows.
 """
 import traceback
 
@@ -48,8 +48,9 @@ except Exception as exc:  # noqa: BLE001
 
 
 SUITE_NAME = "chairlift"
-GUI_TAGS = {"preview_mode", "admin_action"}
+GUI_TAGS = {"preview_mode", "admin_action", "app_install"}
 ADMIN_TAG = "admin_action"
+INSTALL_TAG = "app_install"
 
 
 def _steps():
@@ -142,10 +143,11 @@ def after_scenario(context, scenario) -> None:
     if not (GUI_TAGS & tags) or scenario.status.name == "skipped":
         return
     steps = _steps()
-    label = "admin" if ADMIN_TAG in tags else "preview"
+    label = "admin" if ADMIN_TAG in tags else ("install" if INSTALL_TAG in tags else "preview")
     _cleanup("saving the accessibility tree", lambda: steps.dump_tree(context, label))
-    if ADMIN_TAG in tags:
+    if ADMIN_TAG in tags or INSTALL_TAG in tags:
         _cleanup("stopping the polkit agent", lambda: steps.stop_password_agent(context))
+    if ADMIN_TAG in tags:
         _cleanup("restoring automatic updates", lambda: steps.restore_automatic_updates(context))
     _cleanup("stopping Control Center", lambda: steps.stop_app_instances(steps.PROCESS))
     _cleanup("sandbox.after_scenario", lambda: context.sandbox.after_scenario(context, scenario))

@@ -523,8 +523,8 @@ def auth_evidence(context) -> str:
     )
 
 
-@step("The admin password prompt can be answered")
-def admin_password_prompt_can_be_answered(context) -> None:
+def password_prerequisites(context) -> dict[str, str]:
+    """Probe what an answered polkit prompt needs; fail closed when one is missing."""
     out, _ = run_ssh(context, PREREQUISITES)
     found = _key_values(out)
     missing = [key for key in ("password_file", "pkttyagent", "pkexec", "python3", "helper", "wheel")
@@ -534,6 +534,12 @@ def admin_password_prompt_can_be_answered(context) -> None:
         "is written by e2e.yml for the chairlift suite only, so the run must use a ref whose e2e.yml has "
         f"that step. Probe output:\n{out}"
     )
+    return found
+
+
+@step("The admin password prompt can be answered")
+def admin_password_prompt_can_be_answered(context) -> None:
+    found = password_prerequisites(context)
     # Fail closed: an SSH or shell failure prints nothing, which would read
     # as "not installed" and skip the suite's main scenario.
     readings = timer_readings(context)
@@ -549,6 +555,22 @@ def admin_password_prompt_can_be_answered(context) -> None:
     print(
         f"[chairlift] password file mode/owner {found.get('password_mode')!r}, shadow scheme "
         f"{found.get('shadow_scheme')!r}; automatic updates start {state}: {readings}",
+        flush=True,
+    )
+
+
+@step("A password prompt, if one appears, can be answered")
+def password_prompt_can_be_answered(context) -> None:
+    """Check the guest can answer a polkit prompt, without requiring one.
+
+    A Homebrew collection installs as the test user, so it normally never
+    reaches pkexec. The agent is started anyway, as the admin-action scenario
+    does, so a prompt that does appear is answered for real.
+    """
+    found = password_prerequisites(context)
+    print(
+        f"CHAIRLIFT auth: password file mode/owner {found.get('password_mode')!r}, shadow scheme "
+        f"{found.get('shadow_scheme')!r}; a prompt, if one appears, is answered",
         flush=True,
     )
 

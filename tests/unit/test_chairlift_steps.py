@@ -395,6 +395,16 @@ def test_prerequisites_record_the_starting_state(monkeypatch, capsys):
     context.scenario.skip.assert_not_called()
 
 
+def test_the_live_install_prompt_check_needs_no_timer(monkeypatch, capsys):
+    context = _context()
+    fake, calls = _ssh({"password_file": (READY, 0)})
+    monkeypatch.setattr(m, "run_ssh", fake)
+    m.password_prompt_can_be_answered(context)
+    assert calls == [m.PREREQUISITES]
+    assert "a prompt, if one appears, is answered" in capsys.readouterr().out
+    context.scenario.skip.assert_not_called()
+
+
 def test_prerequisites_fail_without_the_workflow_step_and_skip_without_the_timer(monkeypatch):
     context = _context()
     monkeypatch.setattr(m, "run_ssh", _ssh({"password_file": (READY.replace("password_file=yes", "password_file=no"), 0)})[0])

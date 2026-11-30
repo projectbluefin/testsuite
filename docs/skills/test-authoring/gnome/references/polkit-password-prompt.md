@@ -59,3 +59,37 @@ Center window is never the active window in the test session. A page counts
 as shown when its navigation page (a `grouping` named like the page) is
 showing and its sidebar row is the one `selected` row. Read states from
 dogtail's `Node.state_set`; dogtail 2.x has no `getState()`.
+
+## Installing an app collection (chairlift suite)
+
+`chairlift_apps_page.feature` leaves preview mode for one scenario and
+installs the image's smallest collection (`fonts`, 14 casks) the way a person
+would. It is tagged `@app_install`, which gets the same GUI sandbox hooks as
+`@preview_mode` and `@admin_action`, and stops the password agent afterwards.
+
+- The collection row's suffix button is named `Select All in <Title>`; the
+  group header row `Install Selected` holds the `Install` button. Select All
+  is one-way and goes insensitive once every selectable entry is checked, so
+  press it only while it is sensitive.
+- A full selection installs as `brew bundle install --file=<id>.Brewfile`,
+  keeping the file's own tap/trust declarations; a partial selection installs
+  only the checked entries. Both run `brew` as the test user, so no polkit
+  prompt is expected. The agent is started anyway so a prompt that does
+  appear is answered for real.
+- The `Install` button is insensitive for the whole run and sensitive again
+  when ChairLift's worker reports. Wait for that transition, not for a toast
+  (toasts last three seconds).
+- Verify over SSH against what the guest holds, read the way ChairLift reads
+  it: Caskroom receipts for casks and `brew info --installed --json=v2
+  --formula` for formulae. Do not use `brew list --cask`: a token two taps
+  define makes it refuse (#835). A tap-qualified Brewfile entry installs and
+  lists under its bare last path segment.
+- A retry runs in the same guest. Treat a collection that is already fully
+  installed as done and verify it instead of pressing Install again; a
+  partial selection still installs its missing entries.
+- When the install does not start, does not finish, or leaves entries
+  missing, the step writes the missing entries, both Homebrew lists, the
+  network probe and the tail of the newest Homebrew logs to
+  `${results_dir}/chairlift-collection-install-<id>.txt` and fails. That file
+  is the evidence a Homebrew or GitHub outage is judged from; an outage is
+  recorded, never a pass.
