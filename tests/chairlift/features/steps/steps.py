@@ -74,8 +74,11 @@ STATE_TIMEOUT = 20
 PASSWORD_FILE = "/var/home/bluefin-test/.config/testsuite/chairlift-admin-password"
 AGENT_SCRIPT = str(Path(__file__).resolve().parents[2] / "polkit_tty_agent.py")
 AGENT_STOP_FILE = "/tmp/chairlift-polkit-agent.stop"
-# The app's Docker enable gets a 30-minute helper budget and can prompt again
-# after auth_admin_keep lapses; the agent must outlast that whole click.
+# Must outlast every live action the suite starts, not just the admin flip:
+# the fonts collection install allows 1200 s to finish after 90 s to start and
+# 120 s to verify, and the Docker enable gets a 30-minute helper budget and can
+# prompt again after auth_admin_keep lapses. The agent is stopped in
+# after_scenario, so this only bounds a leaked process.
 AGENT_LIFETIME = 2400
 TIMER = "uupd.timer"
 POLKIT_ACTION_PREFIX = "io.projectbluefin.chairlift.ublue."
@@ -525,8 +528,8 @@ def auth_evidence(context) -> str:
     )
 
 
-@step("The admin password prompt can be answered")
-def admin_password_prompt_can_be_answered(context) -> None:
+def password_prerequisites(context) -> dict[str, str]:
+    """Probe what an answered polkit prompt needs; fail closed when one is missing."""
     out, _ = run_ssh(context, PREREQUISITES)
     found = _key_values(out)
     missing = [key for key in ("password_file", "pkttyagent", "pkexec", "python3", "helper", "wheel")
@@ -536,6 +539,12 @@ def admin_password_prompt_can_be_answered(context) -> None:
         "is written by e2e.yml for the chairlift suite only, so the run must use a ref whose e2e.yml has "
         f"that step. Probe output:\n{out}"
     )
+    return found
+
+
+@step("The admin password prompt can be answered")
+def admin_password_prompt_can_be_answered(context) -> None:
+    found = password_prerequisites(context)
     # Fail closed: an SSH or shell failure prints nothing, which would read
     # as "not installed" and skip the suite's main scenario.
     readings = timer_readings(context)
@@ -551,6 +560,22 @@ def admin_password_prompt_can_be_answered(context) -> None:
     print(
         f"[chairlift] password file mode/owner {found.get('password_mode')!r}, shadow scheme "
         f"{found.get('shadow_scheme')!r}; automatic updates start {state}: {readings}",
+        flush=True,
+    )
+
+
+@step("A password prompt, if one appears, can be answered")
+def password_prompt_can_be_answered(context) -> None:
+    """Check the guest can answer a polkit prompt, without requiring one.
+
+    A Homebrew collection installs as the test user, so it normally never
+    reaches pkexec. The agent is started anyway, as the admin-action scenario
+    does, so a prompt that does appear is answered for real.
+    """
+    found = password_prerequisites(context)
+    print(
+        f"CHAIRLIFT auth: password file mode/owner {found.get('password_mode')!r}, shadow scheme "
+        f"{found.get('shadow_scheme')!r}; a prompt, if one appears, is answered",
         flush=True,
     )
 

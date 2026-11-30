@@ -395,6 +395,16 @@ def test_prerequisites_record_the_starting_state(monkeypatch, capsys):
     context.scenario.skip.assert_not_called()
 
 
+def test_the_live_install_prompt_check_needs_no_timer(monkeypatch, capsys):
+    context = _context()
+    fake, calls = _ssh({"password_file": (READY, 0)})
+    monkeypatch.setattr(m, "run_ssh", fake)
+    m.password_prompt_can_be_answered(context)
+    assert calls == [m.PREREQUISITES]
+    assert "a prompt, if one appears, is answered" in capsys.readouterr().out
+    context.scenario.skip.assert_not_called()
+
+
 def test_prerequisites_fail_without_the_workflow_step_and_skip_without_the_timer(monkeypatch):
     context = _context()
     monkeypatch.setattr(m, "run_ssh", _ssh({"password_file": (READY.replace("password_file=yes", "password_file=no"), 0)})[0])
@@ -428,7 +438,7 @@ def test_agent_is_started_in_the_guest_for_the_gui_pid(monkeypatch):
     assert f"python3 {m.AGENT_SCRIPT} --process 4242 --password-file {m.PASSWORD_FILE}" in launch
     assert m.AGENT_SCRIPT.endswith("tests/chairlift/polkit_tty_agent.py")
     assert f"--stop-file /tmp/chairlift-polkit-agent.stop --timeout {m.AGENT_LIFETIME}" in launch
-    assert m.AGENT_LIFETIME >= 1800, "the agent must outlast a live Docker enable"
+    assert m.AGENT_LIFETIME >= 1800, "the agent must outlast the longest live action (the fonts install and a Docker enable)"
     assert context.chairlift_agent_started is True
 
     monkeypatch.setattr(m, "run_ssh", _ssh({"pgrep": ("4242", 0), "cmdline": (f"{m.BINARY}\n--dry-run", 0)})[0])

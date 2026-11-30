@@ -1,10 +1,10 @@
 @chairlift_suite
 Feature: The Apps page shows the image's collections and what Homebrew installed
-  The Apps page of Control Center, opened in preview mode on a freshly
-  booted image. The collection titles and button names come from ChairLift's
-  own source; the package lists are compared with the guest's own Homebrew,
-  read the way ChairLift reads it. Nothing is pressed, installed or removed,
-  and nothing is typed (#1326).
+  The Apps page of Control Center on a freshly booted image. The collection
+  titles and button names come from ChairLift's own source; the package lists
+  are compared with the guest's own Homebrew, read the way ChairLift reads it.
+  The read-only scenarios run in preview mode and press nothing. One
+  scenario leaves preview mode and installs a collection for real (#1326).
 
   @chairlift @preview_mode @retry
   Scenario: The Apps page shows its groups in order
@@ -60,4 +60,25 @@ Feature: The Apps page shows the image's collections and what Homebrew installed
     * Show the "Apps" page
     * The "Backup" group lists the rows "Export Package List"
     * The "Export Package List" row has a "Export" button
+    * Close Control Center
+
+  # The only scenario here that changes the guest. Fonts is the image's
+  # smallest collection (14 casks); it installs through Homebrew as the test
+  # user, so a password prompt is answered only if one appears. The startup
+  # update check ends before the install, because ChairLift refuses an install
+  # while a check runs. @app_install gets the GUI hooks and stops the password
+  # agent afterwards.
+  @chairlift @app_install @retry
+  Scenario: Installing one app collection from the Apps page installs its apps
+    * Control Center is installed
+    * The image ships the collection files "fonts"
+    * A password prompt, if one appears, can be answered
+    * Launch Control Center with the action journal
+    * Control Center window is accessible
+    * The update check finishes
+    * Start the password agent for Control Center
+    * Show the "Apps" page
+    * Install the "Fonts" app collection from the "fonts" Brewfile
+    * Every app in the "fonts" Brewfile is installed
+    * The Installed Apps group lists every app Homebrew installed
     * Close Control Center
