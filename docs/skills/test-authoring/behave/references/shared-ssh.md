@@ -36,6 +36,21 @@ Import in suite `environment.py`:
 from tests.shared.ssh_steps import *  # noqa: F401,F403
 ```
 
+## Local vs SSH target selection
+
+`run_ssh()` executes commands directly only when the target is genuinely local:
+`vm_ip` is empty (the container lane, where behave runs inside the image and
+there is no sshd), or `vm_ip` is `127.0.0.1`/`localhost` **and** the resolved
+SSH port is the default `22` while the host has `/usr/bin/bootc`.
+
+A loopback `vm_ip` with a forwarded port is a VM, not the host. The usual
+qemu/bcvk layout is `VM_IP=127.0.0.1 SSH_PORT=2222`, so it must go over SSH;
+otherwise host-mutating steps (`homectl create`, `homectl remove`, service
+restarts) run against the workstation. The port is read from the same
+`ssh_config.resolve_ssh_details()` used to build the connection, so it can come
+from `context.ssh_port`, behave userdata, or `SSH_PORT`/`VM_PORT`/`TMT_SSH_PORT`.
+Do not re-add a loopback test that ignores the port.
+
 ## Importing the steps is only half the contract
 
 `run_ssh()` resolves its connection details through
