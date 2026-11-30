@@ -48,9 +48,10 @@ except Exception as exc:  # noqa: BLE001
 
 
 SUITE_NAME = "chairlift"
-GUI_TAGS = {"preview_mode", "admin_action", "docker_toggle", "app_install"}
+GUI_TAGS = {"preview_mode", "admin_action", "docker_toggle", "first_run", "app_install"}
 ADMIN_TAG = "admin_action"
 DOCKER_TAG = "docker_toggle"
+FIRST_RUN_TAG = "first_run"
 INSTALL_TAG = "app_install"
 
 
@@ -157,6 +158,7 @@ def after_scenario(context, scenario) -> None:
         "docker" if DOCKER_TAG in tags
         else "install" if INSTALL_TAG in tags
         else "admin" if ADMIN_TAG in tags
+        else "first_run" if FIRST_RUN_TAG in tags
         else "preview"
     )
     _cleanup("saving the accessibility tree", lambda: steps.dump_tree(context, label))
