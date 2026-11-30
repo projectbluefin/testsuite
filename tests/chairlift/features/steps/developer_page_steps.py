@@ -36,6 +36,17 @@ DOCKER_UNITS = (DOCKER_SERVICE, DOCKER_SOCKET)
 DOCKER_CLI = f"{base.BREW_PREFIX}/bin/docker"
 DOCKER_ACTION_TIMEOUT = 2100
 DOCKER_STATE_TIMEOUT = 90
+# The helper runs as root under pkexec, and its kernel process name is cut to
+# 15 characters, hence "chairlift-helpe". docker-enable gets a 30-minute
+# budget, so cleanup stops it instead of waiting it out.
+DOCKER_HELPER_COMM = "chairlift-helpe"
+HELPER_STOP_GRACE = 20
+HELPER_KILL_GRACE = 5
+# Seconds the units get to stay off before cleanup believes them: a helper
+# killed between writing its units and starting them can leave a start that
+# lands a moment after the first read.
+CLEANUP_SETTLE = 3
+CLEANUP_POLL = 1
 CONTAINER_TIMEOUT = 300
 HELLO_IMAGE = "hello-world"
 HELLO_MESSAGE = "Hello from Docker!"
@@ -64,6 +75,24 @@ DOCKER_DIAGNOSTICS = (
     f"if [ -x {DOCKER_CLI} ]; then {DOCKER_CLI} version 2>&1; {DOCKER_CLI} info 2>&1; "
     "else command -v docker 2>&1 || echo no-docker-cli; fi; "
     "echo '== account groups'; id"
+)
+# Stops a docker-enable still running, as root because the helper is root: the
+# test user's own pkill cannot signal it. One `sudo -n sh -c` keeps a failed
+# auth in the exit status; separate `if sudo -n pgrep` lines would read "a
+# password is required" as "no helper". TERM lets a bottle download unwind,
+# KILL follows, and the probe ends only once the name is gone, so the units
+# cannot be enabled after cleanup returns.
+DOCKER_HELPER_STOP = "sudo -n sh -c " + shlex.quote(
+    f"if pgrep -x {DOCKER_HELPER_COMM} >/dev/null; "
+    "then echo helper_running=yes; else echo helper_running=no; fi; "
+    f"pkill -TERM -x {DOCKER_HELPER_COMM} 2>/dev/null; "
+    f"for _ in $(seq 1 {HELPER_STOP_GRACE}); do "
+    f"pgrep -x {DOCKER_HELPER_COMM} >/dev/null || break; sleep 1; done; "
+    f"pkill -KILL -x {DOCKER_HELPER_COMM} 2>/dev/null; "
+    f"for _ in $(seq 1 {HELPER_KILL_GRACE}); do "
+    f"pgrep -x {DOCKER_HELPER_COMM} >/dev/null || break; sleep 1; done; "
+    f"if pgrep -x {DOCKER_HELPER_COMM} >/dev/null; "
+    "then echo helper_left=yes; else echo helper_left=no; fi"
 )
 
 
@@ -424,24 +453,68 @@ def docker_is_off_again(context) -> None:
     )
 
 
+def stop_docker_helper(context) -> dict[str, str]:
+    """Stop a docker-enable still running, before it can start the units.
+
+    The helper is root under pkexec, so it takes sudo to signal it. TERM lets
+    a download unwind; KILL follows, and the probe ends only once its process
+    name is gone.
+    """
+    out, rc = base.run_ssh(context, DOCKER_HELPER_STOP,
+                           timeout=HELPER_STOP_GRACE + HELPER_KILL_GRACE + 30)
+    state = base._key_values(out)
+    if rc != 0 or "helper_left" not in state:
+        raise AssertionError(f"could not check for a running Docker helper (rc={rc}): {out[-1000:]}")
+    return state
+
+
+def wait_for_docker_off(context, timeout: float) -> dict[str, str]:
+    """The unit states once they have stayed off across ``timeout`` seconds.
+
+    A helper killed between writing its units and starting them leaves a start
+    that lands after the first read, so one read is not proof the scenario
+    left nothing running. Returns the first off-by-the-end read; a read that
+    finds the units up returns at once, because the caller stops them.
+    """
+    state = docker_system_state(context)
+    if not docker_off(state):
+        return state
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        time.sleep(CLEANUP_POLL)
+        state = docker_system_state(context)
+        if not docker_off(state):
+            return state
+    return state
+
+
 def restore_docker_state(context) -> None:
-    """Cleanup: stop Docker with sudo if a failed scenario left it running."""
+    """Cleanup: stop an in-flight docker-enable, then any Docker it started.
+
+    Reading the units is not enough: a helper that is still installing leaves
+    them inactive and enables them only when it finishes, after this hook and
+    the app are gone, so the next attempt would skip. Stopping the helper
+    first keeps that from happening; the units then only need stopping when
+    the helper had already started them.
+    """
     initial = getattr(context, "chairlift_docker_initial", None)
     if initial != "off":
         return
-    state = docker_system_state(context)
+    helper = stop_docker_helper(context)
+    if helper.get("helper_left") != "no":
+        raise AssertionError(
+            f"a Docker helper survived cleanup, so it can still enable Docker after this hook: {helper}"
+        )
+    if helper.get("helper_running") == "yes":
+        print("WARNING: [chairlift] the scenario left docker-enable running; "
+              "stopped the helper before it could start the units", flush=True)
+    settle = CLEANUP_SETTLE if helper.get("helper_running") == "yes" else 0
+    state = wait_for_docker_off(context, settle)
     if docker_off(state):
         return
-    # A helper still installing would start the units after this cleanup; the
-    # app stops after this hook, so stop any helper first. Comm is truncated
-    # to 15 characters, hence "chairlift-helpe".
-    out, rc = base.run_ssh(
-        context,
-        "pkill -TERM -x chairlift-helpe 2>/dev/null; sleep 2; "
-        "sudo -n systemctl disable --now docker.socket docker.service",
-    )
-    after = docker_system_state(context)
-    if rc != 0 or not docker_off(after):
+    out, rc = base.run_ssh(context, "sudo -n systemctl disable --now docker.socket docker.service")
+    after = wait_for_docker_off(context, settle)
+    if not docker_off(after):
         raise AssertionError(
             f"could not restore Docker to off (rc={rc}): {out[-1000:]} {describe_docker_state(after)}"
         )

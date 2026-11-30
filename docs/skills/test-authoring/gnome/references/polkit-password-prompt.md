@@ -86,8 +86,18 @@ Assert `docker` in `id -nG` before running `docker run`. If that group is
 missing, the grant failed; if the CLI cannot reach the socket, check the
 daemon's units and journal first. Turning Docker off stops and disables the
 units but keeps the runtime, its data, and the group, so the next enable is
-fast and a failed scenario can be cleaned up with
-`sudo -n systemctl disable --now docker.socket docker.service`.
+fast.
+
+Cleanup cannot decide from the units alone. `docker-enable` gets a 30-minute
+budget and leaves the units inactive until it is nearly done, so a failed run
+can leave a helper still installing whose units come up after `after_scenario`
+and make the next attempt skip ("Docker is already running"). Stop the helper
+first, as root because the helper is root, and only then read the units and
+`sudo -n systemctl disable --now docker.socket docker.service` if a finished
+enable had already started them. The helper's kernel process name is cut to 15
+characters, `chairlift-helpe`, and the probe has to wait for that name to go:
+the app is stopped after this hook, so nothing else can end the install.
+
 ## Installing an app collection (chairlift suite)
 
 `chairlift_apps_page.feature` leaves preview mode for one scenario and

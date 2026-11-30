@@ -312,30 +312,86 @@ def test_active_step_requires_the_socket_enabled(monkeypatch):
         m.docker_is_active_on_the_system(_context())
 
 
-def test_restore_docker_state_stops_a_running_daemon(monkeypatch):
-    states = [_state(service="active", socket="active"), _state()]
-    monkeypatch.setattr(m, "docker_system_state", lambda context: states.pop(0))
-    calls = _ssh(monkeypatch, {"systemctl disable": ("", 0)})
+HELPER_NO = "helper_running=no\nhelper_left=no\n"
+HELPER_YES = "helper_running=yes\nhelper_left=no\n"
+
+
+def test_restore_docker_state_stops_an_in_flight_enable_before_the_units(monkeypatch):
+    # The reported failure: the units still read off while docker-enable was
+    # installing, so cleanup used to return and the helper enabled Docker
+    # after the hook, making the next attempt skip.
+    monkeypatch.setattr(m, "CLEANUP_SETTLE", 0)
+    monkeypatch.setattr(m, "docker_system_state", lambda context: _state())
+    calls = _ssh(monkeypatch, {"pkill": (HELPER_YES, 0)})
     context = _context()
     context.chairlift_docker_initial = "off"
     m.restore_docker_state(context)
-    assert "systemctl disable --now docker.socket docker.service" in calls[0]
+    assert calls[0].startswith("sudo -n sh -c ")
+    assert "pgrep -x chairlift-helpe" in calls[0]
     assert "pkill -TERM -x chairlift-helpe" in calls[0]
+    assert "pkill -KILL -x chairlift-helpe" in calls[0]
+    assert not any("systemctl disable" in call for call in calls)
 
 
-def test_restore_docker_state_is_a_no_op_when_off_or_unknown(monkeypatch):
-    calls = _ssh(monkeypatch, {})
+def test_restore_docker_state_stops_the_units_a_finished_enable_started(monkeypatch):
+    states = [_state(service="active", socket="active"), _state()]
+    monkeypatch.setattr(m, "docker_system_state", lambda context: states.pop(0))
+    calls = _ssh(monkeypatch, {"pkill": (HELPER_NO, 0), "systemctl disable": ("", 0)})
+    context = _context()
+    context.chairlift_docker_initial = "off"
+    m.restore_docker_state(context)
+    assert "sudo -n systemctl disable --now docker.socket docker.service" in calls[1]
+    assert calls[0].startswith("sudo -n sh -c ")
+
+
+def test_restore_docker_state_probes_the_helper_even_when_the_units_read_off(monkeypatch):
+    calls = _ssh(monkeypatch, {"pkill": (HELPER_NO, 0)})
     context = _context()
     m.restore_docker_state(context)
+    assert calls == []
     context.chairlift_docker_initial = "off"
     monkeypatch.setattr(m, "docker_system_state", lambda context: _state())
     m.restore_docker_state(context)
-    assert calls == []
+    assert len(calls) == 1 and "pgrep" in calls[0]
+    assert not any("systemctl disable" in call for call in calls)
+
+
+def test_restore_docker_state_fails_when_the_helper_survives(monkeypatch):
+    _ssh(monkeypatch, {"pkill": ("helper_running=yes\nhelper_left=yes\n", 0)})
+    context = _context()
+    context.chairlift_docker_initial = "off"
+    with pytest.raises(AssertionError, match="survived cleanup"):
+        m.restore_docker_state(context)
+
+
+def test_stop_docker_helper_needs_readable_counts(monkeypatch):
+    _ssh(monkeypatch, {"pkill": ("sudo: a password is required\n", 1)})
+    with pytest.raises(AssertionError, match="could not check for a running Docker helper"):
+        m.stop_docker_helper(_context())
+    _ssh(monkeypatch, {"pkill": ("", 0)})
+    with pytest.raises(AssertionError, match="could not check for a running Docker helper"):
+        m.stop_docker_helper(_context())
+
+
+def test_wait_for_docker_off_catches_a_start_that_lands_after_the_first_read(monkeypatch):
+    states = [_state(), _state(service="active", socket="active")]
+    monkeypatch.setattr(m, "docker_system_state", lambda context: states.pop(0))
+    monkeypatch.setattr(m.time, "sleep", lambda seconds: None)
+    assert m.docker_running(m.wait_for_docker_off(_context(), 3))
+
+
+def test_wait_for_docker_off_returns_a_running_read_at_once(monkeypatch):
+    calls = []
+    monkeypatch.setattr(m, "docker_system_state",
+                        lambda context: calls.append(1) or _state(service="activating"))
+    monkeypatch.setattr(m.time, "sleep", lambda seconds: pytest.fail("should not settle"))
+    assert m.docker_running(m.wait_for_docker_off(_context(), 3))
+    assert len(calls) == 1
 
 
 def test_restore_docker_state_raises_when_the_stop_fails(monkeypatch):
     monkeypatch.setattr(m, "docker_system_state", lambda context: _state(service="active"))
-    _ssh(monkeypatch, {"systemctl disable": ("denied", 1)})
+    _ssh(monkeypatch, {"pkill": (HELPER_NO, 0), "systemctl disable": ("denied", 1)})
     context = _context()
     context.chairlift_docker_initial = "off"
     with pytest.raises(AssertionError, match="could not restore Docker to off"):
