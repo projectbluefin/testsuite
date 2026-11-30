@@ -1,8 +1,8 @@
 """Unit tests for tests/chairlift/features/steps/first_run_steps.py.
 
 SSH and the AT-SPI tree are fakes: these check command construction, settings
-parsing, dialog selection, the dry-run guard and the completion poll. They are
-logic checks, not proof of what a booted image shows.
+parsing, window and button selection, the explicit-launch guard and the
+completion poll. They are logic checks, not proof of what a booted image shows.
 """
 
 import sys
@@ -49,12 +49,20 @@ class Node:
         return found
 
 
-def _dialog(name="Welcome to Bluefin", *children):
-    return Node("dialog", name, children)
-
-
 def _button(label, sensitive=True):
     return Node("push button", label, actions=("click",), sensitive=sensitive)
+
+
+def _window(*children):
+    return Node("frame", "Control Center", children)
+
+
+def _welcome_window():
+    return _window(
+        Node("label", m.WELCOME_TEXT),
+        _button(m.SETUP_DISMISS),
+        _button("Next"),
+    )
 
 
 def _context():
@@ -111,24 +119,50 @@ def test_parse_gsettings_returns_nothing_for_a_missing_schema():
     assert m.parse_gsettings("No such schema “io.projectbluefin.chairlift.firstrun”") == {}
 
 
-# ---------------------------------------------------------------- dialogs
-
-
-def test_current_dialog_skips_a_toast_but_returns_the_dialog():
-    toast = Node("alert", "", [_button("Dismiss")])
-    dialog = _dialog()
-    app = Node("application", "chairlift", [toast, dialog])
-    with patch.object(m.base, "_app", lambda: app):
-        assert m._current_dialog() is dialog
-    with patch.object(m.base, "_app", lambda: Node("application", "chairlift", [toast])):
-        assert m._current_dialog() is None
+# ---------------------------------------------------------------- window reading
 
 
 def test_texts_reads_names_and_text_from_showing_nodes_only():
-    shown = Node("label", "Configure Everything")
-    hidden = Node("label", "Get Moving", showing=False)
-    dialog = _dialog("Welcome to Bluefin", shown, hidden, Node("label", "", text="body copy"))
-    assert m._texts(dialog) == ["Welcome to Bluefin", "Configure Everything", "body copy"]
+    shown = Node("label", "Dismiss Setup")
+    hidden = Node("label", "Next", showing=False)
+    window = _window(shown, hidden, Node("label", "", text="body copy"))
+    assert m._texts(window) == ["Control Center", "Dismiss Setup", "body copy"]
+
+
+def test_setup_is_showing_only_while_the_dismiss_button_is_published():
+    assert m._setup_showing(_welcome_window()) is True
+    assert m._setup_showing(_window(Node("label", m.WELCOME_TEXT))) is False
+    insensitive = _window(_button(m.SETUP_DISMISS, sensitive=False))
+    assert m._setup_showing(insensitive) is False
+
+
+def test_page_detection_requires_the_dismiss_button_title_and_showing_page(monkeypatch):
+    page = _window(Node("label", "Livery"), _button(m.SETUP_DISMISS), _button("Next"))
+    monkeypatch.setattr(m.nav, "page_is_showing", lambda window, title: window is page and title == "Livery")
+    assert m._page_showing(page, "Livery") is True
+    assert m._page_showing(page, "Apps") is False
+    assert m._page_showing(_window(Node("label", "Livery")), "Livery") is False
+
+
+def test_features_needs_its_developer_mode_content(monkeypatch):
+    monkeypatch.setattr(m.nav, "page_is_showing", lambda window, title: True)
+    bare = _window(Node("label", "Features"), _button(m.SETUP_DISMISS))
+    populated = _window(
+        Node("label", "Features"),
+        Node("label", "Developer Mode"),
+        _button(m.SETUP_DISMISS),
+    )
+    assert m._page_showing(bare, "Features") is False
+    assert m._page_showing(populated, "Features") is True
+
+
+def test_conclusion_needs_you_are_ready_and_finish():
+    assert m._conclusion_showing(
+        _window(Node("label", m.READY_TEXT), _button(m.SETUP_DISMISS), _button("Finish"))
+    ) is True
+    assert m._conclusion_showing(
+        _window(Node("label", m.READY_TEXT), _button(m.SETUP_DISMISS), _button("Next"))
+    ) is False
 
 
 # ---------------------------------------------------------------- buttons
@@ -136,119 +170,124 @@ def test_texts_reads_names_and_text_from_showing_nodes_only():
 
 def test_press_uses_the_buttons_primary_action(monkeypatch):
     button = _button("Next")
-    dialog = _dialog("Appearance", button)
+    window = _window(button)
     used = MagicMock()
     monkeypatch.setattr(m.base, "activate", used)
-    assert m._press(dialog, "Next") is used.return_value
+    assert m._press(window, "Next") is used.return_value
     used.assert_called_once_with(button)
 
 
 def test_press_refuses_an_insensitive_or_actionless_button(monkeypatch):
     monkeypatch.setattr(m.base, "ROW_TIMEOUT", 0)
-    dialog = _dialog("Appearance", _button("Next", sensitive=False))
-    with pytest.raises(AssertionError, match="button 'Next' in the first-run tour"):
-        m._press(dialog, "Next")
+    window = _window(_button("Next", sensitive=False))
+    with pytest.raises(AssertionError, match="button 'Next' in the setup"):
+        m._press(window, "Next")
 
 
 # ---------------------------------------------------------------- arming
 
 
-def test_first_run_has_not_run_stops_the_app_resets_both_keys_and_reads_them_back(monkeypatch, capsys):
+def test_setup_has_not_run_stops_the_app_resets_both_keys_and_reads_them_back(monkeypatch, capsys):
     fake, calls = _ssh({m.RESET: ("", 0), m.READ: (LISTED_ARMED, 0)})
     monkeypatch.setattr(m.base, "run_ssh", fake)
     stop = MagicMock()
     monkeypatch.setattr(m.base, "stop_app_instances", stop)
     monkeypatch.setattr(m.base, "_closed", lambda _context: True)
-    m.first_run_has_not_run(_context())
+    m.setup_has_not_run(_context())
     stop.assert_called_once_with("chairlift")
     assert calls[0] == m.RESET
     assert f"gsettings reset {m.SCHEMA} completed-version" in m.RESET
     assert f"gsettings reset {m.SCHEMA} disposition" in m.RESET
     assert m.RESET.startswith(m.base.SESSION)
     out = capsys.readouterr().out
-    assert "CHAIRLIFT first-run: armed the tour: disposition='not-addressed' completed-version=''" in out
+    assert "CHAIRLIFT first-run: armed the setup: disposition='not-addressed' completed-version=''" in out
 
 
-def test_first_run_has_not_run_fails_when_the_reset_leaves_a_decision(monkeypatch):
+def test_setup_has_not_run_fails_when_the_reset_leaves_a_decision(monkeypatch):
     fake, _ = _ssh({m.RESET: ("", 0), m.READ: (LISTED_COMPLETED, 0)})
     monkeypatch.setattr(m.base, "run_ssh", fake)
     monkeypatch.setattr(m.base, "stop_app_instances", MagicMock())
     monkeypatch.setattr(m.base, "_closed", lambda _context: True)
     with pytest.raises(AssertionError, match="after a reset, not 'not-addressed'"):
-        m.first_run_has_not_run(_context())
+        m.setup_has_not_run(_context())
 
 
-def test_first_run_has_not_run_explains_a_missing_schema(monkeypatch):
+def test_setup_has_not_run_explains_a_missing_schema(monkeypatch):
     fake, _ = _ssh({m.RESET: ("No such schema\n", 1)})
     monkeypatch.setattr(m.base, "run_ssh", fake)
     monkeypatch.setattr(m.base, "stop_app_instances", MagicMock())
     monkeypatch.setattr(m.base, "_closed", lambda _context: True)
     with pytest.raises(AssertionError, match="GSettings schema is missing"):
-        m.first_run_has_not_run(_context())
+        m.setup_has_not_run(_context())
+
+
+# ---------------------------------------------------------------- launch
+
+
+def test_launch_requests_the_setup_explicitly(monkeypatch):
+    launch = MagicMock()
+    monkeypatch.setattr(m.base, "_launch", launch)
+    context = _context()
+    m.launch_control_centers_setup(context)
+    launch.assert_called_once_with(context, "--first-run")
 
 
 # ---------------------------------------------------------------- welcome
 
 
-def test_welcome_screen_requires_the_title_and_both_buttons(monkeypatch, capsys):
-    dialog = _dialog(m.WELCOME_TITLE, _button("Configure Everything"), _button("Get Moving"))
-    monkeypatch.setattr(m, "_wait_dialog", lambda what, predicate, timeout=None: dialog)
+def test_welcome_screen_requires_the_text_and_both_buttons(monkeypatch, capsys):
+    window = _welcome_window()
+    monkeypatch.setattr(m, "_wait_setup", lambda what, predicate, timeout=None: window)
     monkeypatch.setattr(m.base, "gui_pid", lambda _context: 123)
-    monkeypatch.setattr(m.base, "process_arguments", lambda _context, _pid: ["chairlift"])
-    m.tour_is_showing_on_the_welcome_screen(_context())
+    monkeypatch.setattr(m.base, "process_arguments", lambda _context, _pid: ["chairlift", "--first-run"])
+    m.setup_shows(_context(), "Welcome")
     out = capsys.readouterr().out
-    assert "CHAIRLIFT first-run: welcome screen 'Welcome to Bluefin'" in out
-    assert "automatic presentation (chairlift)" in out
+    assert "CHAIRLIFT first-run: welcome screen 'Welcome to'" in out
+    assert "explicit request (chairlift --first-run)" in out
 
 
-@pytest.mark.parametrize("extra,words", [
-    ("--dry-run", "preview mode"),
-    ("--setup", "requested explicitly"),
+@pytest.mark.parametrize("arguments,words", [
+    (["chairlift", "--first-run", "--dry-run"], "preview mode"),
+    (["chairlift"], "not requested explicitly"),
 ])
-def test_welcome_screen_rejects_a_preview_or_explicit_launch(monkeypatch, extra, words):
-    dialog = _dialog(m.WELCOME_TITLE, _button("Configure Everything"), _button("Get Moving"))
-    monkeypatch.setattr(m, "_wait_dialog", lambda what, predicate, timeout=None: dialog)
+def test_welcome_screen_rejects_a_preview_or_unrequested_launch(monkeypatch, arguments, words):
+    monkeypatch.setattr(m, "_wait_setup", lambda what, predicate, timeout=None: _welcome_window())
     monkeypatch.setattr(m.base, "gui_pid", lambda _context: 123)
-    monkeypatch.setattr(
-        m.base, "process_arguments", lambda _context, _pid: ["chairlift", extra]
-    )
+    monkeypatch.setattr(m.base, "process_arguments", lambda _context, _pid: arguments)
     with pytest.raises(AssertionError, match=words):
-        m.tour_is_showing_on_the_welcome_screen(_context())
+        m.setup_shows(_context(), "Welcome")
 
 
-# ---------------------------------------------------------------- steps
+# ---------------------------------------------------------------- pages
 
 
-def test_step_lookup_requires_two_headings_and_a_back_button(monkeypatch, capsys):
-    dialog = _dialog(
-        "Appearance",
-        Node("label", "Appearance"),
-        Node("label", "Appearance"),
-        _button("Back"),
-        _button("Next"),
-    )
-
-    def wait(what, predicate, timeout=None):
-        found = predicate(dialog)
-        assert found, what
-        return found
-
-    monkeypatch.setattr(m, "_wait_dialog", wait)
-    m.tour_shows_the_step(_context(), "Appearance")
-    assert "forward button(s) on screen: ['Next']" in capsys.readouterr().out
+def test_page_step_reports_the_forward_button(monkeypatch, capsys):
+    window = _window(Node("label", "Livery"), _button(m.SETUP_DISMISS), _button("Next"))
+    monkeypatch.setattr(m, "_wait_setup", lambda what, predicate, timeout=None: window)
+    monkeypatch.setattr(m, "_page_showing", lambda _window, title: title == "Livery")
+    m.setup_shows(_context(), "Livery")
+    assert "'Livery' page showing; forward button(s) on screen: ['Next']" in capsys.readouterr().out
 
 
-def test_step_lookup_rejects_a_page_without_the_back_button(monkeypatch):
-    dialog = _dialog("Appearance", Node("label", "Appearance"), Node("label", "Appearance"), _button("Next"))
+def test_conclusion_step_reports_the_finish_button(monkeypatch, capsys):
+    window = _window(Node("label", m.READY_TEXT), _button(m.SETUP_DISMISS), _button("Finish"))
+    monkeypatch.setattr(m, "_wait_setup", lambda what, predicate, timeout=None: window)
+    m.setup_shows(_context(), "Conclusion")
+    assert "conclusion 'You Are Ready' with a Finish button" in capsys.readouterr().out
 
-    def wait(what, predicate, timeout=None):
-        found = predicate(dialog)
-        assert found, what
-        return found
 
-    monkeypatch.setattr(m, "_wait_dialog", wait)
-    with pytest.raises(AssertionError, match="Appearance"):
-        m.tour_shows_the_step(_context(), "Appearance")
+def test_press_step_uses_the_buttons_action(monkeypatch, capsys):
+    window = _window(_button("Next"))
+    monkeypatch.setattr(m, "_wait_setup", lambda what, predicate, timeout=None: window)
+    monkeypatch.setattr(m.base, "activate", lambda _node: "click")
+    m.press_in_the_setup(_context(), "Next")
+    assert "pressed 'Next' with the AT-SPI action 'click'" in capsys.readouterr().out
+
+
+def test_setup_closes_waits_for_the_footer_to_go(monkeypatch, capsys):
+    monkeypatch.setattr(m.base, "_window", lambda: _window(Node("label", "Updates")))
+    m.setup_closes(_context())
+    assert "the setup closed" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------- completion
@@ -257,7 +296,7 @@ def test_step_lookup_rejects_a_page_without_the_back_button(monkeypatch):
 def test_completion_poll_waits_for_the_asynchronous_write(monkeypatch, capsys):
     fake, _ = _ssh({m.READ: [(LISTED_ARMED, 0), (LISTED_COMPLETED, 0)]})
     monkeypatch.setattr(m.base, "run_ssh", fake)
-    m.tour_records_completed(_context())
+    m.setup_records_completed(_context())
     out = capsys.readouterr().out
     assert "CHAIRLIFT first-run: recorded disposition='completed' completed-version='26.11.9'" in out
 
@@ -270,7 +309,7 @@ def test_completion_fails_when_only_the_disposition_is_recorded(monkeypatch):
     fake, _ = _ssh({m.READ: (listed, 0)})
     monkeypatch.setattr(m.base, "run_ssh", fake)
     with pytest.raises(AssertionError, match="no completed-version"):
-        m.tour_records_completed(_context())
+        m.setup_records_completed(_context())
 
 
 def test_completion_times_out_when_the_disposition_stays_undecided(monkeypatch):
@@ -278,24 +317,32 @@ def test_completion_times_out_when_the_disposition_stays_undecided(monkeypatch):
     fake, _ = _ssh({m.READ: (LISTED_ARMED, 0)})
     monkeypatch.setattr(m.base, "run_ssh", fake)
     with pytest.raises(AssertionError, match="disposition to be 'completed'"):
-        m.tour_records_completed(_context())
+        m.setup_records_completed(_context())
 
 
 # ---------------------------------------------------------------- relaunch
 
 
-def test_no_tour_waits_a_quiet_moment_and_checks_the_arguments(monkeypatch, capsys):
+def test_no_setup_waits_a_quiet_moment_and_checks_the_arguments(monkeypatch, capsys):
     slept = []
     monkeypatch.setattr(m.base, "sleep", slept.append)
-    monkeypatch.setattr(m, "_current_dialog", lambda: None)
+    monkeypatch.setattr(m.base, "_window", lambda: _window(Node("label", "Updates")))
     monkeypatch.setattr(m.base, "gui_pid", lambda _context: 123)
     monkeypatch.setattr(m.base, "process_arguments", lambda _context, _pid: ["chairlift"])
-    m.no_first_run_tour_is_showing(_context())
+    m.no_setup_is_showing(_context())
     assert slept == [m.QUIET_SECONDS]
-    assert "showed no tour" in capsys.readouterr().out
+    assert "showed no setup" in capsys.readouterr().out
 
 
-def test_no_tour_fails_when_the_dialog_came_back(monkeypatch):
-    monkeypatch.setattr(m, "_current_dialog", lambda: _dialog("Welcome to Bluefin"))
+def test_no_setup_fails_when_the_wizard_came_back(monkeypatch):
+    monkeypatch.setattr(m.base, "_window", lambda: _welcome_window())
     with pytest.raises(AssertionError, match="appeared again after 'completed'"):
-        m.no_first_run_tour_is_showing(_context())
+        m.no_setup_is_showing(_context())
+
+
+def test_no_setup_fails_when_the_relaunch_asked_for_it(monkeypatch):
+    monkeypatch.setattr(m.base, "_window", lambda: _window(Node("label", "Updates")))
+    monkeypatch.setattr(m.base, "gui_pid", lambda _context: 123)
+    monkeypatch.setattr(m.base, "process_arguments", lambda _context, _pid: ["chairlift", "--first-run"])
+    with pytest.raises(AssertionError, match="asked for the setup"):
+        m.no_setup_is_showing(_context())

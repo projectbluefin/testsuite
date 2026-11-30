@@ -86,7 +86,7 @@ Which suites run on which image. Any bootc/ostree GNOME image can run via the Gi
 | `nvidia` | — | — | ✅ | — | — | — | — | GPU driver validation; NVIDIA variant only |
 | `flatcar` | — | — | — | — | — | — | ✅ | Flatcar OS boot and lifecycle |
 | `kde-smoke` | — | — | — | — | — | — | — | KDE Plasma harness proof-of-concept; Aurora-only, all scenarios `@informational` |
-| `chairlift` | — | — | — | ✅ | — | — | — | Control Center (ChairLift) on a freshly booted image: pages, preview actions, first-run tour and its completion, and turning Docker on, running a container, and turning it off again; advisory: gates nothing, runs daily on `dakota:testing` and `utah:testing` (`chairlift-scheduled.yml`), and `e2e.yml` prepares its guest alone (#1326) |
+| `chairlift` | — | — | — | ✅ | — | — | — | Control Center (ChairLift) on a freshly booted image: pages, preview actions, the setup flow and its completion, and turning Docker on, running a container, and turning it off again; advisory: gates nothing, runs daily on `dakota:testing` and `utah:testing` (`chairlift-scheduled.yml`), and `e2e.yml` prepares its guest alone (#1326) |
 
 **GitHub Action consumers**:
 ```yaml
@@ -162,7 +162,7 @@ Set `image` (e.g. `ghcr.io/projectbluefin/dakota:latest`), `suites: lifecycle`, 
 | `@docker_toggle` | Chairlift scenario that leaves preview mode and turns Docker on and off through the real password prompt. It is a GUI tag (sandbox hooks, password-agent cleanup), stops an in-flight `docker-enable` and restores Docker to off in `after_scenario`; the new `docker` group reaches a fresh SSH login without a reboot (#1454) |
 | `@app_install` | Chairlift scenario leaves preview mode and installs one app collection in the live window; gets the GUI sandbox hooks and stops the password agent afterwards (the `fonts` collection, #1455) |
 | `@requires_cached_image` | Scenario needs the OCI image named in its own steps to be pre-pulled on the DUT; `tests/shared/image_cache.py` probes `podman image exists` from `before_scenario` and skips while it is absent. A **runtime capability gate** like `@requires_brew`, not a non-runnable tag — never pair it with `@pending`/`@future`, which mask it (#501) |
-| `@first_run` | Chairlift scenario drives Control Center's first-run tour from a plain launch: `--dry-run` suppresses automatic presentation, so this is the suite's one scenario that does not pass it. It gets the GUI sandbox hooks and records completion; every other chairlift scenario stays in preview mode and never sees the tour (#1456) |
+| `@first_run` | Chairlift scenario drives Control Center's setup with `--first-run`, which ChairLift opens only when asked, and without `--dry-run`, so finishing it is recorded. It gets the GUI sandbox hooks; every other chairlift scenario stays in preview mode and never requests the setup (#1456) |
 
 ## Quarantine citations
 
