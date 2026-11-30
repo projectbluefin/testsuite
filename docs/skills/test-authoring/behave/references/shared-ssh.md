@@ -178,5 +178,5 @@ system's. Keep a `*)` arm with the old check, because other images (for
 example `bluefin:lts-testing` in `projectbluefin/common`) run this suite too.
 A `case` with no matching arm exits 0, so a check that only adds to Dakota and
 Utah may leave the `*)` arm out. Keep these commands free of inner double
-quotes and backslashes (Quoting above shows what a `"` does): write
-`test $(cmd) = value`, not `[ "$x" = … ]`. (fix(common): make shared service checks prove the work actually ran)
+quotes and backslashes (Quoting above shows what a `\"` does): write
+`test $(cmd) = value`, not `[ "$x" = … ]`.
