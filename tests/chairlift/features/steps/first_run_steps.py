@@ -269,10 +269,14 @@ def press_until_the_setup_shows(context, label: str, page: str, title: str) -> N
         window = base._window()
         if _page_showing(window, title):
             return True
-        if not _page_showing(window, page):
-            return False
+        # Read the button before the page: the install ends by making Next
+        # sensitive and showing the next page in one callback, so a page read
+        # first can pair this page with that page's Next and press on, skipping
+        # the page this step waits for. A sensitive Next read before a page
+        # that still shows this one means the install has not started, so only
+        # this step's press can start it.
         button = _button(window, label)
-        if button is not None:
+        if button is not None and _page_showing(window, page):
             base.activate(button)
             presses += 1
             base.sleep(REPRESS_SECONDS)

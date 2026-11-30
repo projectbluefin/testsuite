@@ -350,6 +350,47 @@ def test_press_until_the_setup_shows_waits_out_an_insensitive_next(monkeypatch):
     assert len(pressed) == 1
 
 
+def test_press_until_the_setup_shows_does_not_press_the_page_it_waits_for(monkeypatch, capsys):
+    # ChairLift ends the Bluefin CLI install by making Next sensitive and
+    # showing Apps in one callback (window.go:830-839). Ending it just after
+    # the button read leaves the fixed order with an insensitive Next, while
+    # reading the page first arms a press on Apps' Next and skips Apps.
+    world = {"page": "Features", "installing": True, "reads": 0, "presses": []}
+    production_button = m._button
+
+    def read():
+        world["reads"] += 1
+        if world["reads"] == 2:
+            # The install ends right after this read.
+            world["installing"] = False
+            world["page"] = "Apps"
+
+    def window():
+        return _window(_button("Next", sensitive=not world["installing"]))
+
+    def page_showing(_window, title):
+        showing = world["page"] == title
+        read()
+        return showing
+
+    def button(_window_node, label):
+        found = production_button(window(), label)
+        read()
+        return found
+
+    def activate(node):
+        world["presses"].append(node)
+        return "click"
+
+    monkeypatch.setattr(m.base, "_window", window)
+    monkeypatch.setattr(m, "_page_showing", page_showing)
+    monkeypatch.setattr(m, "_button", button)
+    monkeypatch.setattr(m.base, "activate", activate)
+    m.press_until_the_setup_shows(_context(), "Next", "Features", "Apps")
+    assert world["presses"] == []
+    assert "'Apps' showed after 0 press(es) of 'Next' from 'Features'" in capsys.readouterr().out
+
+
 def test_press_until_the_setup_shows_fails_when_the_page_never_advances(monkeypatch):
     monkeypatch.setattr(m, "SETUP_STEP_TIMEOUT", 0)
     monkeypatch.setattr(m.nav, "CHECK_TIMEOUT", 0)
