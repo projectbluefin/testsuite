@@ -124,16 +124,14 @@ and `.../check-runs`.
    bumps still skip it: nothing they change needs a 15-minute GNOME OS boot.
 2. Turns the plan into an action with `scripts/v1_gate.py`:
    - `move`: nothing reaches a VM (docs, unit tests, repo tooling).
-   - `gate`: boot the planned suites through `e2e.yml` at the merged SHA,
-     on `GATE_IMAGE` pinned by digest (repository variable `V1_GATE_IMAGE`,
-     default `ghcr.io/projectbluefin/dakota:testing`). `v1` moves if the
-     call succeeds, which includes the #1022 `assert_passed.py` verdict.
-     If it fails, the same suites boot again with the tests at the current
-     `v1` on the same digest (the baseline), and
-     `scripts/v1_gate_compare.py` moves `v1` only when every failing
-     scenario also fails at `v1`. A new failing scenario, a suite that
-     failed without a failing scenario recorded, or a missing baseline
-     holds `v1`. The gate catches testsuite regressions, not image bugs.
+   - `gate`: boot planned suites through `e2e.yml` at the merged SHA on `GATE_IMAGE` pinned by
+     digest (`V1_GATE_IMAGE`, default `ghcr.io/projectbluefin/dakota:testing`). `v1` moves on
+     success (including #1022 `assert_passed.py`). On failure, the same suites re-boot at `v1` on
+     the same digest (baseline), and `scripts/v1_gate_compare.py` moves `v1` only if every failing
+     scenario also fails at `v1`. A new failure, a failed suite with no failing scenario recorded,
+     or a missing baseline holds `v1`. Because `v1_gate_compare.py` matches by exact
+     `Feature :: Scenario` title, renaming a scenario that still fails on `GATE_IMAGE` breaks
+     baseline attribution and holds `v1` (#1473). The gate catches regressions, not image bugs.
    - `canary`: every lane `e2e.yml` cannot boot is one the canary runs: the
      `gnome-e2e` action itself (`.github/actions/gnome-e2e/`),
      `scripts/extension_validation.py`, `scripts/guest_preflight.py` and `scripts/gnomeos_canary_behave.py` (the action runs them for the canary
