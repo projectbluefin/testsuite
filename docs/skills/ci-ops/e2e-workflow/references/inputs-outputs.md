@@ -8,16 +8,16 @@ metadata:
 ---
 # Inputs Outputs
 
-## Flatpak cache pattern for Bluefin GUI suites
+## Flatpak cache pattern for Bluefin, Utah, and Dakota suites
 
-`e2e.yml` masks `flatpak-preinstall.service` in `KERNEL_ARGS`, so CI first boot never waits on the image's bulk Flathub pull. When a Bluefin-family GUI suite still needs specific Flatpaks (currently `org.mozilla.firefox` and `io.github.kolunmi.Bazaar`), cache a **user** Flatpak repo on the GHA runner and inject it over SSH after GNOME is up:
+`e2e.yml` masks `flatpak-preinstall.service` in `KERNEL_ARGS`, so CI first boot never waits on the image's bulk Flathub pull. For Bluefin, Utah, and Dakota suites (including `common`; skipped for `lifecycle` and `chairlift`), `e2e.yml` caches a **user** Flatpak repo of the apps listed in `flatpak-app-list.txt` on the GHA runner and injects it over SSH after the desktop session is up:
 
 1. Add the manifest file (currently `flatpak-app-list.txt`) to the sparse checkout, or both `hashFiles()` and SCP will miss it.
 2. Cache `${GITHUB_WORKSPACE}/.flatpak-cache-home/.local/share/flatpak` with `actions/cache`.
 3. On a miss, run `flatpak install --user --no-deploy ...` on the runner to download refs/runtimes without deploying them.
 4. Copy that repo into the VM, then deploy missing apps system-wide with `sudo flatpak install --system --sideload-repo=<copied repo> ...`, falling back to a normal pull only if the cache is incomplete.
 
-Do **not** preload these apps on non-Bluefin images: that mutates dakota/gnomeos coverage instead of testing what those images actually ship.
+Do **not** preload these apps on other image families (such as `gnomeos`) or in `lifecycle`/`chairlift`: that mutates coverage instead of testing what those images actually ship as booted.
 ## Screenshots and GHCR artifacts
 
 Every e2e run produces a desktop screenshot at end-of-run as visual proof of a working GNOME session.
