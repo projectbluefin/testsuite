@@ -64,8 +64,10 @@ Feature: The Apps page shows the image's collections and what Homebrew installed
 
   # The only scenario here that changes the guest. Fonts is the image's
   # smallest collection (14 casks); it installs through Homebrew as the test
-  # user, so a password prompt is answered only if one appears. @app_install
-  # gets the GUI hooks and stops the password agent afterwards.
+  # user, so a password prompt is answered only if one appears. The startup
+  # update check ends before the install, because ChairLift refuses an install
+  # while a check runs. @app_install gets the GUI hooks and stops the password
+  # agent afterwards.
   @chairlift @app_install @retry
   Scenario: Installing one app collection from the Apps page installs its apps
     * Control Center is installed
@@ -73,6 +75,7 @@ Feature: The Apps page shows the image's collections and what Homebrew installed
     * A password prompt, if one appears, can be answered
     * Launch Control Center with the action journal
     * Control Center window is accessible
+    * The update check finishes
     * Start the password agent for Control Center
     * Show the "Apps" page
     * Install the "Fonts" app collection from the "fonts" Brewfile

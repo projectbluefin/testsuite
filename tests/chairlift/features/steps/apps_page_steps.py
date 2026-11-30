@@ -40,6 +40,9 @@ VERIFIABLE_KINDS = {"brew", "cask", "flatpak"}
 # The Install Selected button goes insensitive for the whole run and back
 # when ChairLift's worker has reported. Starting takes a second; the fonts
 # collection is 14 casks over the network, so finishing gets its own bound.
+# The page also refuses an install while the startup update check runs, so
+# becoming ready gets the same bound as the Updates page's own check step.
+INSTALL_READY_TIMEOUT = 300
 INSTALL_START_TIMEOUT = 90
 INSTALL_TIMEOUT = 1200
 INSTALL_VERIFY_TIMEOUT = 120
@@ -170,8 +173,9 @@ def _collection_report(context, collection: str, entries: list[tuple[str, str]],
         ("network", "curl -sS -o /dev/null -m 20 -w 'github.com %{http_code}\\n' https://github.com 2>&1; "
                     "curl -sS -o /dev/null -m 20 -w 'formulae.brew.sh %{http_code}\\n' "
                     "https://formulae.brew.sh 2>&1"),
-        ("recent Homebrew logs", 'for f in "$HOME"/Library/Logs/Homebrew/*/*/*; do [ -f "$f" ] || continue; '
-                                 'echo "== $f"; tail -n 15 "$f"; done 2>&1'),
+        ("recent Homebrew logs", 'logs="${XDG_CACHE_HOME:-$HOME/.cache}/Homebrew/Logs"; '
+                                 'find "$logs" -maxdepth 4 -type f 2>/dev/null | sort | tail -n 12 | '
+                                 'while IFS= read -r f; do echo "== $f"; tail -n 15 "$f"; done 2>&1'),
     )
     for label, command in probes:
         out, rc = base.run_ssh(context, command, timeout=90)
@@ -257,17 +261,48 @@ def install_the_app_collection(context, collection: str, source: str) -> None:
         print(f"CHAIRLIFT apps: {collection} is already installed on this guest; nothing to press", flush=True)
         return
 
-    window = base._window()
-    select_all = nav.row_button(window, collection, f"Select All in {collection}")
-    assert select_all.sensitive, (
-        f"{collection!r} still misses {missing}, so 'Select All in {collection}' should be sensitive; "
-        "the page does not offer every entry as selectable"
-    )
+    def sensitive(finder):
+        button = finder()
+        return button if button.sensitive else None
+
+    try:
+        select_all = base._poll(
+            f"sensitive 'Select All in {collection}' on the Apps page",
+            base.ROW_TIMEOUT,
+            lambda: sensitive(
+                lambda: nav.row_button(base._window(), collection, f"Select All in {collection}")
+            ),
+        )
+    except AssertionError as error:
+        now = installed_packages(context)
+        report = _collection_report(
+            context, source, entries, now, missing_entries(entries, now),
+            f"'Select All in {collection}' was not offered within {base.ROW_TIMEOUT}s",
+        )
+        raise AssertionError(
+            f"{error}; {collection!r} still misses {missing} after {base.ROW_TIMEOUT}s, so the page "
+            f"does not offer every entry as selectable. {report}"
+        ) from None
     used = base.activate(select_all)
     print(f"[chairlift] pressed {f'Select All in {collection}'!r} with {used!r}", flush=True)
 
-    button = _install_button(window)
-    assert button.sensitive, "'Install Selected' is insensitive before the install started"
+    # The startup update check, or the selection just made, leaves Install
+    # Selected insensitive for a while. Press it only once the page offers it.
+    try:
+        button = base._poll(
+            "sensitive 'Install Selected' once the page stops checking",
+            INSTALL_READY_TIMEOUT,
+            lambda: sensitive(lambda: _install_button(base._window())),
+        )
+    except AssertionError as error:
+        now = installed_packages(context)
+        report = _collection_report(
+            context, source, entries, now, missing_entries(entries, now),
+            f"'Install Selected' did not become sensitive within {INSTALL_READY_TIMEOUT}s",
+        )
+        raise AssertionError(
+            f"{error}; the startup update check may still be holding the install gate. {report}"
+        ) from None
     started = time.monotonic()
     used = base.activate(button)
     try:

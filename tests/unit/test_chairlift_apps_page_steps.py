@@ -280,7 +280,7 @@ def test_install_selects_all_and_waits_for_the_install_button(monkeypatch, capsy
 
 
 def test_install_fails_and_records_evidence_when_it_never_starts(monkeypatch, tmp_path):
-    _collection_ssh(monkeypatch)
+    calls = _collection_ssh(monkeypatch)
     select_all = _Button(True)
     install = _Button(True)  # never goes insensitive, so the run never started
 
@@ -299,6 +299,54 @@ def test_install_fails_and_records_evidence_when_it_never_starts(monkeypatch, tm
     text = report.read_text()
     assert "missing (4): cask font-arial" in text
     assert "== brew --version" in text and "== network" in text
+    # Homebrew on Linux logs under ${XDG_CACHE_HOME:-~/.cache}/Homebrew/Logs;
+    # ~/Library/Logs/Homebrew is the macOS path and would collect nothing here.
+    assert any("XDG_CACHE_HOME" in call and "/Homebrew/Logs" in call for call in calls)
+    assert all("Library/Logs/Homebrew" not in call for call in calls)
+
+
+def test_install_polls_until_select_all_is_built(monkeypatch, capsys):
+    _collection_ssh(monkeypatch)
+    select_all = _Button(True)
+    install = _Button(True, False, True)
+    attempts = {"n": 0}
+
+    def row_button(_window, row, button):
+        if row == "Fonts":
+            attempts["n"] += 1
+            if attempts["n"] < 3:
+                raise LookupError("the row has not been built yet")
+            return select_all
+        return install
+
+    monkeypatch.setattr(m.nav, "row_button", row_button)
+    monkeypatch.setattr(m.base, "_window", lambda: object())
+    monkeypatch.setattr(m.base, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(m, "INSTALL_START_TIMEOUT", 0)
+    monkeypatch.setattr(m, "INSTALL_TIMEOUT", 0)
+
+    m.install_the_app_collection(SimpleNamespace(), "Fonts", "fonts")
+
+    assert attempts["n"] == 3
+    assert "pressed 'Select All in Fonts'" in capsys.readouterr().out
+
+
+def test_install_fails_when_select_all_never_becomes_sensitive(monkeypatch, tmp_path):
+    _collection_ssh(monkeypatch)
+    select_all = _Button(False)
+    install = _Button(True)
+
+    monkeypatch.setattr(m.nav, "row_button",
+                        lambda _window, row, button: select_all if row == "Fonts" else install)
+    monkeypatch.setattr(m.base, "_window", lambda: object())
+    monkeypatch.setattr(m.base, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(m.base, "ROW_TIMEOUT", 0)
+    context = SimpleNamespace(config=SimpleNamespace(userdata={"results_dir": str(tmp_path)}))
+
+    with pytest.raises(AssertionError, match="does not offer every entry as selectable"):
+        m.install_the_app_collection(context, "Fonts", "fonts")
+
+    assert (tmp_path / "chairlift-collection-install-fonts.txt").exists()
 
 
 def test_every_app_must_appear_in_the_guests_homebrew(monkeypatch, tmp_path):
