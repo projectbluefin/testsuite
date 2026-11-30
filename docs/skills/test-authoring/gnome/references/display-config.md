@@ -76,10 +76,16 @@ file, then an export whose app the image declares:
 
 Pipe the query through `grep -q .`: some `xdg-mime` builds exit `0` with empty
 output when no default resolves, which a bare `cmd || fallback` treats as
-success. `tests/unit/test_feature_mime_handlers.py` fails a raw `xdg-mime` step
-that has no `/etc/xdg/mimeapps.list` fallback, does not read the Flatpak export
+success. Keep the shell's double quotes unescaped in the step text: behave
+captures the argument verbatim, so `\"$f\"` arrives at the remote shell as a
+literal quote and the export loop never matches a real file.
+
+`tests/unit/test_feature_mime_handlers.py` fails a raw `xdg-mime` step that has
+no `/etc/xdg/mimeapps.list` fallback, does not read the Flatpak export
 directories, or reads an export without also checking the image's Flatpak
-declarations.
+declarations. It also executes the HTML and PDF commands against a temporary
+filesystem: a declared export must satisfy the check and an undeclared one must
+not.
 
 The Flatpak-aware form of the resolution query (`XDG_DATA_DIRS` above) belongs
 in the Python helpers that assert a *specific* desktop id; a feature step that
