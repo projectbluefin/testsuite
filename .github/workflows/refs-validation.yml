@@ -51,6 +51,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  grouped:
+    name: Plan the other PRs of a merge-queue group
+    # The merge queue lands up to five PRs in one push, and the push run below
+    # plans only the tip. Start one run of this workflow for each earlier PR.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write  # gh workflow run
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Start a run for each earlier merge
+        id: grouped
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          PUSH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git cat-file -e "${BEFORE}^{commit}" 2>/dev/null || { echo "no earlier main commit to compare"; exit 0; }
+          git rev-list --reverse --first-parent "${BEFORE}..${PUSH_SHA}^1" > earlier.txt
+          while read -r MERGE; do
+            PR=$(gh api "repos/${REPO}/commits/${MERGE}/pulls" \
+              --jq "[.[] | select(.merged_at and .merge_commit_sha == \"${MERGE}\") | .number][0] // empty")
+            [ -n "${PR}" ] || { echo "${MERGE}: no merged PR"; continue; }
+            gh workflow run refs-validation.yml -R "${REPO}" --ref main -f pr="${PR}" -f dry_run=false
+            echo "${MERGE}: started a run for PR ${PR}"
+          done < earlier.txt
+
   plan:
     name: Plan Refs validation
     runs-on: ubuntu-latest
