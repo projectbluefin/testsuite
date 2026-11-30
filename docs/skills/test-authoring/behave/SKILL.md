@@ -479,7 +479,6 @@ non-dependent scenarios to a separate feature.
 
 ## Verification
 
-
 - [ ] New or changed step phrases exist in the correct suite or shared helper module
 - [ ] No duplicate step phrases exist in the touched suite
 - [ ] `behave --dry-run` passes for the touched suite
@@ -494,6 +493,7 @@ non-dependent scenarios to a separate feature.
 - [Mocking interactive CLI tools (gum, fzf, gh) in ujust coverage.](references/mocking-interactive-cli.md)
 - [Which ujust recipes can be driven non-interactively, and why the rest stay @pending.](references/ujust-noninteractive.md)
 - [Gating scenarios on a pre-pulled OCI image with @requires_cached_image.](references/cached-image-gate.md)
+- [Which modules a step file may import so the guest and dry-run can load it.](references/step-import-graph.md)
 
 ## Sources
 

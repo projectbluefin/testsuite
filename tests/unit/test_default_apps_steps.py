@@ -91,6 +91,12 @@ def _window(app, name=None, controls=None, showing=True):
     return Node("frame", app.window_name if name is None else name, showing, [Node("panel", "", True, inner)])
 
 
+def _preinstall_dump(*refs, path="/usr/share/flatpak/preinstall.d/10-apps.preinstall"):
+    """Collector output for one preinstall.d file declaring these refs."""
+    groups = "".join(f"[Flatpak Preinstall {ref}]\nBranch={branch}\n" for ref, branch in refs)
+    return f"@@ preinstall-file {path}\n{groups}"
+
+
 def _ctx():
     ctx = MagicMock()
     ctx.scenario.skip = MagicMock()
@@ -100,7 +106,7 @@ def _ctx():
 class TestAppTable:
     def test_every_feature_label_is_in_the_table(self, mod):
         labels = re.findall(r'the "([^"]+)" app that the image ships', FEATURE.read_text(encoding="utf-8"))
-        assert len(labels) == 4
+        assert len(labels) == 6
         assert sorted(labels) == sorted(mod.SHIPPED_APPS)
 
     def test_each_app_has_a_command_a_desktop_file_and_two_controls(self, mod):
@@ -108,13 +114,18 @@ class TestAppTable:
             assert app.command and " " not in app.command
             assert app.desktop_id.endswith(".desktop")
             assert len(app.controls) == 2
+            if app.flatpak_id:
+                assert "." in app.flatpak_id
 
     def test_values_read_from_the_probe_trees(self, mod):
         disks = mod.SHIPPED_APPS["Disks"]
         assert (disks.command, disks.app_names, disks.window_name) == ("gnome-disks", ("gnome-disks",), "Disks")
+        baobab = mod.SHIPPED_APPS["Disk Usage Analyzer"]
+        assert baobab.window_name == "Devices & Locations"
+        assert baobab.flatpak_id == "org.gnome.baobab"
         assert mod.SHIPPED_APPS["Ghostty"].app_names == ()
-        assert ("button", "Start") in mod.SHIPPED_APPS["Tour"].controls
-        assert ("label", "Appearance") in mod.SHIPPED_APPS["Tweaks"].controls
+        assert ("button", "Open…") in mod.SHIPPED_APPS["Papers"].controls
+        assert mod.SHIPPED_APPS["Papers"].flatpak_id == "org.gnome.Papers"
 
 
 class TestParsePids:
@@ -132,21 +143,125 @@ class TestParsePids:
         cmd = run_host.call_args.args[0]
         assert cmd.startswith("pgrep -x a-very-long-com ")
 
+    def test_flatpak_pids_reads_application_and_pid_columns(self, mod):
+        output = "application\tpid\norg.gnome.Papers\t77\norg.gnome.Papers\t78\norg.other\t79\n"
+        assert mod.parse_flatpak_ps(output, "org.gnome.Papers") == {77, 78}
+
+    def test_flatpak_pids_ignores_headers_malformed_rows_and_other_apps(self, mod):
+        assert mod.parse_flatpak_ps("application pid\norg.gnome.Papers nope\norg.other\t1\n", "org.gnome.Papers") == set()
+        assert mod.parse_flatpak_ps("", "org.gnome.Papers") == set()
+        assert mod.parse_flatpak_ps(None, "org.gnome.Papers") == set()
+
+    def test_running_pids_merges_the_flatpak_instance(self, mod):
+        def run_host(cmd, timeout=30):
+            if cmd.startswith("pgrep"):
+                return ("", 1, "")
+            if cmd.startswith("flatpak ps"):
+                return ("org.gnome.Papers\t77\n", 0, "")
+            return ("", 0, "")
+
+        with patch.object(mod, "_run_host", side_effect=run_host):
+            assert mod.running_pids("papers", "org.gnome.Papers") == {77}
+
 
 class TestShipped:
     def test_nothing_missing(self, mod):
         assert mod.missing_parts(mod.SHIPPED_APPS["Disks"], 0, 0) == []
 
     def test_names_the_missing_desktop_file_and_command(self, mod):
-        app = mod.SHIPPED_APPS["Tweaks"]
-        assert mod.missing_parts(app, 1, 0) == ["/usr/share/applications/org.gnome.tweaks.desktop"]
-        assert mod.missing_parts(app, 0, 1) == ["the gnome-tweaks command"]
+        app = mod.SHIPPED_APPS["Disks"]
+        assert mod.missing_parts(app, 1, 0) == ["/usr/share/applications/org.gnome.DiskUtility.desktop"]
+        assert mod.missing_parts(app, 0, 1) == ["the gnome-disks command"]
         assert len(mod.missing_parts(app, 1, 127)) == 2
 
     def test_assert_shipped_fails_when_the_desktop_file_is_absent(self, mod):
         with patch.object(mod, "_run_host", side_effect=[("", 1, ""), ("", 0, "")]):
             with pytest.raises(AssertionError, match="Tweaks is not installed.*org.gnome.tweaks.desktop"):
                 mod._assert_shipped(mod.SHIPPED_APPS["Tweaks"])
+
+    def test_image_preinstalls_reads_both_preinstall_dirs(self, mod):
+        with patch.object(mod, "_run_host", return_value=("", 0, "")) as run_host:
+            mod.image_preinstalls()
+        command = run_host.call_args.args[0]
+        assert "/usr/share/flatpak/preinstall.d" in command
+        assert "/etc/flatpak/preinstall.d" in command
+
+    def test_image_preinstalls_parses_the_collector_blocks(self, mod):
+        dump = _preinstall_dump(("org.gnome.Papers", "stable"))
+        with patch.object(mod, "_run_host", return_value=(dump, 0, "")):
+            assert mod.image_preinstalls() == {"org.gnome.Papers": "stable"}
+
+    def test_image_default_flatpaks_reads_the_images_brewfile(self, mod):
+        with patch.object(mod, "_run_host", return_value=("", 0, "")) as run_host:
+            mod.image_default_flatpaks()
+        assert run_host.call_args.args[0].startswith(
+            "cat /usr/share/ublue-os/homebrew/system-flatpaks.Brewfile"
+        )
+
+    def test_papers_is_shipped_when_the_image_declares_its_flatpak(self, mod):
+        dump = _preinstall_dump(("org.gnome.Papers", "stable"))
+        with patch.object(
+            mod, "_run_host", side_effect=[(dump, 0, ""), ("", 0, ""), ("", 0, "")]
+        ) as run_host:
+            mod._assert_shipped(mod.SHIPPED_APPS["Papers"])
+        assert [call.args[0] for call in run_host.call_args_list][2] == "flatpak info org.gnome.Papers"
+
+    def test_papers_is_shipped_when_the_default_brewfile_lists_it(self, mod):
+        # dakota:testing's pinned common ships the preinstall from #1720 only
+        # after a later bump; its system-flatpaks.Brewfile names Papers today.
+        brewfile = 'flatpak "org.gnome.Papers"\nflatpak "org.gnome.baobab"\n'
+        with patch.object(
+            mod, "_run_host", side_effect=[("", 0, ""), (brewfile, 0, ""), ("", 0, "")]
+        ):
+            mod._assert_shipped(mod.SHIPPED_APPS["Papers"])
+
+    def test_baobab_is_shipped_when_only_the_default_brewfile_lists_it(self, mod):
+        brewfile = 'flatpak "org.gnome.Papers"\nflatpak "org.gnome.baobab"\n'
+        with patch.object(
+            mod, "_run_host", side_effect=[("", 0, ""), (brewfile, 0, ""), ("", 0, "")]
+        ) as run_host:
+            mod._assert_shipped(mod.SHIPPED_APPS["Disk Usage Analyzer"])
+        assert [call.args[0] for call in run_host.call_args_list][2] == "flatpak info org.gnome.baobab"
+
+    def test_papers_fails_when_the_image_does_not_declare_the_flatpak(self, mod):
+        # CI installs its own copy, so the Flatpak is present on a harness
+        # install; only the image's own defaults can show it still ships.
+        with patch.object(
+            mod, "_run_host", side_effect=[("", 0, ""), ("", 0, ""), ("", 0, ""), ("", 1, ""), ("", 1, "")]
+        ):
+            with pytest.raises(
+                AssertionError,
+                match="Papers is not installed.*preinstall.d or system-flatpaks.Brewfile",
+            ):
+                mod._assert_shipped(mod.SHIPPED_APPS["Papers"])
+
+    def test_papers_fails_when_declared_but_not_installed(self, mod):
+        dump = _preinstall_dump(("org.gnome.Papers", "stable"))
+        with patch.object(
+            mod,
+            "_run_host",
+            side_effect=[(dump, 0, ""), ("", 0, ""), ("", 1, ""), ("", 1, ""), ("", 1, "")],
+        ):
+            with pytest.raises(
+                AssertionError,
+                match="Papers is not installed.*org.gnome.Papers.desktop.*papers command.*org.gnome.Papers Flatpak",
+            ):
+                mod._assert_shipped(mod.SHIPPED_APPS["Papers"])
+
+    def test_papers_still_accepts_an_older_native_image(self, mod):
+        with patch.object(
+            mod,
+            "_run_host",
+            side_effect=[("", 0, ""), ("", 0, ""), ("", 1, ""), ("", 0, ""), ("", 0, "")],
+        ):
+            mod._assert_shipped(mod.SHIPPED_APPS["Papers"])
+
+    def test_stopping_papers_kills_the_flatpak_and_its_process(self, mod):
+        with patch.object(mod, "_run_host") as run_host, \
+             patch.object(mod, "stop_app_instances") as stopper:
+            mod._stop_app(mod.SHIPPED_APPS["Papers"])
+        assert run_host.call_args.args[0].startswith("flatpak kill org.gnome.Papers")
+        stopper.assert_called_once_with("papers")
 
 
 class TestMatchWindow:
@@ -158,13 +273,13 @@ class TestMatchWindow:
 
     def test_wrong_application_name(self, mod):
         app = mod.SHIPPED_APPS["Disks"]
-        window, problems = mod.match_window(app, Node("application", "gnome-tweaks", children=[_window(app)]))
-        assert window is None and "accessible application name 'gnome-tweaks'" in problems[0]
+        window, problems = mod.match_window(app, Node("application", "papers", children=[_window(app)]))
+        assert window is None and "accessible application name 'papers'" in problems[0]
 
     def test_wrong_window_name(self, mod):
-        app = mod.SHIPPED_APPS["Disks"]
-        window, problems = mod.match_window(app, Node("application", "gnome-disks", children=[_window(app, name="Scanning")]))
-        assert window is None and "window 'Scanning', expected 'Disks'" in problems[0]
+        app = mod.SHIPPED_APPS["Disk Usage Analyzer"]
+        window, problems = mod.match_window(app, Node("application", "baobab", children=[_window(app, name="Scanning")]))
+        assert window is None and "window 'Scanning', expected 'Devices & Locations'" in problems[0]
 
     def test_missing_control(self, mod):
         app = mod.SHIPPED_APPS["Tour"]
@@ -173,16 +288,16 @@ class TestMatchWindow:
         assert window is None and "[('label', \"Let's Begin\")]" in problems[0]
 
     def test_a_hidden_control_does_not_count(self, mod):
-        app = mod.SHIPPED_APPS["Disks"]
+        app = mod.SHIPPED_APPS["Papers"]
         frame = _window(app)
         frame.children[0].children[1].showing = False
-        window, _problems = mod.match_window(app, Node("application", "gnome-disks", children=[frame]))
+        window, _problems = mod.match_window(app, Node("application", "papers", children=[frame]))
         assert window is None
 
     def test_hidden_window_is_not_a_window(self, mod):
-        app = mod.SHIPPED_APPS["Disks"]
-        window, problems = mod.match_window(app, Node("application", "gnome-disks", children=[_window(app, showing=False)]))
-        assert window is None and problems == ["'gnome-disks' has no showing window"]
+        app = mod.SHIPPED_APPS["Papers"]
+        window, problems = mod.match_window(app, Node("application", "papers", children=[_window(app, showing=False)]))
+        assert window is None and problems == ["'papers' has no showing window"]
 
     def test_ghostty_accepts_any_application_and_window_name(self, mod):
         app = mod.SHIPPED_APPS["Ghostty"]
@@ -200,6 +315,22 @@ class TestWindowPoll:
         _window_, _pids, problems, _frame = mod.window_poll(mod.SHIPPED_APPS["Disks"], {5}, [])
         assert problems == ["gnome-disks processes [5] are not on the accessibility bus"]
 
+    def test_flatpak_app_is_found_by_name_when_its_pid_differs(self, mod):
+        atspi_app = Node("application", "papers", pid=2)
+        mod.tree.root.applications = MagicMock(return_value=[atspi_app])
+        assert mod._apps_of({99}, mod.SHIPPED_APPS["Papers"]) == [atspi_app]
+        assert mod._apps_of({99}) == []
+
+    def test_a_flatpak_app_without_names_does_not_match_every_tree(self, mod):
+        mod.tree.root.applications = MagicMock(return_value=[
+            Node("application", "Unnamed", pid=2),
+            Node("application", "something-else", pid=3),
+        ])
+        nameless = mod.ShippedApp(
+            "Nameless", "nameless", "org.example.Nameless.desktop", (), None, (), flatpak_id="org.example.Nameless"
+        )
+        assert mod._apps_of({99}, nameless) == []
+
 
 class TestCloseJs:
     def test_targets_only_the_given_pids(self, mod):
@@ -207,6 +338,11 @@ class TestCloseJs:
         assert "const pids = [7, 42];" in js
         assert "pids.includes(w.get_pid())" in js
         assert "w.delete(global.get_current_time())" in js
+
+    def test_can_also_match_the_window_class(self, mod):
+        js = mod.close_windows_js({42}, ("papers",))
+        assert 'const names = ["papers"];' in js
+        assert "names.some(n => wc.includes(n))" in js
 
 
 class TestStep:
@@ -265,22 +401,56 @@ class TestStep:
         stopper.assert_called_once_with("gnome-disks")
         assert "const pids = [42];" in shell_eval.call_args.args[0]
 
+    def test_launches_papers_as_a_flatpak_and_waits_until_gone(self, mod):
+        app = mod.SHIPPED_APPS["Papers"]
+        atspi_app = Node("application", "papers", pid=42)
+        state = {"running": False}
+
+        def run_host(cmd, timeout=30):
+            if cmd.startswith("pgrep"):
+                return ("", 1, "")
+            if cmd.startswith("flatpak ps"):
+                return ("org.gnome.Papers\t42\n" if state["running"] else "", 0, "")
+            return ("", 0, "")
+
+        def launch(targets):
+            assert targets[0] == ("flatpak", "org.gnome.Papers")
+            state["running"] = True
+            atspi_app.children = [_window(app)]
+            return "flatpak:org.gnome.Papers"
+
+        def close(js):
+            state["running"] = False
+            atspi_app.children = []
+            return "(true, 'Papers pid=42')"
+
+        mod.tree.root.applications = MagicMock(return_value=[atspi_app])
+        with patch.object(mod, "_assert_shipped"), \
+             patch.object(mod, "_run_host", side_effect=run_host), \
+             patch.object(mod, "launch_background", side_effect=launch) as launcher, \
+             patch.object(mod, "_shell_eval", side_effect=close), \
+             patch.object(mod, "sleep"):
+            mod.shipped_app_opens_and_closes(_ctx(), "Papers")
+        launcher.assert_called_once_with(
+            (("flatpak", "org.gnome.Papers"), ("command", "papers"))
+        )
+
     def test_window_that_never_appears_fails_and_the_app_is_stopped(self, mod):
         state = {"pids": []}
 
         def launch(targets):
             state["pids"] = [42]
-            return "command:gnome-tour"
+            return "command:baobab"
 
-        mod.tree.root.applications = MagicMock(return_value=[Node("application", "gnome-tour", pid=42)])
+        mod.tree.root.applications = MagicMock(return_value=[Node("application", "baobab", pid=42)])
         with patch.object(mod, "_run_host", side_effect=self._guest(state)), \
              patch.object(mod, "stop_app_instances") as stopper, \
              patch.object(mod, "launch_background", side_effect=launch), \
              patch.object(mod, "WINDOW_TIMEOUT", 0), \
              patch.object(mod, "sleep"):
-            with pytest.raises(AssertionError, match="Tour did not show its window.*no showing window"):
-                mod.shipped_app_opens_and_closes(_ctx(), "Tour")
-        stopper.assert_called_once_with("gnome-tour")
+            with pytest.raises(AssertionError, match="Disk Usage Analyzer did not show its window.*no showing window"):
+                mod.shipped_app_opens_and_closes(_ctx(), "Disk Usage Analyzer")
+        stopper.assert_called_once_with("baobab")
 
     def test_app_that_keeps_running_after_close_fails_and_is_stopped(self, mod):
         app = mod.SHIPPED_APPS["Tweaks"]

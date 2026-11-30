@@ -21,9 +21,14 @@ Feature: Bluefin common desktop entry validation
     * Run SSH command: "test -f /usr/share/applications/org.gnome.Settings.desktop"
     * SSH command return code is "0"
 
+  # The shipped mimeapps.list default is checked first: Dakota and Utah ship no
+  # xdg-mime, so a resolution query alone fails there. Papers is also a Flatpak
+  # on Dakota now (projectbluefin/dakota#1914), so its desktop file is not in
+  # /usr/share/applications; the resolution clause and the desktop-file clause
+  # cover the images that still resolve or ship a native handler.
   @bluefin_classic
   Scenario: HTML MIME type has a default handler registered
-    * Run SSH command: "xdg-mime query default text/html 2>/dev/null || grep -r 'text/html' /usr/share/applications/*.desktop | grep -c 'MimeType' | grep -v '^0$'"
+    * Run SSH command: "grep -q '^text/html=.*\.desktop' /etc/xdg/mimeapps.list 2>/dev/null || xdg-mime query default text/html 2>/dev/null | grep -q . || grep -rql 'text/html' /usr/share/applications/*.desktop 2>/dev/null"
     * SSH command return code is "0"
 
   # Dakota delivers Papers as a Flatpak preinstall, so its desktop file is not
