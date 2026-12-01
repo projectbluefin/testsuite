@@ -79,7 +79,7 @@ HOSTED_SUITES = frozenset(
 # own schedule and files its own alert. Never list one in HOSTED_SUITES.
 ADVISORY_SUITES: dict[str, str] = {
     "chairlift": (
-        "gates nothing; runs daily on dakota:testing in "
+        "gates nothing; runs daily on dakota:testing and utah:testing in "
         ".github/workflows/chairlift-scheduled.yml, which files its own alert issue"
     ),
 }
