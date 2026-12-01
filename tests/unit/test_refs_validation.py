@@ -3,8 +3,15 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+from pathlib import Path
+
+import yaml
 
 import scripts.refs_validation as rv
+
+ROOT = Path(__file__).resolve().parents[2]
 
 REPO = "projectbluefin/testsuite"
 UTAH = "ghcr.io/projectbluefin/utah:testing"
@@ -350,3 +357,79 @@ def test_rerun_retries_a_close_the_last_run_missed(tmp_path, monkeypatch):
 
 def test_rerun_after_a_closed_issue_does_nothing(tmp_path, monkeypatch):
     assert _run_report(tmp_path, monkeypatch, open_=False, commented=True) == []
+
+
+# --- merge-queue groups: one push, several PRs ------------------------------
+
+
+def _git(repo, *args):
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    return subprocess.run(["git", *identity, *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _run_grouped_step(tmp_path, before, push_sha, pr_by_sha=None):
+    workflow = yaml.safe_load((ROOT / ".github/workflows/refs-validation.yml").read_text())
+    (step,) = [s for s in workflow["jobs"]["grouped"]["steps"] if s.get("id") == "grouped"]
+    stub = tmp_path / "bin" / "gh"
+    stub.parent.mkdir(exist_ok=True)
+    log = tmp_path / "gh.log"
+    if pr_by_sha is None:
+        # `gh api .../commits/<sha>/pulls` answers PR 11; `gh workflow run` is logged.
+        stub.write_text(f'#!/bin/sh\nif [ "$1" = api ]; then echo 11; else echo "$@" >> "{log}"; fi\n')
+    else:
+        cases = "\n".join(f'  repos/*/commits/{sha}/pulls) echo {pr} ;;' for sha, pr in pr_by_sha.items())
+        stub.write_text(
+            "#!/bin/sh\n"
+            'if [ "$1" = api ]; then\n'
+            '  case "$2" in\n'
+            f"{cases}\n"
+            "  esac\n"
+            "else\n"
+            f'  echo "$@" >> "{log}"\n'
+            "fi\n"
+        )
+    stub.chmod(0o755)
+    env = {**os.environ, "PATH": f"{stub.parent}:{os.environ['PATH']}", "REPO": REPO, "BEFORE": before, "PUSH_SHA": push_sha}
+    subprocess.run(["bash", "-c", step["run"]], cwd=tmp_path / "repo", env=env, check=True)
+    return log.read_text().splitlines() if log.exists() else []
+
+
+def _repo_with_merges(tmp_path, count):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+    heads = [_git(repo, "rev-parse", "HEAD")]
+    for number in range(count):
+        _git(repo, "checkout", "-q", "-b", f"pr{number}", "main")
+        _git(repo, "commit", "-q", "--allow-empty", "-m", "change")
+        _git(repo, "checkout", "-q", "main")
+        _git(repo, "merge", "-q", "--no-ff", "-m", "merge", f"pr{number}")
+        heads.append(_git(repo, "rev-parse", "HEAD"))
+    return heads
+
+
+def test_a_merge_queue_group_starts_a_run_for_the_earlier_pr(tmp_path):
+    heads = _repo_with_merges(tmp_path, 2)
+    runs = _run_grouped_step(tmp_path, heads[0], heads[2])
+    assert runs == [f"workflow run refs-validation.yml -R {REPO} --ref main -f pr=11 -f dry_run=false"]
+
+
+def test_a_larger_merge_queue_group_dispatches_each_earlier_pr_in_order(tmp_path):
+    heads = _repo_with_merges(tmp_path, 4)
+    # Earlier merges are heads[1], heads[2], heads[3]; heads[2] has no merged PR.
+    runs = _run_grouped_step(tmp_path, heads[0], heads[4], {heads[1]: 11, heads[3]: 13})
+    assert runs == [
+        f"workflow run refs-validation.yml -R {REPO} --ref main -f pr=11 -f dry_run=false",
+        f"workflow run refs-validation.yml -R {REPO} --ref main -f pr=13 -f dry_run=false",
+    ]
+
+
+def test_a_single_merge_starts_no_extra_run(tmp_path):
+    heads = _repo_with_merges(tmp_path, 1)
+    assert _run_grouped_step(tmp_path, heads[0], heads[1]) == []
+
+
+def test_an_unknown_before_commit_starts_no_extra_run(tmp_path):
+    heads = _repo_with_merges(tmp_path, 1)
+    assert _run_grouped_step(tmp_path, "0" * 40, heads[1]) == []
