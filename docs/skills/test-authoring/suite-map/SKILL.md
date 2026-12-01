@@ -86,7 +86,7 @@ Which suites run on which image. Any bootc/ostree GNOME image can run via the Gi
 | `nvidia` | — | — | ✅ | — | — | — | — | GPU driver validation; NVIDIA variant only |
 | `flatcar` | — | — | — | — | — | — | ✅ | Flatcar OS boot and lifecycle |
 | `kde-smoke` | — | — | — | — | — | — | — | KDE Plasma harness proof-of-concept; Aurora-only, all scenarios `@informational` |
-| `chairlift` | — | — | — | ✅ | — | — | — | Control Center (ChairLift) on a freshly booted image: pages, preview actions, the setup flow and its completion, and turning Docker on, running a container, and turning it off again; advisory: gates nothing, runs daily on `dakota:testing` and `utah:testing` (`chairlift-scheduled.yml`), and `e2e.yml` prepares its guest alone (#1326) |
+| `chairlift` | — | — | — | ✅ | — | — | — | Control Center (ChairLift) on a freshly booted image: pages, preview actions, the setup flow and its completion, turning Docker on, running a container, and turning it off again, and one app collection (`fonts`) installed for real from the Apps page (#1455); advisory: gates nothing, runs daily on `dakota:testing` and `utah:testing` (`chairlift-scheduled.yml`), and `e2e.yml` prepares its guest alone (#1326) |
 
 **GitHub Action consumers**:
 ```yaml
