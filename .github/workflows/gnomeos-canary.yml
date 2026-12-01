@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
 
       - name: Free disk space
-        uses: projectbluefin/actions/bootc-build/setup-runner@e25b02c8827575933d837175f7f517f7497fc42d # v1
+        uses: projectbluefin/actions/bootc-build/setup-runner@83fc6727743f8ced1bb6899ad809bf05f59d77d9 # v1
         with:
           update-podman: "false"
           # Installed through setup-runner's verified apt cache, so a warm
