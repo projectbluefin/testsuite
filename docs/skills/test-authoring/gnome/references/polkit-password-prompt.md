@@ -36,12 +36,13 @@ longer test the shipped `auth_admin_keep` default.
 
 The suite also needs the cask that Homebrew installs at first login. It waits
 for the launcher with one bounded deadline and fails, never skips, when
-Homebrew setup cannot install it. How `brew-preinstall.service` ends is
-recorded (state, exit status, journal tail in
-`results/chairlift-brew-preinstall.txt`) but not judged yet: any ending but
-`active` with result `success` (failed, still running when the wait ends,
-never started, unit missing) is printed as a known gap until a maintainer
-decides (#1326). A journal that cannot be read fails the step.
+Homebrew setup cannot install it. Once `brew-preinstall.service` settles, the
+suite records its state, exit status, and journal tail in
+`results/chairlift-brew-preinstall.txt`, prints the journal tail to stdout,
+and fails on any ending other than `active` with result `success` (failed,
+still running when the wait ends, never started, or unit missing — the
+missing-unit case reports its own failure message; #1339). A journal that
+cannot be read also fails the step after the report is written.
 
 To read a user unit's journal as root, do not use `journalctl --user-unit=`:
 it matches the `_UID=` of whoever runs `journalctl`, so under `sudo` it finds

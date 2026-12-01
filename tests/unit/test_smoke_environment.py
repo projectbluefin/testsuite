@@ -180,6 +180,7 @@ def test_before_all_keeps_variant_defaults_without_qecore(monkeypatch):
     ("image", "expected_skip"),
     [
         ("ghcr.io/projectbluefin/dakota-common:e2e-pr-1745-abc123", True),
+        ("ghcr.io/projectbluefin/dakota-e2e:e2e-main-5a3a2e2", True),
         ("ghcr.io/projectbluefin/dakota:testing", False),
     ],
 )
@@ -214,6 +215,7 @@ def test_qecore_less_run_still_skips_uupd_check_on_composed_image(
     ("image", "expected_skip"),
     [
         ("ghcr.io/projectbluefin/dakota-common:e2e-pr-1745-abc123", True),
+        ("ghcr.io/projectbluefin/dakota-e2e:e2e-main-5a3a2e2", True),
         ("ghcr.io/projectbluefin/dakota:testing", False),
         ("ghcr.io/projectbluefin/utah@sha256:abc123", False),
     ],
