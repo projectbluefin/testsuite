@@ -822,8 +822,8 @@ def preinstall_outcome(state: dict[str, str], settled: bool) -> tuple[bool, str]
 def wait_for_the_preinstall_to_settle(context) -> None:
     """Poll the unit until systemd stops restarting it, for SETTLE_DEADLINE at most.
 
-    Only a probe that cannot be read fails here: how the unit ends is recorded
-    by the next step, not judged.
+    Only a probe that cannot be read fails here: the next step records the
+    journal and asserts that the unit finished successfully.
     """
     started = time.monotonic()
     last = ""
@@ -858,16 +858,16 @@ def preinstall_report(record: dict, words: str) -> str:
     )
 
 
-@step("Record how the first-login Homebrew install ended")
-def record_how_the_preinstall_ended(context) -> None:
-    """Write the unit's final state, exit status and journal tail to the results.
+@step("The first-login Homebrew install finished successfully")
+def preinstall_finished_successfully(context) -> None:
+    """Record the unit's final state and journal tail, then fail unless it succeeded.
 
-    Any ending but active with result success (failed, still running when
-    the wait ended, never started, unit missing) is a known gap, printed and
-    recorded but not failed: today the image's compass.Brewfile names a
-    formula its tap removed (#1326), and the test-authoring rules leave the
-    call to a maintainer. A journal that cannot be read does fail, after the
-    report is written.
+    Every ending is written to ``chairlift-brew-preinstall.txt`` and printed on
+    ``CHAIRLIFT brew-preinstall`` lines before any assertion runs. A missing or
+    unloaded unit fails with its own clear message; any other ending besides
+    ``active`` with result ``success`` (failed, still running when the wait
+    ended, never started) fails with the report and journal tail (#1339). A
+    journal that cannot be read also fails, after the report is written.
     """
     record = context.chairlift_preinstall
     journal, rc = run_ssh(context, PREINSTALL_JOURNAL, timeout=60)
@@ -886,12 +886,24 @@ def record_how_the_preinstall_ended(context) -> None:
     print(f"CHAIRLIFT brew-preinstall: {report}", flush=True)
     if rc == 0 and not lines:
         print(f"CHAIRLIFT brew-preinstall journal: {empty}", flush=True)
-    for line in lines[-JOURNAL_LINES_IN_LOG:]:
+    tail_lines = lines[-JOURNAL_LINES_IN_LOG:]
+    for line in tail_lines:
         print(f"CHAIRLIFT brew-preinstall journal: {line}", flush=True)
-    if not ok:
-        print(
-            f"[chairlift] KNOWN GAP, recorded and not failed: {PREINSTALL_UNIT} {words}. "
-            f"Control Center is checked by the scenarios above; full journal in {path}",
-            flush=True,
-        )
     assert rc == 0, f"could not read the journal of {PREINSTALL_UNIT} (rc={rc}): {journal[-2000:]}"
+    load_state = record["state"].get("LoadState", "unknown")
+    if load_state != "loaded":
+        detail = (
+            "missing (LoadState=not-found)"
+            if load_state == "not-found"
+            else f"not loaded (LoadState={load_state})"
+        )
+        raise AssertionError(
+            f"{PREINSTALL_UNIT} is {detail} for the test user; "
+            f"{describe_preinstall(record['state'])}; full journal in {path}"
+        )
+    if not ok:
+        tail = "\n".join(tail_lines) if tail_lines else empty
+        raise AssertionError(
+            f"{PREINSTALL_UNIT} did not finish successfully: {report}. "
+            f"Full journal in {path}\n{tail}"
+        )
