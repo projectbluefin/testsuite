@@ -2,7 +2,7 @@
 Feature: Stock Market desktop watchlist
   The configured watchlist and desktop card remain usable independently of
   whether Yahoo Finance returns live quotes. Price success and cache fallback
-  require the deterministic HTTPS fixture lane tracked in issue #909.
+  require the deterministic HTTPS fixture lane tracked in issue #1482.
 
   Background:
     Given Hive extension "stock-market" is installed
