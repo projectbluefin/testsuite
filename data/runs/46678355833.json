@@ -1,12 +1,12 @@
 {
-  "id": "46646538486",
-  "timestamp": "2026-12-01T14:06:52Z",
+  "id": "46678355833",
+  "timestamp": "2026-12-01T16:07:13Z",
   "stream": "testing",
   "flavor": "dakota",
   "suite": "smoke",
   "version": "40.latest",
   "git_commit": {
-    "sha": "faba681a41969c3ce9fa8ddbcf44a291c7dd7b09",
+    "sha": "e6ec2b019c4308510b8329c610622e17f5596856",
     "message": "E2E test run compiled via projectbluefin/testsuite",
     "author": "KubeVirt Lab",
     "repo_url": "https://github.com/projectbluefin/testsuite"
@@ -28,7 +28,7 @@
     "passed_tests": 64,
     "failed_tests": 0,
     "skipped_tests": 67,
-    "total_duration_ms": 105276
+    "total_duration_ms": 105696
   },
   "tests": [
     {
@@ -62,56 +62,56 @@
     {
       "name": "Bluefin GNOME extension presence > AppIndicator support extension is enabled",
       "status": "passed",
-      "duration_ms": 870,
+      "duration_ms": 887,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"appindicatorsupport@rgcjonas.gmail.com\" is enabled"
     },
     {
       "name": "Bluefin GNOME extension presence > Bazaar Integration extension is enabled",
       "status": "passed",
-      "duration_ms": 851,
+      "duration_ms": 862,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"bazaar-integration@kolunmi.github.io\" is enabled"
     },
     {
       "name": "Bluefin GNOME extension presence > Blur My Shell extension is enabled",
       "status": "passed",
-      "duration_ms": 868,
+      "duration_ms": 859,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"blur-my-shell@aunetx\" is enabled"
     },
     {
       "name": "Bluefin GNOME extension presence > Caffeine extension is enabled",
       "status": "passed",
-      "duration_ms": 845,
+      "duration_ms": 863,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"caffeine@patapon.info\" is enabled"
     },
     {
       "name": "Bluefin GNOME extension presence > Dash to Dock extension is enabled",
       "status": "passed",
-      "duration_ms": 856,
+      "duration_ms": 861,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"dash-to-dock@micxgx.gmail.com\" is enabled"
     },
     {
       "name": "Bluefin GNOME extension presence > Gradia Integration extension is enabled",
       "status": "passed",
-      "duration_ms": 861,
+      "duration_ms": 864,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"gradia-integration@alexandervanhee.github.io\" is enabled"
     },
     {
       "name": "Bluefin GNOME extension presence > GSConnect extension is enabled",
       "status": "passed",
-      "duration_ms": 858,
+      "duration_ms": 852,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"gsconnect@andyholmes.github.io\" is enabled"
     },
     {
       "name": "Bluefin GNOME extension presence > Custom Command List extension is enabled",
       "status": "passed",
-      "duration_ms": 855,
+      "duration_ms": 866,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"custom-command-list@storageb.github.com\" is enabled"
     },
@@ -125,49 +125,49 @@
     {
       "name": "Dakota desktop identity > ghostty is available as Dakota's terminal",
       "status": "passed",
-      "duration_ms": 200,
+      "duration_ms": 203,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"ghostty --version && test -f /usr/share/applications/com.mitchellh.ghostty.desktop\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Dakota desktop identity > uutils provides the coreutils commands",
       "status": "passed",
-      "duration_ms": 334,
+      "duration_ms": 325,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"readlink -f /usr/bin/ls\"\n[PASSED] * VM command output contains \"uutils-coreutils\"\n[PASSED] * Run command on VM: \"test -x /usr/bin/env && ! readlink -f /usr/bin/env | grep -q uutils\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Dakota desktop identity > Homebrew ships with its first-boot setup service",
       "status": "passed",
-      "duration_ms": 151,
+      "duration_ms": 156,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"test -f /usr/share/homebrew.tar.zst && test -f /usr/lib/systemd/system/brew-setup.service\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Dakota desktop identity > distrobox is available",
       "status": "passed",
-      "duration_ms": 156,
+      "duration_ms": 168,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"distrobox --version\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Dakota desktop identity > Tailscale Setup app ships with its helper",
       "status": "passed",
-      "duration_ms": 154,
+      "duration_ms": 170,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"test -x /usr/libexec/dakota-tailscale-setup && grep -qx 'Exec=/usr/libexec/dakota-tailscale-setup' /usr/share/applications/org.projectbluefin.dakota.TailscaleSetup.desktop\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Dakota-family GNOME Shell extension set and settings > Only the eleven shipped extensions are enabled by default",
       "status": "passed",
-      "duration_ms": 178,
+      "duration_ms": 179,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"v=$(gsettings get org.gnome.shell enabled-extensions | tr -d '[] \\047' | tr ',' '\\n' | grep -vx unsafe-mode@bluefin-test | LC_ALL=C sort | paste -sd, -); test x$v = xBudsLink-Companion@maniacx.github.com,appindicatorsupport@rgcjonas.gmail.com,bazaar-integration@kolunmi.github.io,blur-my-shell@aunetx,caffeine@patapon.info,custom-command-list@storageb.github.com,dash-to-dock@micxgx.gmail.com,fuzzy-application-search@mkhl.codeberg.page,gradia-integration@alexandervanhee.github.io,gsconnect@andyholmes.github.io,tilingshell@ferrarodomenico.com\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Dakota-family GNOME Shell extension set and settings > Optional extensions are installed but not enabled by default",
       "status": "passed",
-      "duration_ms": 167,
+      "duration_ms": 160,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"en=$(gsettings get org.gnome.shell enabled-extensions); for u in tailscale-gnome-qs@tailscale-qs.github.io quicksettings-audio-devices-hider@marcinjahn.com quicksettings-audio-devices-renamer@marcinjahn.com power-status-color@projectbluefin.io syncthing-toggle@projectbluefin.io; do test -f /usr/share/gnome-shell/extensions/$u/metadata.json || { echo $u is not installed; exit 1; }; case $en in *$u*) echo $u is enabled by default; exit 2 ;; esac; done\"\n[PASSED] * VM command return code is \"0\""
     },
@@ -181,21 +181,21 @@
     {
       "name": "Dakota-family GNOME Shell extension set and settings > Extension version validation is switched off",
       "status": "passed",
-      "duration_ms": 169,
+      "duration_ms": 176,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"gsettings get org.gnome.shell disable-extension-version-validation | grep -qx true\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Dakota-family GNOME Shell extension set and settings > Tiling Shell ships its four layouts in order",
       "status": "passed",
-      "duration_ms": 163,
+      "duration_ms": 172,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"ids=$(dconf read /org/gnome/shell/extensions/tilingshell/layouts-json | grep -o 'id.: .[A-Za-z]*' | sed 's/.* .//' | paste -sd, -); test x$ids = xHorizontal,Vertical,Quarters,Full\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Dakota-family GNOME Shell extension set and settings > Blur my Shell blurs the shell popups",
       "status": "passed",
-      "duration_ms": 159,
+      "duration_ms": 160,
       "error_message": null,
       "logs": "[PASSED] * Dconf path \"/org/gnome/shell/extensions/blur-my-shell/popup/blur\" has value \"true\""
     },
@@ -209,56 +209,56 @@
     {
       "name": "Dakota GNOME Shell extension presence and configuration > AppIndicator support extension is enabled on Dakota",
       "status": "passed",
-      "duration_ms": 860,
+      "duration_ms": 882,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"appindicatorsupport@rgcjonas.gmail.com\" is enabled"
     },
     {
       "name": "Dakota GNOME Shell extension presence and configuration > Bazaar Integration extension is enabled on Dakota",
       "status": "passed",
-      "duration_ms": 857,
+      "duration_ms": 879,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"bazaar-integration@kolunmi.github.io\" is enabled"
     },
     {
       "name": "Dakota GNOME Shell extension presence and configuration > Blur My Shell extension is enabled on Dakota",
       "status": "passed",
-      "duration_ms": 874,
+      "duration_ms": 871,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"blur-my-shell@aunetx\" is enabled"
     },
     {
       "name": "Dakota GNOME Shell extension presence and configuration > BudsLink Companion extension is enabled on Dakota",
       "status": "passed",
-      "duration_ms": 1019,
+      "duration_ms": 1057,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"BudsLink-Companion@maniacx.github.com\" is enabled\n[PASSED] * Dconf path \"/org/gnome/shell/extensions/BudsLink-Companion/level-indicator-color\" has value \"0\""
     },
     {
       "name": "Dakota GNOME Shell extension presence and configuration > Caffeine extension is enabled on Dakota",
       "status": "passed",
-      "duration_ms": 867,
+      "duration_ms": 864,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"caffeine@patapon.info\" is enabled"
     },
     {
       "name": "Dakota GNOME Shell extension presence and configuration > Custom Command Menu extension is enabled on Dakota",
       "status": "passed",
-      "duration_ms": 1541,
+      "duration_ms": 1574,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"custom-command-list@storageb.github.com\" is enabled\n[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/menuoptions-setting\" has value \"2\"\n[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/menuicon-setting\" has value \"'ublue-logo-symbolic'\"\n[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/menulocation-setting\" has value \"1\"\n[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/command-order\" has value \"[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]\""
     },
     {
       "name": "Dakota GNOME Shell extension presence and configuration > Dash to Dock extension is enabled on Dakota",
       "status": "passed",
-      "duration_ms": 859,
+      "duration_ms": 874,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"dash-to-dock@micxgx.gmail.com\" is enabled"
     },
     {
       "name": "Dakota GNOME Shell extension presence and configuration > Fuzzy Application Search extension is enabled on Dakota",
       "status": "passed",
-      "duration_ms": 851,
+      "duration_ms": 875,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"fuzzy-application-search@mkhl.codeberg.page\" is enabled"
     },
@@ -272,84 +272,84 @@
     {
       "name": "Dakota GNOME Shell extension presence and configuration > GSConnect extension is enabled on Dakota",
       "status": "passed",
-      "duration_ms": 876,
+      "duration_ms": 877,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"gsconnect@andyholmes.github.io\" is enabled"
     },
     {
       "name": "Dakota GNOME Shell extension presence and configuration > Tiling Shell extension is enabled on Dakota",
       "status": "passed",
-      "duration_ms": 1055,
+      "duration_ms": 1052,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"tilingshell@ferrarodomenico.com\" is enabled\n[PASSED] * Dconf path \"/org/gnome/shell/extensions/tilingshell/show-indicator\" has value \"false\""
     },
     {
       "name": "Dakota GNOME Shell extension presence and configuration > Power status color extension is installed on Dakota-family images",
       "status": "passed",
-      "duration_ms": 352,
+      "duration_ms": 376,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"power-status-color@projectbluefin.io\" is installed"
     },
     {
       "name": "Dakota GNOME Shell extension presence and configuration > Quick Settings audio device hider is installed on Dakota-family images",
       "status": "passed",
-      "duration_ms": 351,
+      "duration_ms": 362,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"quicksettings-audio-devices-hider@marcinjahn.com\" is installed"
     },
     {
       "name": "Dakota GNOME Shell extension presence and configuration > Quick Settings audio device renamer is installed on Dakota-family images",
       "status": "passed",
-      "duration_ms": 346,
+      "duration_ms": 359,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"quicksettings-audio-devices-renamer@marcinjahn.com\" is installed"
     },
     {
       "name": "Dakota GNOME Shell extension presence and configuration > Syncthing Toggle extension is installed and configured on Dakota-family images",
       "status": "passed",
-      "duration_ms": 524,
+      "duration_ms": 533,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"syncthing-toggle@projectbluefin.io\" is installed\n[PASSED] * Dconf path \"/org/gnome/shell/extensions/syncthing-toggle/start-stop-only\" has value \"true\""
     },
     {
       "name": "Dakota GNOME Shell extension presence and configuration > Tailscale Quick Settings extension is installed on Dakota-family images",
       "status": "passed",
-      "duration_ms": 345,
+      "duration_ms": 357,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"tailscale-gnome-qs@tailscale-qs.github.io\" is installed"
     },
     {
       "name": "Desktop apps the image ships > Disks opens its window and closes",
       "status": "passed",
-      "duration_ms": 2325,
+      "duration_ms": 2236,
       "error_message": null,
       "logs": "[PASSED] * the \"Disks\" app that the image ships opens its window and closes"
     },
     {
       "name": "Desktop apps the image ships > Tour opens its window and closes",
       "status": "passed",
-      "duration_ms": 5771,
+      "duration_ms": 5720,
       "error_message": null,
       "logs": "[PASSED] * the \"Tour\" app that the image ships opens its window and closes"
     },
     {
       "name": "Desktop apps the image ships > Disk Usage Analyzer opens its window and closes on Dakota",
       "status": "passed",
-      "duration_ms": 5643,
+      "duration_ms": 6287,
       "error_message": null,
       "logs": "[PASSED] * the \"Disk Usage Analyzer\" app that the image ships opens its window and closes"
     },
     {
       "name": "Desktop apps the image ships > Papers opens its window and closes on Dakota",
       "status": "passed",
-      "duration_ms": 6087,
+      "duration_ms": 4995,
       "error_message": null,
       "logs": "[PASSED] * the \"Papers\" app that the image ships opens its window and closes"
     },
     {
       "name": "Desktop apps the image ships > Ghostty opens its window and closes on Dakota",
       "status": "passed",
-      "duration_ms": 3965,
+      "duration_ms": 4418,
       "error_message": null,
       "logs": "[PASSED] * the \"Ghostty\" app that the image ships opens its window and closes"
     },
@@ -363,14 +363,14 @@
     {
       "name": "Display fractional scaling smoke tests > Fractional scale 1.5 applies via Mutter DisplayConfig",
       "status": "passed",
-      "duration_ms": 1864,
+      "duration_ms": 1846,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Fractional scaling experimental feature is enabled if required\n[PASSED] * Set display scale to the nearest supported value of \"1.5\" via Mutter DisplayConfig\n[PASSED] * Current display scale matches the applied scale\n[PASSED] * GNOME Shell process is running\n[PASSED] * GNOME Shell is accessible via AT-SPI"
     },
     {
       "name": "Display fractional scaling smoke tests > Integer scale 2.0 applies via Mutter DisplayConfig",
       "status": "passed",
-      "duration_ms": 1784,
+      "duration_ms": 1809,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Fractional scaling experimental feature is enabled if required\n[PASSED] * Set display scale to the nearest supported value of \"2.0\" via Mutter DisplayConfig\n[PASSED] * Current display scale matches the applied scale\n[PASSED] * GNOME Shell process is running\n[PASSED] * GNOME Shell is accessible via AT-SPI"
     },
@@ -636,28 +636,28 @@
     {
       "name": "GNOME accessibility > Accessibility settings panel is reachable",
       "status": "passed",
-      "duration_ms": 6982,
+      "duration_ms": 6922,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Navigate to Settings panel \"Accessibility\"\n[PASSED] * Settings panel \"Accessibility\" is visible\n[PASSED] * Key combo: \"<Ctrl><Q>\" with uinput\n[PASSED] * Settings is no longer running"
     },
     {
       "name": "GNOME accessibility > High contrast mode can be toggled via gsettings",
       "status": "passed",
-      "duration_ms": 16,
+      "duration_ms": 19,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Run and save command output: \"gsettings set org.gnome.desktop.a11y.interface high-contrast true\"\n[PASSED] * Return code of last command output \"is\" \"0\"\n[PASSED] * Run and save command output: \"gsettings get org.gnome.desktop.a11y.interface high-contrast\"\n[PASSED] * Last command output \"contains\" \"true\"\n[PASSED] * Run and save command output: \"gsettings set org.gnome.desktop.a11y.interface high-contrast false\"\n[PASSED] * Return code of last command output \"is\" \"0\""
     },
     {
       "name": "GNOME accessibility > Keyboard accessibility settings key is readable",
       "status": "passed",
-      "duration_ms": 5,
+      "duration_ms": 6,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Run and save command output: \"gsettings get org.gnome.desktop.a11y.keyboard enable\"\n[PASSED] * Return code of last command output \"is\" \"0\""
     },
     {
       "name": "GNOME accessibility > AT-SPI accessibility bus is reachable from the GNOME session",
       "status": "passed",
-      "duration_ms": 163,
+      "duration_ms": 173,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * AT-SPI accessibility bus is reachable from the GNOME session"
     },
@@ -678,7 +678,7 @@
     {
       "name": "GNOME app launch smoke tests > Files file manager launches successfully",
       "status": "passed",
-      "duration_ms": 5852,
+      "duration_ms": 5704,
       "error_message": null,
       "logs": "[PASSED] * the Files file manager launches successfully"
     },
@@ -811,14 +811,14 @@
     {
       "name": "GNOME Extensions smoke tests > At least one GNOME extension is installed",
       "status": "passed",
-      "duration_ms": 345,
+      "duration_ms": 375,
       "error_message": null,
       "logs": "[PASSED] * At least one GNOME extension is installed"
     },
     {
       "name": "GNOME Extensions smoke tests > At least one GNOME extension is enabled",
       "status": "passed",
-      "duration_ms": 343,
+      "duration_ms": 366,
       "error_message": null,
       "logs": "[PASSED] * At least one GNOME extension is enabled"
     },
@@ -832,56 +832,56 @@
     {
       "name": "GNOME Extensions smoke tests > No gnome-shell crash on extension load",
       "status": "passed",
-      "duration_ms": 172,
+      "duration_ms": 162,
       "error_message": null,
       "logs": "[PASSED] * No gnome-shell extension load journal errors exist"
     },
     {
       "name": "GNOME Files smoke tests > Files launches and window is accessible",
       "status": "passed",
-      "duration_ms": 2585,
+      "duration_ms": 2427,
       "error_message": null,
       "logs": "[PASSED] * Launch Files via command\n[PASSED] * Files window is accessible\n[PASSED] * Files window is accessible"
     },
     {
       "name": "GNOME Files smoke tests > Home folder is in the sidebar",
       "status": "passed",
-      "duration_ms": 2726,
+      "duration_ms": 2590,
       "error_message": null,
       "logs": "[PASSED] * Launch Files via command\n[PASSED] * Files window is accessible\n[PASSED] * Home folder is in the sidebar"
     },
     {
       "name": "GNOME Files smoke tests > Navigating to home folder shows contents",
       "status": "passed",
-      "duration_ms": 4880,
+      "duration_ms": 4705,
       "error_message": null,
       "logs": "[PASSED] * Launch Files via command\n[PASSED] * Files window is accessible\n[PASSED] * Navigate to \"Home\" in Files sidebar\n[PASSED] * Navigating to home folder shows file listing"
     },
     {
       "name": "GNOME Files smoke tests > Back button returns to previous location after navigating to Downloads",
       "status": "passed",
-      "duration_ms": 3885,
+      "duration_ms": 3810,
       "error_message": null,
       "logs": "[PASSED] * Launch Files via command\n[PASSED] * Files window is accessible\n[PASSED] * Navigate to \"Downloads\" in Files sidebar\n[PASSED] * Nautilus location shows \"Downloads\"\n[PASSED] * Key combo: \"<Alt>Left\" with uinput\n[PASSED] * Nautilus location shows \"Home\""
     },
     {
       "name": "GNOME Files smoke tests > New folder dialog opens via keyboard shortcut Ctrl+Shift+N",
       "status": "passed",
-      "duration_ms": 3213,
+      "duration_ms": 3158,
       "error_message": null,
       "logs": "[PASSED] * Launch Files via command\n[PASSED] * Files window is accessible\n[PASSED] * Key combo: \"<Control><Shift>n\" with uinput\n[PASSED] * New folder dialog is open"
     },
     {
       "name": "GNOME Files smoke tests > Search bar opens via Ctrl+F",
       "status": "passed",
-      "duration_ms": 2743,
+      "duration_ms": 2734,
       "error_message": null,
       "logs": "[PASSED] * Launch Files via command\n[PASSED] * Files window is accessible\n[PASSED] * Key combo: \"<Control>f\" with uinput\n[PASSED] * File search bar is open in Files"
     },
     {
       "name": "GNOME Files smoke tests > Files closes cleanly via Ctrl+W",
       "status": "passed",
-      "duration_ms": 2962,
+      "duration_ms": 2991,
       "error_message": null,
       "logs": "[PASSED] * Launch Files via command\n[PASSED] * Files window is accessible\n[PASSED] * Key combo: \"<Ctrl><W>\" with uinput\n[PASSED] * Files is no longer running"
     },
@@ -895,49 +895,49 @@
     {
       "name": "GNOME notification smoke tests > Desktop notification can be sent and acknowledged",
       "status": "passed",
-      "duration_ms": 347,
+      "duration_ms": 356,
       "error_message": null,
       "logs": "[PASSED] * A test desktop notification is sent via gdbus\n[PASSED] * Notification request returns a positive notification ID"
     },
     {
       "name": "GNOME notification smoke tests > Notification history is accessible from Quick Settings",
       "status": "passed",
-      "duration_ms": 1652,
+      "duration_ms": 1642,
       "error_message": null,
       "logs": "[PASSED] * A test desktop notification is sent via gdbus\n[PASSED] * Open date menu via Shell.Eval\n[PASSED] * Date menu panel is open via Shell.Eval\n[PASSED] * Close date menu via Shell.Eval"
     },
     {
       "name": "GNOME notification smoke tests > Toast notification banner can be dismissed",
       "status": "passed",
-      "duration_ms": 351,
+      "duration_ms": 367,
       "error_message": null,
       "logs": "[PASSED] * A test desktop notification is sent via gdbus\n[PASSED] * Notification request returns a positive notification ID\n[PASSED] * Dismiss the notification via gdbus CloseNotification\n[PASSED] * Notification banner is no longer showing via Shell.Eval"
     },
     {
       "name": "GNOME notification smoke tests > No gnome-shell journal errors after notification",
       "status": "passed",
-      "duration_ms": 508,
+      "duration_ms": 490,
       "error_message": null,
       "logs": "[PASSED] * A test desktop notification is sent via gdbus\n[PASSED] * No gnome-shell notification journal errors are present"
     },
     {
       "name": "GNOME Online Accounts smoke tests > Online Accounts panel is accessible",
       "status": "passed",
-      "duration_ms": 6422,
+      "duration_ms": 6812,
       "error_message": null,
       "logs": "[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Navigate to Settings panel \"Online Accounts\"\n[PASSED] * Settings panel \"Online Accounts\" is visible"
     },
     {
       "name": "GNOME Online Accounts smoke tests > Online Accounts provider list is non-empty",
       "status": "passed",
-      "duration_ms": 6659,
+      "duration_ms": 7271,
       "error_message": null,
       "logs": "[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Navigate to Settings panel \"Online Accounts\"\n[PASSED] * Settings panel \"Online Accounts\" is visible\n[PASSED] * Online Accounts provider list is non-empty"
     },
     {
       "name": "GNOME Online Accounts smoke tests > goa-daemon is running",
       "status": "passed",
-      "duration_ms": 3889,
+      "duration_ms": 3865,
       "error_message": null,
       "logs": "[PASSED] * Navigate to Settings panel \"Online Accounts\"\n[PASSED] * Run and save command output: \"sleep 3; pgrep -x goa-daemon && echo running\"\n[PASSED] * Last command output \"contains\" \"running\""
     },
