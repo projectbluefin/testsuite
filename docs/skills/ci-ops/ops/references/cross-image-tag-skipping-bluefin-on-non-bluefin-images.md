@@ -22,8 +22,8 @@ the image-name component, not the org: `projectbluefin` contains `bluefin`, so a
 URL-wide check would select Bluefin scenarios on Dakota.
 
 Bluefin-family names are `bluefin`, `bazzite`, `utah`, and `common`. Common's PR
-and post-merge E2E image is named `dakota-common` (`common` before
-projectbluefin/testsuite#1262), and it overlays Common's `shared` and `bluefin`
+and post-merge E2E image is named `dakota-e2e` (`dakota-common` before that,
+and `common` before projectbluefin/testsuite#1262), and it overlays Common's `shared` and `bluefin`
 trees onto its base image. Utah is Bluefin built on Fedora Hummingbird. Dakota
 remains separate and selects `@dakota_only` scenarios. Use `@bluefin_classic`
 for a common-suite assertion that Dakota deliberately does not ship, such as a
@@ -40,8 +40,10 @@ and `checks.hardware.enable == true` (projectbluefin/testsuite#1404).
 
 Scenarios that assert the distro's own files carry `@skip_common_composed`.
 `is_composed_common_image()` in `tests/shared/image_family.py` matches the image
-name `common` or any `*-common` name, so the two `uupd` checks still run on
-`dakota:testing` and `utah:testing` but skip on `dakota-common:e2e-*`. Use it for
+name `common`, the exact name `dakota-e2e`, or any `*-common` name, so the two
+`uupd` checks still run on `dakota:testing` and `utah:testing` but skip on
+`dakota-e2e:e2e-*` and `dakota-common:e2e-*`. The match is exact rather than
+`*-e2e` because `testsuite-e2e:run-*` is testsuite's own composed ref. Use it for
 file assertions the candidate overlay owns; do not widen it to behaviour that
 Common also ships, such as `uupd.service`'s distrobox module check.
 
