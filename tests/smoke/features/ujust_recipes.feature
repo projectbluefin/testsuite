@@ -22,7 +22,7 @@ Feature: ujust recipes per Bluefin variant
   Scenario: Utah's Secure Boot recipes report state without changing disk unlock
     * Run command on VM: "out=$(ujust enroll-secure-boot-key 2>&1); rc=$?; test $rc -eq 1 && echo $out | grep -q Utah"
     * VM command return code is "0"
-    * Run command on VM: "test -x /usr/local/libexec/utah-secure-boot || exit 1; d=$(mktemp -d) || exit 1; trap 'rm -rf $d' EXIT; echo '#!/bin/sh' > $d/helper; echo 'echo helper-$1' >> $d/helper; chmod +x $d/helper; for pair in secure-boot-status:status check-anticheat:anticheat; do r=${pair%:*}; action=${pair#*:}; out=$(UTAH_SECURE_BOOT=$d/helper ujust $r 2>&1) || exit 2; echo $out | grep -qx helper-$action || exit 3; done"
+    * Run command on VM: "test -x /usr/libexec/utah-secure-boot || { echo missing /usr/libexec/utah-secure-boot >&2; exit 1; }; d=$(mktemp -d) || exit 1; trap 'rm -rf $d' EXIT; echo '#!/bin/sh' > $d/helper; echo 'echo helper-$1' >> $d/helper; chmod +x $d/helper; for pair in secure-boot-status:status check-anticheat:anticheat; do r=${pair%:*}; action=${pair#*:}; out=$(UTAH_SECURE_BOOT=$d/helper ujust $r 2>&1) || exit 2; echo $out | grep -qx helper-$action || exit 3; done"
     * VM command return code is "0"
     * Run command on VM: "ujust --show reseal-tpm-unlock >/dev/null 2>&1"
     * VM command return code is "0"

@@ -41,10 +41,12 @@ output, then restores the original state so the scenario is repeatable.
 ## Utah Secure Boot recipes
 
 The status and anti-cheat recipes delegate to `UTAH_SECURE_BOOT`
-(`/usr/local/libexec/utah-secure-boot` by default). Smoke tests substitute a
-temporary executable to check the subcommand without depending on firmware
-state. Check `reseal-tpm-unlock` with `ujust --show` only: executing it can
-change disk unlock state.
+(`/usr/libexec/utah-secure-boot` by default; runtime helpers on Utah install
+under `/usr/libexec/` because image cleanup strips `/var/usrlocal`,
+`projectbluefin/utah#1786`). Smoke tests substitute a temporary executable to
+check the subcommand without depending on firmware state. Check
+`reseal-tpm-unlock` with `ujust --show` only: executing it can change disk
+unlock state.
 
 ## `toggle-devmode` has no non-interactive entry point (verified 2026-09)
 
