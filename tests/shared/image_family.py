@@ -48,13 +48,15 @@ def is_composed_common_image(image: str) -> bool:
     """Return True for projectbluefin/common's composed candidate image.
 
     Common's PR and post-merge E2E copy their own ``system_files`` over
-    ``dakota:testing`` and publish the result as ``dakota-common:e2e-*``, so
-    Common's files win over the base image's there. The older composed name was
-    plain ``common:e2e-*``; both count. Only the image name is matched, since
-    the registry org is always ``projectbluefin``.
+    ``dakota:testing`` and publish the result as ``dakota-e2e:e2e-*``, so
+    Common's files win over the base image's there. Earlier composed names were
+    ``dakota-common:e2e-*`` and plain ``common:e2e-*``; all three count. Only
+    the image name is matched, since the registry org is always
+    ``projectbluefin``. ``dakota-e2e`` is matched exactly rather than as
+    ``*-e2e`` so testsuite's own ``testsuite-e2e:run-*`` ref stays False.
     """
     name = image_name(image)
-    return name == "common" or name.endswith("-common")
+    return name in ("common", "dakota-e2e") or name.endswith("-common")
 
 
 def is_dakota_family_image(image: str) -> bool:
