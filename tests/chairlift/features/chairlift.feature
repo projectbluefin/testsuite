@@ -44,11 +44,11 @@ Feature: Control Center on a freshly booted image
     * Automatic updates are back as they were on the system
     * Close Control Center
 
-  # Last, so the other scenarios' time counts toward the wait. Any ending but
-  # active with result success (failed, still running, never started, unit
-  # missing) is recorded as a known gap, not failed. Today it fails because
-  # the image's compass.Brewfile names a formula its tap removed (#1326).
+  # Last, so the other scenarios' time counts toward the wait. The state and
+  # journal tail are always recorded; any ending other than active with result
+  # success (failed, still running when the wait ends, never started, unit
+  # missing) fails the scenario (#1339).
   @chairlift @brew_preinstall
-  Scenario: The first-login Homebrew install settles and its result is recorded
+  Scenario: The first-login Homebrew install finishes successfully
     * Wait for the first-login Homebrew install to settle
-    * Record how the first-login Homebrew install ended
+    * The first-login Homebrew install finished successfully
