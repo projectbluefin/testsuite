@@ -370,6 +370,20 @@ runs:
           fi
         fi
 
+        # Price fixtures (#1495): only for a staged candidate whose profile asks
+        # for them; other profiles get a disabled report and an untouched guest.
+        PRICE_RC=0
+        if [[ "${GNOME_E2E_SUITE}" == "extensions" && ${STAGE_RC} -eq 0 ]]; then
+          PROFILE=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["profile"])' results/extension-staging.json)
+          sudo python3 _testsuite/scripts/stage_price_fixtures.py "${PROFILE}" --root "${D}" \
+            --output results/price-fixtures.json || PRICE_RC=$?
+          sudo chown -R "$(id -u):$(id -g)" results
+          if [[ ${PRICE_RC} -eq 0 ]]; then
+            python3 -c 'import json, sys; print("GNOME_E2E_PRICE_FIXTURES=" + str(json.load(open(sys.argv[1]))["enabled"]).lower())' \
+              results/price-fixtures.json >> "$GITHUB_ENV"
+          fi
+        fi
+
         sudo mkdir -p "${D}/etc/gdm"
         printf '[daemon]\nAutomaticLoginEnable=True\nAutomaticLogin=bluefin-test\n' | \
           sudo tee "${D}/etc/gdm/custom.conf"
@@ -389,6 +403,10 @@ runs:
         fi
         if [[ ${STAGE_RC} -ne 0 ]]; then
           echo "::error::Candidate extension was not staged (rc=${STAGE_RC}); see results/extension-staging.json"
+          exit 1
+        fi
+        if [[ ${PRICE_RC} -ne 0 ]]; then
+          echo "::error::Price fixtures were not staged (rc=${PRICE_RC}); see results/price-fixtures.json"
           exit 1
         fi
 
@@ -594,6 +612,25 @@ runs:
             } > results/extension-discovery.txt 2>&1 \
               || echo "::warning::GNOME Shell does not report the staged extension ${GNOME_E2E_EXTENSION_UUID}"
             cat results/extension-discovery.txt
+          fi
+          if [[ "${GNOME_E2E_PRICE_FIXTURES:-false}" == "true" ]]; then
+            # Price fixtures (#1495): the server is up, and the desktop user's
+            # clients reach it through /etc/hosts and the system trust store
+            # alone (no -k, no CA path), as the candidate's helpers will.
+            $SSH "sudo systemctl is-active --quiet hive-price-fixtures.service" || {
+              echo "::error::price fixture server is not running in the guest"
+              $SSH "sudo journalctl -u hive-price-fixtures.service --no-pager -n 50" 2>/dev/null || true
+              exit 1
+            }
+            PROBE_RC=0
+            $SSH "sudo -u bluefin-test -H -- env -i HOME=/var/home/bluefin-test USER=bluefin-test LOGNAME=bluefin-test LANG=C.UTF-8 \
+              PATH=/usr/bin:/bin /usr/bin/python3 /etc/hive-price-fixtures/server.py probe" \
+              > results/price-fixtures-probe.json || PROBE_RC=$?
+            cat results/price-fixtures-probe.json
+            if [[ ${PROBE_RC} -ne 0 ]]; then
+              echo "::error::guest clients do not reach the price fixtures through system trust (rc=${PROBE_RC}); see results/price-fixtures-probe.json"
+              exit 1
+            fi
           fi
           exit 0
         fi

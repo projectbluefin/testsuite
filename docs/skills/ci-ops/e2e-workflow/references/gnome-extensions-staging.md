@@ -15,8 +15,9 @@ extension package gets into that guest and how its run is judged.
 > **One green run so far:** Just Perfection on GNOME OS `nightly.20261114.0` (Shell 51.1),
 > run 43612114661: all 7 `@just_perfection` scenarios passed, 11/11 isolation checks. Just
 > Perfection and Shade are offered in the workflow `profile` choice; no green run exists for
-> Shade yet. The network widgets (SJC Gold, Stock Market) wait for the HTTPS fixtures
-> tracked in #1482.
+> Shade yet. The network widgets (SJC Gold, Stock Market) now get HTTPS price fixtures
+> ([price fixtures](gnome-extensions-price-fixtures.md), #1495); their workflow profiles
+> and price scenarios are still tracked in #1482.
 
 ## Flow (`.github/workflows/extension-validation.yml`, manual only)
 
@@ -33,7 +34,10 @@ extension package gets into that guest and how its run is judged.
    resolves the contract from the archive's own UUID, runs the member/metadata/required-path
    checks, then writes the members into
    `/var/home/bluefin-test/.local/share/gnome-shell/extensions/<uuid>/`, owned by the desktop
-   user. Report: `results/extension-staging.json`.
+   user. Report: `results/extension-staging.json`. A profile with `"price_fixtures": true`
+   then gets the test CA, `/etc/hosts` routing and fixture server from
+   `scripts/stage_price_fixtures.py` ([price fixtures](gnome-extensions-price-fixtures.md));
+   report `results/price-fixtures.json`, probe `results/price-fixtures-probe.json`.
 4. **Schemas and version** — after boot, the desktop user runs `glib-compile-schemas` on the
    staged `schemas/` (what `gnome-extensions install` would have done), and the harness
    records `gnome-shell --version` in `results/guest-shell-version.txt`. Then the action's
@@ -49,6 +53,8 @@ extension package gets into that guest and how its run is judged.
 | Archive names a UUID with no contract, or unreadable metadata                                                                       | staging                   | `metadata`  |
 | Hash mismatch, unsafe member, missing required path                                                                                 | staging                   | `artifact`  |
 | Schema compile or Shell version read fails                                                                                          | Install Python test stack | step error  |
+| Price-fixture profile: guest lacks a needed program, `/etc/hosts` is a symlink or already maps a fixture host, guest not fresh      | price fixture staging     | step error  |
+| Fixture server not active, or a [price fixture](gnome-extensions-price-fixtures.md) probe check fails                               | Install Python test stack | step error  |
 | Any scenario carrying the tag not `passed` (skipped and quarantined included), or none carry it                                     | gate                      | gate reason |
 
 A refused ZIP fails the install step after the disk is unmounted, so nothing boots and no

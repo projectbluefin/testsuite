@@ -1,0 +1,387 @@
+{
+  "scenarios": {
+    "sjc-gold/success": {
+      "description": "SJC 1L price, international spot price and USD sell rate all answer.",
+      "routes": {
+        "https://sjc.com.vn/GoldPrice/Services/PriceService.ashx": {
+          "status": 200,
+          "content_type": "application/json; charset=utf-8",
+          "json": {
+            "success": true,
+            "latestDate": "08:30 02/12/2026",
+            "data": [
+              {
+                "Id": 2,
+                "TypeName": "Vàng nhẫn SJC 99,99% 1 chỉ, 2 chỉ, 5 chỉ",
+                "BranchName": "Hồ Chí Minh",
+                "Buy": "111,110",
+                "BuyValue": 111110000.0,
+                "Sell": "112,220",
+                "SellValue": 112220000.0
+              },
+              {
+                "Id": 1,
+                "TypeName": "Vàng SJC 1L, 10L, 1KG",
+                "BranchName": "Hồ Chí Minh",
+                "Buy": "123,450",
+                "BuyValue": 123450000.0,
+                "Sell": "125,670",
+                "SellValue": 125670000.0
+              }
+            ]
+          }
+        },
+        "https://xaus.com/api/v1/spot": {
+          "status": 200,
+          "content_type": "application/json",
+          "json": {
+            "spot_usd_oz": 2345.67
+          }
+        },
+        "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx": {
+          "status": 200,
+          "content_type": "text/xml; charset=utf-8",
+          "body": "﻿<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ExrateList>\n<DateTime>12/2/2026 8:30:00 AM</DateTime>\n<Exrate CurrencyCode=\"EUR\" CurrencyName=\"EURO\" Buy=\"27,111.00\" Transfer=\"27,222.00\" Sell=\"28,333.00\" />\n<Exrate CurrencyCode=\"USD\" CurrencyName=\"US DOLLAR\" Buy=\"25,111.00\" Transfer=\"25,141.00\" Sell=\"25,432.00\" />\n<Source>Fixture copy of the Vietcombank exchange-rate feed</Source>\n</ExrateList>\n"
+        }
+      }
+    },
+    "sjc-gold/partial": {
+      "description": "SJC 1L price and USD sell rate answer; the international spot price returns 503, so only the market comparison is missing.",
+      "routes": {
+        "https://sjc.com.vn/GoldPrice/Services/PriceService.ashx": {
+          "status": 200,
+          "content_type": "application/json; charset=utf-8",
+          "json": {
+            "success": true,
+            "latestDate": "08:30 02/12/2026",
+            "data": [
+              {
+                "Id": 2,
+                "TypeName": "Vàng nhẫn SJC 99,99% 1 chỉ, 2 chỉ, 5 chỉ",
+                "BranchName": "Hồ Chí Minh",
+                "Buy": "111,110",
+                "BuyValue": 111110000.0,
+                "Sell": "112,220",
+                "SellValue": 112220000.0
+              },
+              {
+                "Id": 1,
+                "TypeName": "Vàng SJC 1L, 10L, 1KG",
+                "BranchName": "Hồ Chí Minh",
+                "Buy": "123,450",
+                "BuyValue": 123450000.0,
+                "Sell": "125,670",
+                "SellValue": 125670000.0
+              }
+            ]
+          }
+        },
+        "https://xaus.com/api/v1/spot": {
+          "status": 503,
+          "content_type": "text/plain",
+          "body": "Service Unavailable\n"
+        },
+        "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx": {
+          "status": 200,
+          "content_type": "text/xml; charset=utf-8",
+          "body": "﻿<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ExrateList>\n<DateTime>12/2/2026 8:30:00 AM</DateTime>\n<Exrate CurrencyCode=\"EUR\" CurrencyName=\"EURO\" Buy=\"27,111.00\" Transfer=\"27,222.00\" Sell=\"28,333.00\" />\n<Exrate CurrencyCode=\"USD\" CurrencyName=\"US DOLLAR\" Buy=\"25,111.00\" Transfer=\"25,141.00\" Sell=\"25,432.00\" />\n<Source>Fixture copy of the Vietcombank exchange-rate feed</Source>\n</ExrateList>\n"
+        }
+      }
+    },
+    "sjc-gold/failure": {
+      "description": "The SJC price service returns 500, so the helper reports a fetch failure.",
+      "routes": {
+        "https://sjc.com.vn/GoldPrice/Services/PriceService.ashx": {
+          "status": 500,
+          "content_type": "text/html; charset=utf-8",
+          "body": "<html><body>Internal Server Error</body></html>\n"
+        },
+        "https://xaus.com/api/v1/spot": {
+          "status": 200,
+          "content_type": "application/json",
+          "json": {
+            "spot_usd_oz": 2345.67
+          }
+        },
+        "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx": {
+          "status": 200,
+          "content_type": "text/xml; charset=utf-8",
+          "body": "﻿<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ExrateList>\n<DateTime>12/2/2026 8:30:00 AM</DateTime>\n<Exrate CurrencyCode=\"EUR\" CurrencyName=\"EURO\" Buy=\"27,111.00\" Transfer=\"27,222.00\" Sell=\"28,333.00\" />\n<Exrate CurrencyCode=\"USD\" CurrencyName=\"US DOLLAR\" Buy=\"25,111.00\" Transfer=\"25,141.00\" Sell=\"25,432.00\" />\n<Source>Fixture copy of the Vietcombank exchange-rate feed</Source>\n</ExrateList>\n"
+        }
+      }
+    },
+    "sjc-gold/delayed": {
+      "description": "The SJC price service holds its answer for 120 s, longer than the helper's 10 s timeout, so an in-flight request can be cancelled.",
+      "routes": {
+        "https://sjc.com.vn/GoldPrice/Services/PriceService.ashx": {
+          "status": 200,
+          "content_type": "application/json; charset=utf-8",
+          "json": {
+            "success": true,
+            "latestDate": "08:30 02/12/2026",
+            "data": [
+              {
+                "Id": 2,
+                "TypeName": "Vàng nhẫn SJC 99,99% 1 chỉ, 2 chỉ, 5 chỉ",
+                "BranchName": "Hồ Chí Minh",
+                "Buy": "111,110",
+                "BuyValue": 111110000.0,
+                "Sell": "112,220",
+                "SellValue": 112220000.0
+              },
+              {
+                "Id": 1,
+                "TypeName": "Vàng SJC 1L, 10L, 1KG",
+                "BranchName": "Hồ Chí Minh",
+                "Buy": "123,450",
+                "BuyValue": 123450000.0,
+                "Sell": "125,670",
+                "SellValue": 125670000.0
+              }
+            ]
+          },
+          "delay_seconds": 120
+        },
+        "https://xaus.com/api/v1/spot": {
+          "status": 200,
+          "content_type": "application/json",
+          "json": {
+            "spot_usd_oz": 2345.67
+          }
+        },
+        "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx": {
+          "status": 200,
+          "content_type": "text/xml; charset=utf-8",
+          "body": "﻿<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ExrateList>\n<DateTime>12/2/2026 8:30:00 AM</DateTime>\n<Exrate CurrencyCode=\"EUR\" CurrencyName=\"EURO\" Buy=\"27,111.00\" Transfer=\"27,222.00\" Sell=\"28,333.00\" />\n<Exrate CurrencyCode=\"USD\" CurrencyName=\"US DOLLAR\" Buy=\"25,111.00\" Transfer=\"25,141.00\" Sell=\"25,432.00\" />\n<Source>Fixture copy of the Vietcombank exchange-rate feed</Source>\n</ExrateList>\n"
+        }
+      }
+    },
+    "stock-market/success": {
+      "description": "Cookie, crumb and quotes for every default and test watchlist symbol answer.",
+      "routes": {
+        "https://fc.yahoo.com/": {
+          "status": 404,
+          "content_type": "text/html; charset=utf-8",
+          "body": "",
+          "headers": {
+            "Set-Cookie": "A3=hive-fixture-cookie; Domain=.yahoo.com; Path=/; Secure; HttpOnly"
+          }
+        },
+        "https://query1.finance.yahoo.com/v1/test/getcrumb": {
+          "status": 200,
+          "content_type": "text/plain;charset=utf-8",
+          "body": "hiveFixtureCrumb",
+          "require_cookie": "A3=hive-fixture-cookie"
+        },
+        "https://query1.finance.yahoo.com/v7/finance/quote": {
+          "status": 200,
+          "content_type": "application/json;charset=utf-8",
+          "require_cookie": "A3=hive-fixture-cookie",
+          "require_crumb": "hiveFixtureCrumb",
+          "yahoo_quotes": {
+            "GC=F": {
+              "regularMarketPrice": 2345.6,
+              "regularMarketChange": 12.3,
+              "regularMarketChangePercent": 0.53
+            },
+            "BZ=F": {
+              "regularMarketPrice": 81.23,
+              "regularMarketChange": -0.45,
+              "regularMarketChangePercent": -0.55
+            },
+            "CL=F": {
+              "regularMarketPrice": 77.12,
+              "regularMarketChange": -0.34,
+              "regularMarketChangePercent": -0.44
+            },
+            "DX-Y.NYB": {
+              "regularMarketPrice": 104.56,
+              "regularMarketChange": 0.12,
+              "regularMarketChangePercent": 0.11
+            },
+            "BTC-USD": {
+              "regularMarketPrice": 12345.67,
+              "regularMarketChange": 123.45,
+              "regularMarketChangePercent": 1.01
+            },
+            "^DJI": {
+              "regularMarketPrice": 43210.98,
+              "regularMarketChange": -210.5,
+              "regularMarketChangePercent": -0.48
+            },
+            "^GSPC": {
+              "regularMarketPrice": 5432.1,
+              "regularMarketChange": 21.09,
+              "regularMarketChangePercent": 0.39
+            },
+            "^VNINDEX.VN": {
+              "regularMarketPrice": 1234.56,
+              "regularMarketChange": 5.67,
+              "regularMarketChangePercent": 0.46
+            },
+            "MBB.VN": {
+              "regularMarketPrice": 23450.0,
+              "regularMarketChange": 150.0,
+              "regularMarketChangePercent": 0.64
+            },
+            "VCB.VN": {
+              "regularMarketPrice": 91200.0,
+              "regularMarketChange": -300.0,
+              "regularMarketChangePercent": -0.33
+            },
+            "SSI.VN": {
+              "regularMarketPrice": 32100.0,
+              "regularMarketChange": 0.0,
+              "regularMarketChangePercent": 0.0
+            }
+          }
+        }
+      }
+    },
+    "stock-market/partial": {
+      "description": "Cookie and crumb answer; quotes come back only for BTC-USD and ^GSPC.",
+      "routes": {
+        "https://fc.yahoo.com/": {
+          "status": 404,
+          "content_type": "text/html; charset=utf-8",
+          "body": "",
+          "headers": {
+            "Set-Cookie": "A3=hive-fixture-cookie; Domain=.yahoo.com; Path=/; Secure; HttpOnly"
+          }
+        },
+        "https://query1.finance.yahoo.com/v1/test/getcrumb": {
+          "status": 200,
+          "content_type": "text/plain;charset=utf-8",
+          "body": "hiveFixtureCrumb",
+          "require_cookie": "A3=hive-fixture-cookie"
+        },
+        "https://query1.finance.yahoo.com/v7/finance/quote": {
+          "status": 200,
+          "content_type": "application/json;charset=utf-8",
+          "require_cookie": "A3=hive-fixture-cookie",
+          "require_crumb": "hiveFixtureCrumb",
+          "yahoo_quotes": {
+            "BTC-USD": {
+              "regularMarketPrice": 12345.67,
+              "regularMarketChange": 123.45,
+              "regularMarketChangePercent": 1.01
+            },
+            "^GSPC": {
+              "regularMarketPrice": 5432.1,
+              "regularMarketChange": 21.09,
+              "regularMarketChangePercent": 0.39
+            }
+          }
+        }
+      }
+    },
+    "stock-market/failure": {
+      "description": "Cookie and crumb answer; the quote service returns 500 with a non-JSON body.",
+      "routes": {
+        "https://fc.yahoo.com/": {
+          "status": 404,
+          "content_type": "text/html; charset=utf-8",
+          "body": "",
+          "headers": {
+            "Set-Cookie": "A3=hive-fixture-cookie; Domain=.yahoo.com; Path=/; Secure; HttpOnly"
+          }
+        },
+        "https://query1.finance.yahoo.com/v1/test/getcrumb": {
+          "status": 200,
+          "content_type": "text/plain;charset=utf-8",
+          "body": "hiveFixtureCrumb",
+          "require_cookie": "A3=hive-fixture-cookie"
+        },
+        "https://query1.finance.yahoo.com/v7/finance/quote": {
+          "status": 500,
+          "content_type": "text/plain",
+          "body": "Internal Server Error\n",
+          "require_cookie": "A3=hive-fixture-cookie"
+        }
+      }
+    },
+    "stock-market/delayed": {
+      "description": "Cookie and crumb answer; the quote service holds its answer for 120 s, longer than the helper's 5 s curl limit, so an in-flight request can be cancelled.",
+      "routes": {
+        "https://fc.yahoo.com/": {
+          "status": 404,
+          "content_type": "text/html; charset=utf-8",
+          "body": "",
+          "headers": {
+            "Set-Cookie": "A3=hive-fixture-cookie; Domain=.yahoo.com; Path=/; Secure; HttpOnly"
+          }
+        },
+        "https://query1.finance.yahoo.com/v1/test/getcrumb": {
+          "status": 200,
+          "content_type": "text/plain;charset=utf-8",
+          "body": "hiveFixtureCrumb",
+          "require_cookie": "A3=hive-fixture-cookie"
+        },
+        "https://query1.finance.yahoo.com/v7/finance/quote": {
+          "status": 200,
+          "content_type": "application/json;charset=utf-8",
+          "require_cookie": "A3=hive-fixture-cookie",
+          "require_crumb": "hiveFixtureCrumb",
+          "yahoo_quotes": {
+            "GC=F": {
+              "regularMarketPrice": 2345.6,
+              "regularMarketChange": 12.3,
+              "regularMarketChangePercent": 0.53
+            },
+            "BZ=F": {
+              "regularMarketPrice": 81.23,
+              "regularMarketChange": -0.45,
+              "regularMarketChangePercent": -0.55
+            },
+            "CL=F": {
+              "regularMarketPrice": 77.12,
+              "regularMarketChange": -0.34,
+              "regularMarketChangePercent": -0.44
+            },
+            "DX-Y.NYB": {
+              "regularMarketPrice": 104.56,
+              "regularMarketChange": 0.12,
+              "regularMarketChangePercent": 0.11
+            },
+            "BTC-USD": {
+              "regularMarketPrice": 12345.67,
+              "regularMarketChange": 123.45,
+              "regularMarketChangePercent": 1.01
+            },
+            "^DJI": {
+              "regularMarketPrice": 43210.98,
+              "regularMarketChange": -210.5,
+              "regularMarketChangePercent": -0.48
+            },
+            "^GSPC": {
+              "regularMarketPrice": 5432.1,
+              "regularMarketChange": 21.09,
+              "regularMarketChangePercent": 0.39
+            },
+            "^VNINDEX.VN": {
+              "regularMarketPrice": 1234.56,
+              "regularMarketChange": 5.67,
+              "regularMarketChangePercent": 0.46
+            },
+            "MBB.VN": {
+              "regularMarketPrice": 23450.0,
+              "regularMarketChange": 150.0,
+              "regularMarketChangePercent": 0.64
+            },
+            "VCB.VN": {
+              "regularMarketPrice": 91200.0,
+              "regularMarketChange": -300.0,
+              "regularMarketChangePercent": -0.33
+            },
+            "SSI.VN": {
+              "regularMarketPrice": 32100.0,
+              "regularMarketChange": 0.0,
+              "regularMarketChangePercent": 0.0
+            }
+          },
+          "delay_seconds": 120
+        }
+      }
+    }
+  }
+}
