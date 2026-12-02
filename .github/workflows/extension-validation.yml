@@ -21,6 +21,11 @@ on:
         type: string
         required: false
         default: ""
+      artifact_suffix:
+        description: "Suffix for the uploaded artifact name."
+        type: string
+        required: false
+        default: ""
   workflow_call:
     inputs:
       profile:
@@ -29,6 +34,11 @@ on:
         default: just-perfection
       test_ref:
         description: "Commit SHA or ref to test; empty means the calling commit."
+        type: string
+        required: false
+        default: ""
+      artifact_suffix:
+        description: "Suffix for the uploaded artifact name, so a baseline call in the same run does not collide with the candidate's."
         type: string
         required: false
         default: ""
@@ -106,7 +116,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: extension-validation-${{ inputs.profile }}
+          name: extension-validation-${{ inputs.profile }}${{ inputs.artifact_suffix }}
           path: |
             results/
             extension-artifact/

@@ -39,6 +39,7 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "vm_validation_plan.py"
         "scripts/validate_docs.py",
         "scripts/v1_gate.py",
         "scripts/v1_gate_compare.py",
+        "scripts/v1_gate_extension_compare.py",
         "scripts/vm_validation_plan.py",
         "scripts/quarantine_citations.py",
         "scripts/quarantine_followup.py",
