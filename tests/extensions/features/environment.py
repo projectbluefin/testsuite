@@ -1,6 +1,6 @@
 """Extension suite hooks: guest-local execution and fail-closed cleanup.
 
-Provisioning the guest and installing candidate artifacts belong to issues #908/#909.
+Provisioning the guest and staging candidate artifacts were addressed in #908/#909.
 The opt-in prevents accidental extension/settings changes on a maintainer's desktop.
 """
 

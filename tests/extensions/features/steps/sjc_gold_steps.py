@@ -2,7 +2,7 @@
 
 Actor classes and the unstyled parent widget's monitor-relative origin follow
 extension.js at 1588c7683d113e42d2f36a69165a9bacd6b1d95b. Quote fetching is
-not mocked here; successful HTTPS responses belong to the fixture lane (#909).
+not mocked here; successful HTTPS responses belong to the fixture lane (#1482).
 """
 
 import json
