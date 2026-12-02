@@ -112,12 +112,51 @@ def test_a_profile_that_passed_is_ignored(tmp_path):
     # to explain them.
     write_run(tmp_path, "just-perfection", {"Search": "passed"})
     write_run(tmp_path, "just-perfection", {"Search": "failed"}, suffix="-v1")
+    failed = {"Shade window": "failed"}
+    write_run(tmp_path, "shade", failed)
+    write_run(tmp_path, "shade", failed, suffix="-v1")
 
     result = compare(tmp_path)
 
     assert result["verdict"] == "move"
     assert result["problems"] == []
+    assert result["preexisting"] == {"shade": sorted(failed)}
+
+
+def test_a_skipped_mandatory_scenario_holds_the_tag(tmp_path):
+    # The aggregate gate still passes because another scenario passed, but the
+    # lane's mandatory inventory did not run, so this is not a pass the gate
+    # would accept.
+    write_run(
+        tmp_path,
+        "just-perfection",
+        {"Hiding the panel": "passed", "Search": "skipped"},
+    )
+    write_run(
+        tmp_path,
+        "just-perfection",
+        {"Hiding the panel": "passed", "Search": "passed"},
+        suffix="-v1",
+    )
+
+    result = compare(tmp_path)
+
+    assert result["verdict"] == "hold"
+    assert "passed with the tests at v1" in result["problems"][0]
+
+
+def test_a_failure_with_no_failing_report_holds_the_tag(tmp_path):
+    # The workflow calls the comparison only after the extensions job failed;
+    # if every downloaded report passes, behave (or a later step) failed
+    # outside the reports and v1 must not move.
+    write_run(tmp_path, "just-perfection", {"Search": "passed"})
+    write_run(tmp_path, "just-perfection", {"Search": "passed"}, suffix="-v1")
+
+    result = compare(tmp_path)
+
+    assert result["verdict"] == "hold"
     assert result["preexisting"] == {}
+    assert "no profile's report shows a failure" in result["problems"][0]
 
 
 def test_a_run_with_no_mandatory_scenario_holds_the_tag(tmp_path):

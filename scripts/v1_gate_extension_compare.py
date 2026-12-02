@@ -16,7 +16,10 @@ mandatory scenario that did not pass at the candidate also did not pass at
   regression);
 - a failed run with no mandatory scenario recorded (setup or harness failure);
 - a failed run whose verdict came from outside the mandatory set (the gate
-  also rejects every other non-success status);
+  also rejects every other non-success status, and a mandatory scenario that
+  was skipped is not a pass);
+- a failed job whose reports show no failing profile (behave exited non-zero
+  or a later step failed);
 - a missing report on either side.
 
 The gate verdict and mandatory set come from ``scripts/extension_validation.py``,
@@ -59,7 +62,10 @@ def inspect(artifact: Path) -> dict | None:
     Returns ``{"passed", "total", "failed"}`` where ``failed`` holds the names
     of mandatory scenarios that did not pass, or None if the artifact has no
     readable staging report or scenario report. ``total`` is the number of
-    scenarios carrying the run's mandatory tag.
+    scenarios carrying the run's mandatory tag. ``passed`` is the lane gate's
+    full verdict: at least one scenario passed, nothing errored, and every
+    mandatory scenario passed (``extension_validation.py`` with
+    ``--require-tag``), so a skipped mandatory scenario is not a pass.
     """
     results = artifact / "results"
     try:
@@ -79,7 +85,7 @@ def inspect(artifact: Path) -> dict | None:
         return None
     total, not_passed = mandatory_not_passed(report, tag)
     return {
-        "passed": is_extension_validation_pass(counts),
+        "passed": is_extension_validation_pass(counts) and total > 0 and not not_passed,
         "total": total,
         # "name: status" -> name; the status can change between two runs of
         # the same broken environment and still be the same failure.
@@ -141,6 +147,13 @@ def compare(artifacts: Path, baseline_suffix: str = DEFAULT_BASELINE_SUFFIX) -> 
             )
         else:
             preexisting[profile] = sorted(candidate["failed"])
+    if candidates and not problems and not preexisting:
+        # The workflow only calls this after the extensions job failed; a
+        # report that shows no failure means the cause is outside it.
+        problems.append(
+            "extension validation failed, but no profile's report shows a "
+            "failure v1 could explain (behave exit code or a later step)"
+        )
     return {
         "verdict": "hold" if problems else "move",
         "problems": problems,
