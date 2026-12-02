@@ -23,7 +23,7 @@
 #   --pid=host          (qecore reads GNOME session env from /proc/<pid>/environ)
 #   --privileged        (uinput + AT-SPI socket access)
 
-FROM registry.fedoraproject.org/fedora-minimal:latest@sha256:09d4798fbd2608a1e2ec1076c67990139be9f9984ed17ab708171d05be8f0250
+FROM registry.fedoraproject.org/fedora-minimal:latest@sha256:2887774adaa9e60749309dc9ce0dcf3e100e53ca63f46071c47da513053d83d6
 
 LABEL org.opencontainers.image.source="https://github.com/projectbluefin/testsuite"
 LABEL org.opencontainers.image.description="qecore/behave/dogtail test runner for GNOME e2e tests"
