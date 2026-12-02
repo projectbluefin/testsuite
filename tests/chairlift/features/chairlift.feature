@@ -7,7 +7,8 @@ Feature: Control Center on a freshly booted image
 
   e2e.yml prepares the guest for this suite alone: Homebrew setup is left on,
   the test user gets a throwaway password, and the Homebrew folder is handed to
-  the test user. The suite gates nothing; it runs daily on dakota:testing.
+  the test user. The suite gates nothing; it runs daily on dakota:testing and
+  utah:testing.
 
   Each step prints its evidence on lines that start with "CHAIRLIFT".
 
