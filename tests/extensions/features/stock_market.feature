@@ -1,8 +1,9 @@
 @extensions_suite @stock_market
 Feature: Stock Market desktop watchlist
-  The configured watchlist and desktop card remain usable independently of
-  whether Yahoo Finance returns live quotes. Price success and cache fallback
-  require the deterministic HTTPS fixture lane tracked in issue #1482.
+  The configured watchlist and desktop card remain usable independently of live
+  Yahoo Finance availability, and exercise successful quotes, partial responses,
+  endpoint failures, cache fallback, and delayed-request cancellation against
+  the guest's deterministic HTTPS price fixtures.
 
   Background:
     Given Hive extension "stock-market" is installed
@@ -99,3 +100,135 @@ Feature: Stock Market desktop watchlist
     When I disable the selected Hive extension
     Then no Stock Market card remains in the Shell actor tree
     And no Stock Market helper or curl child process remains for the candidate
+
+  Scenario: Stock Market renders deterministic fixture quotes without an error banner
+    Given the price fixture scenario "stock-market/success" is selected
+    And the Stock Market quote cache is cleared
+    And the Stock Market watchlist contains these symbols:
+      | symbol  |
+      | BTC-USD |
+      | ^GSPC   |
+      | MBB.VN  |
+      | VCB.VN  |
+    When I enable the selected Hive extension
+    Then exactly one Stock Market card is mapped on the desktop
+    And Stock Market shows these rendered watchlist rows:
+      | symbol  | price     | change  | pct      |
+      | BTC-USD | 12,345.67 | +123.45 | +1.01% ▲ |
+      | ^GSPC   | 5,432.10  | +21.09  | +0.39% ▲ |
+      | MBB.VN  | 23,450    | +150    | +0.64% ▲ |
+      | VCB.VN  | 91,200    | -300    | -0.33% ▼ |
+    And Stock Market shows an updated timestamp
+    And Stock Market shows no error banner
+    And the price fixture server served these requests:
+      | host                     | path              | status |
+      | fc.yahoo.com             | /                 | 404    |
+      | query1.finance.yahoo.com | /v1/test/getcrumb | 200    |
+      | query1.finance.yahoo.com | /v7/finance/quote | 200    |
+    And no Stock Market helper or curl child process remains for the candidate
+
+  Scenario: Stock Market shows live quotes and a partial warning when one symbol is omitted
+    Given the price fixture scenario "stock-market/partial" is selected
+    And the Stock Market quote cache is cleared
+    And the Stock Market watchlist contains these symbols:
+      | symbol  |
+      | BTC-USD |
+      | ^GSPC   |
+      | MBB.VN  |
+    When I enable the selected Hive extension
+    Then exactly one Stock Market card is mapped on the desktop
+    And Stock Market shows these rendered watchlist rows:
+      | symbol  | price     | change  | pct      |
+      | BTC-USD | 12,345.67 | +123.45 | +1.01% ▲ |
+      | ^GSPC   | 5,432.10  | +21.09  | +0.39% ▲ |
+      | MBB.VN  | —         | —       | —        |
+    And Stock Market shows an updated timestamp
+    And Stock Market displays these labels:
+      | style_class  | text                               |
+      | stocks-error | Some symbols could not be updated. |
+    And the price fixture server served these requests:
+      | host                     | path              | status |
+      | fc.yahoo.com             | /                 | 404    |
+      | query1.finance.yahoo.com | /v1/test/getcrumb | 200    |
+      | query1.finance.yahoo.com | /v7/finance/quote | 200    |
+    And no Stock Market helper or curl child process remains for the candidate
+
+  Scenario: Stock Market shows cold-outage placeholders and warning when the quote endpoint returns HTTP 500
+    Given the price fixture scenario "stock-market/failure" is selected
+    And the Stock Market quote cache is cleared
+    And the Stock Market watchlist contains these symbols:
+      | symbol  |
+      | BTC-USD |
+      | ^GSPC   |
+      | MBB.VN  |
+    When I enable the selected Hive extension
+    Then exactly one Stock Market card is mapped on the desktop
+    And Stock Market displays these labels:
+      | style_class     | text                                      |
+      | stocks-title    | FINANCIAL MARKETS                         |
+      | stocks-subtitle | Yahoo Finance                             |
+      | stocks-subtitle | Updated: --:--                            |
+      | stocks-error    | No Yahoo data yet; retrying automatically. |
+    And Stock Market shows these rendered watchlist rows:
+      | symbol  | price | change | pct |
+      | BTC-USD | —     | —      | —   |
+      | ^GSPC   | —     | —      | —   |
+      | MBB.VN  | —     | —      | —   |
+    And the price fixture server served these requests:
+      | host                     | path              | status |
+      | fc.yahoo.com             | /                 | 404    |
+      | query1.finance.yahoo.com | /v1/test/getcrumb | 200    |
+      | query1.finance.yahoo.com | /v7/finance/quote | 500    |
+    And no Stock Market helper or curl child process remains for the candidate
+
+  Scenario: Stock Market falls back to cached fixture prices when a later quote request fails
+    Given the price fixture scenario "stock-market/success" is selected
+    And the Stock Market quote cache is cleared
+    And the Stock Market watchlist contains these symbols:
+      | symbol  |
+      | BTC-USD |
+      | ^GSPC   |
+      | MBB.VN  |
+    When I enable the selected Hive extension
+    Then exactly one Stock Market card is mapped on the desktop
+    And Stock Market shows these rendered watchlist rows:
+      | symbol  | price     | change  | pct      |
+      | BTC-USD | 12,345.67 | +123.45 | +1.01% ▲ |
+      | ^GSPC   | 5,432.10  | +21.09  | +0.39% ▲ |
+      | MBB.VN  | 23,450    | +150    | +0.64% ▲ |
+    When I disable the selected Hive extension
+    Then no Stock Market card remains in the Shell actor tree
+    When I select the price fixture scenario "stock-market/failure"
+    And I enable the selected Hive extension
+    Then exactly one Stock Market card is mapped on the desktop
+    And Stock Market displays these labels:
+      | style_class  | text                                   |
+      | stocks-error | Update failed; showing cached prices. |
+    And Stock Market shows these rendered watchlist rows:
+      | symbol  | price     | change  | pct      |
+      | BTC-USD | 12,345.67 | +123.45 | +1.01% ▲ |
+      | ^GSPC   | 5,432.10  | +21.09  | +0.39% ▲ |
+      | MBB.VN  | 23,450    | +150    | +0.64% ▲ |
+    And the price fixture server served these requests:
+      | host                     | path              | status |
+      | fc.yahoo.com             | /                 | 404    |
+      | query1.finance.yahoo.com | /v1/test/getcrumb | 200    |
+      | query1.finance.yahoo.com | /v7/finance/quote | 500    |
+    And no Stock Market helper or curl child process remains for the candidate
+
+  Scenario: Disabling Stock Market cancels an in-flight delayed quote request
+    Given the price fixture scenario "stock-market/delayed" is selected
+    And the Stock Market quote cache is cleared
+    And the Stock Market watchlist contains these symbols:
+      | symbol  |
+      | BTC-USD |
+      | ^GSPC   |
+      | MBB.VN  |
+    When I enable the selected Hive extension
+    Then exactly one Stock Market card is mapped on the desktop
+    And the price fixture server receives a pending request for "query1.finance.yahoo.com" "/v7/finance/quote"
+    When I disable the selected Hive extension
+    Then no Stock Market card remains in the Shell actor tree
+    And no Stock Market helper process remains for the candidate
+    And the price fixture server records "client-closed" for "query1.finance.yahoo.com" "/v7/finance/quote" within 15 seconds
+    And no Stock Market helper or curl child process remains after teardown

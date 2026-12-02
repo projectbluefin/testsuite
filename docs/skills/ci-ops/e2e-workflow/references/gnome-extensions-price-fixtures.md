@@ -13,9 +13,9 @@ Market fetch prices from fixed public HTTPS hosts. Their scenarios must not use 
 as the oracle and must not patch the candidate or stub its helper output, so the guest
 answers those hosts itself, with a certificate its own clients trust.
 
-> **Status:** staging, server, catalog and in-guest probe are wired into `gnome-e2e`.
-> Nothing exercises them on GNOME OS yet: the `sjc-gold` and `stock-market` workflow
-> profiles are #1498, the price scenarios #1497, the `curl_cffi` install #1496.
+> **Status:** staging, server, catalog, in-guest probe (#1495), and fixture-driven Behave
+> scenarios (#1497) are in place. Nothing exercises them on GNOME OS yet: the `sjc-gold` and
+> `stock-market` workflow profiles are #1498 and the `curl_cffi` install is #1496.
 
 ## What gets staged (`scripts/stage_price_fixtures.py`, before boot)
 
@@ -92,10 +92,40 @@ and 5 s limits). Prices are deliberately unlike live ones (SJC 1L sell 125,670,0
 `BTC-USD` 12345.67). `parse_catalog` rejects non-provider hosts, ports, queries, the probe
 path, unknown keys and delays above 600 s, at staging time and in unit tests.
 
+## Scenarios and candidate caveats (#1497)
+
+Fixture-driven scenarios live in `tests/extensions/features/sjc_gold.feature` and
+`tests/extensions/features/stock_market.feature` (step helpers in
+`tests/extensions/features/steps/price_fixture_steps.py` and `stock_market_steps.py`).
+Each profile covers `success`, `partial`, `failure` (plus Stock Market cache fallback
+`success` → `failure`), and `delayed` cancellation while preserving the existing
+missing-`curl_cffi` and nonzero-exit fault-injection scenarios.
+
+Three candidate details matter when maintaining or debugging runs (#1498):
+
+- **SJC Gold `formatDecimal` bug (`gnome-extensions-hive/sjc-gold-binhnguyensoft.com#12`, PR #29):**
+  the currently pinned `1588c768` revision calls undefined `formatDecimal(data.spot_usd_oz)` at
+  `extension.js:458`, throwing `ReferenceError` on every `success` and `partial` response (which
+  also trips `is_shell_journal_error`). Do not patch the candidate in `testsuite` or weaken the
+  scenario assertions (`XAU/USD: 2.345,67` / `XAU/USD: —`); pin the fixed revision once upstream
+  merges #29.
+- **Stock Market detached `/usr/bin/curl` on cancellation:** `stocks_fetch.py` spawns
+  `/usr/bin/curl` with `start_new_session=True` and `--max-time 5`. Disabling the extension sends
+  `SIGKILL` via `Gio.Subprocess.force_exit()`, which kills `stocks_fetch.py` immediately while the
+  detached `curl` keeps the delayed connection open until its 5 s `--max-time` expires and closes
+  the socket (`client-closed`). The `stock-market/delayed` scenario therefore checks immediate
+  `stocks_fetch.py` removal, waits up to 15 s (far below the 120 s fixture delay) for
+  `client-closed`, and then bounds the post-teardown `curl` reap check to 5 s.
+- **Stock Market quote cache isolation:** `stocks_fetch.py` writes
+  `${XDG_CACHE_HOME:-$HOME/.cache}/stock-market@binhnguyensoft.com/quotes.json` on every live or
+  partial response. Fixture scenarios explicitly clear and restore that file in
+  `extension_cleanups` so a prior `success` scenario never silently turns a cold `failure` or
+  `partial` scenario into a cache hit.
+
 ## Reproduce locally (no guest)
 
 ```bash
-python3 -m pytest tests/unit/test_price_fixtures.py -q
+python3 -m pytest tests/unit/test_price_fixtures.py tests/unit/test_price_fixture_scenarios.py -q
 ```
 
 Those tests drive a real server with `curl --connect-to` and the control client. To run the
