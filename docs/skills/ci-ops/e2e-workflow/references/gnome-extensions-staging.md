@@ -42,7 +42,14 @@ extension package gets into that guest and how its run is judged.
    staged `schemas/` (what `gnome-extensions install` would have done), and the harness
    records `gnome-shell --version` in `results/guest-shell-version.txt`. Then the action's
    GDM restart starts the session that loads the extension.
-5. **Run and gate** — behave runs with `--tags @<collection tag>`; the gate runs
+5. **Runtime dependency** — when the staged candidate's tag is `sjc_gold`, the action installs
+   `tests/extensions/requirements-guest.txt` for `bluefin-test`'s system `python3` with
+   `pip install --user --require-hashes --only-binary=:all:`, then imports `curl_cffi` and
+   records the version in `results/guest-curl-cffi.txt`. The candidate helper runs as
+   `python3` from GNOME Shell, not from `/opt/gnomeos-harness`, so installing into the
+   harness venv would not satisfy it. Every direct and transitive wheel is pinned with a
+   SHA256 hash; a missing or altered wheel fails the job as a provisioning error (#1496).
+6. **Run and gate** — behave runs with `--tags @<collection tag>`; the gate runs
    `extension_validation.py --require-tag <tag>`.
 
 ## What fails, and as what
@@ -55,6 +62,7 @@ extension package gets into that guest and how its run is judged.
 | Schema compile or Shell version read fails                                                                                          | Install Python test stack | step error  |
 | Price-fixture profile: guest lacks a needed program, `/etc/hosts` is a symlink or already maps a fixture host, guest not fresh      | price fixture staging     | step error  |
 | Fixture server not active, or a [price fixture](gnome-extensions-price-fixtures.md) probe check fails                               | Install Python test stack | step error  |
+| Hash-pinned guest requirement missing or altered, desktop `python3` cannot import it                                                | Install Python test stack | step error  |
 | Any scenario carrying the tag not `passed` (skipped and quarantined included), or none carry it                                     | gate                      | gate reason |
 
 A refused ZIP fails the install step after the disk is unmounted, so nothing boots and no

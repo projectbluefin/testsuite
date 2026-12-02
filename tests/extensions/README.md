@@ -19,6 +19,8 @@ Run **only in a disposable guest** with the exact candidate package installed an
 
 Prerequisites: real Wayland GNOME session; working session bus and user journal; trusted Shell.Eval test probe; `gnome-extensions` and `gsettings`; compiled package schemas; dogtail/AT-SPI for preferences; Text Editor and Calculator for shading. Use qecore-headless to establish the guest session environment, as the existing GNOME suites do. Gold quote retrieval additionally requires Python and curl_cffi; Stock Market requires Python and `/usr/bin/curl`.
 
+For the SJC Gold profile, the extension lane provisions curl_cffi as an identified guest runtime dependency: `.github/actions/gnome-e2e/action.yml` installs `tests/extensions/requirements-guest.txt` for the desktop user's system `python3` with `pip install --user --require-hashes --only-binary=:all:`, then imports it and records the version in `results/guest-curl-cffi.txt`. Every direct and transitive wheel is pinned with a SHA256 hash, and a failed install or import fails the job as a provisioning error. The file is sparse-checked out with `tests/extensions`, so the command above stays guest-local.
+
 Guest command (example for Just Perfection):
 
 ```bash
@@ -52,11 +54,12 @@ installed helper script with a guest-local stub. The original helper is moved
 to `<helper>.py.test-backup` and restored through `extension_cleanups` before
 the scenario ends, even on failure. The SJC stub prints the same JSON error
 the source emits when `from curl_cffi import requests` raises
-`ImportError`, so the JS sees the actionable text without the test installing
-curl_cffi. The Stock Market stub exits with status 1, exercising the
-`Tiến trình lấy giá thất bại` branch in `SafeCommandRunner`. A PATH stub is
-not equivalent: the Stock helper hardcodes `/usr/bin/curl` and the assertion
-must trigger the real nonzero-exit path.
+`ImportError`. The lane installs curl_cffi, so the stub is what keeps that
+missing-dependency error path exercised: the JS sees the actionable text
+without the test uninstalling the real dependency. The Stock Market stub exits
+with status 1, exercising the `Tiến trình lấy giá thất bại` branch in
+`SafeCommandRunner`. A PATH stub is not equivalent: the Stock helper hardcodes
+`/usr/bin/curl` and the assertion must trigger the real nonzero-exit path.
 
 The owned-process check walks `/proc/<pid>/cmdline` from inside the guest and
 matches the helper name (`sjc_price.py`, `stocks_fetch.py`) or `/usr/bin/curl`.

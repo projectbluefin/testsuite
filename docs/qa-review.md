@@ -52,6 +52,7 @@ Run unit tests with `python3 -m pytest tests/unit/ -q`. The `pytest` CI check (`
 
 | File | What it covers |
 |---|---|
+| `test_extension_guest_requirements.py` | Extension guest lock file: every runtime requirement exact-pinned with a SHA256 wheel hash, and the lane installing it with `--require-hashes --only-binary=:all:` for the desktop user |
 | `test_selinux_collect_avc.py` | Piped SELinux collector preserves audit, journal, and kernel records |
 | `test_first_login_probe.py` | First-login probe: image's own loader (no `--bootloader`, no `-kernel`), no seeded user or auto-login, key-only root, fresh OVMF vars, private key never uploaded, and checkpoint logic |
 | `test_first_login_journey.py` | First-boot journey: admission-record page order (network optional, required pages named when missing), per-page deadlines and bounded Tab focus, the four cases and their named failures, no frames from private pages, password scan and evidence deletion, read-only guest reader |
