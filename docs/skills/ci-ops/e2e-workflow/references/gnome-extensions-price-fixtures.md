@@ -66,7 +66,10 @@ Output: `results/price-fixtures-probe.json`. It requires, for every fixture host
 - `/usr/bin/curl --fail` (no `-k`, no `--cacert`) and `urllib` get the server's own
   `/.well-known/hive-price-fixture` reply;
 - `curl_cffi` (`impersonate="chrome"`, as the helper calls it) gets that reply for the
-  provider hosts, when importable. Not installed is recorded, not a failure, until #1496.
+  provider hosts, when importable. For `sjc_gold`, `gnome-e2e` installs it before the probe
+  and fails the step if installing or importing it fails (#1496); for profiles that do not
+  install it (such as `stock_market`), `server.py probe` records `installed: false` without
+  failing.
 
 Any failure fails the step before behave starts.
 
