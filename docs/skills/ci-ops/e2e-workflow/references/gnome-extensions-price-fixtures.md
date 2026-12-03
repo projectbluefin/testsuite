@@ -14,8 +14,9 @@ as the oracle and must not patch the candidate or stub its helper output, so the
 answers those hosts itself, with a certificate its own clients trust.
 
 > **Status:** staging, server, catalog, in-guest probe (#1495), and fixture-driven Behave
-> scenarios (#1497) are in place. Nothing exercises them on GNOME OS yet: the `sjc-gold` and
-> `stock-market` workflow profiles are #1498 and the `curl_cffi` install is #1496.
+> scenarios (#1497) are in place. The `curl_cffi` install (#1496) and the `sjc-gold` and
+> `stock-market` workflow profiles (#1498) can now exercise them on GNOME OS; no green run
+> is recorded yet.
 
 ## What gets staged (`scripts/stage_price_fixtures.py`, before boot)
 

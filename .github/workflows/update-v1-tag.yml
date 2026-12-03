@@ -232,8 +232,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One entry per profile extension-validation.yml supports.
-        profile: [just-perfection]
+        # Every profile extension-validation.yml offers except
+        # shade-inactive-windows, which this gate does not run yet.
+        profile: [just-perfection, sjc-gold, stock-market]
     uses: ./.github/workflows/extension-validation.yml
     with:
       profile: ${{ matrix.profile }}
@@ -255,8 +256,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One entry per profile extension-validation.yml supports.
-        profile: [just-perfection]
+        # Every profile extension-validation.yml offers except
+        # shade-inactive-windows, which this gate does not run yet.
+        profile: [just-perfection, sjc-gold, stock-market]
     uses: ./.github/workflows/extension-validation.yml
     with:
       profile: ${{ matrix.profile }}
