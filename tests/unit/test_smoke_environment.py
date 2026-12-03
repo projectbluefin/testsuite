@@ -3,6 +3,7 @@ import importlib
 import sys
 import subprocess
 import types
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -157,6 +158,86 @@ def test_other_settings_scenarios_do_not_probe_power_hardware():
     with patch("tests.shared.quarantine.skip_quarantine", return_value=False):
         env.before_scenario(context, scenario)
     guest_probe.assert_not_called()
+
+
+def test_before_all_keeps_variant_defaults_without_qecore(monkeypatch):
+    _setup_stubs()
+    env = importlib.import_module("tests.smoke.features.environment")
+    monkeypatch.setattr(env, "_QECORE_AVAILABLE", False)
+    context = SimpleNamespace()
+
+    with patch("time.sleep"), \
+         patch("tests.shared.ssh_config.populate_ssh_context"), \
+         patch("builtins.open", MagicMock()):
+        env.before_all(context)
+
+    assert not hasattr(context, "is_bluefin_image")
+    assert not hasattr(context, "is_dakota_image")
+    assert not hasattr(context, "is_dakota_family_image")
+
+
+@pytest.mark.parametrize(
+    ("image", "expected_skip"),
+    [
+        ("ghcr.io/projectbluefin/dakota-common:e2e-pr-1745-abc123", True),
+        ("ghcr.io/projectbluefin/dakota-e2e:e2e-main-5a3a2e2", True),
+        ("ghcr.io/projectbluefin/dakota:testing", False),
+    ],
+)
+def test_qecore_less_run_still_skips_uupd_check_on_composed_image(
+    monkeypatch, image, expected_skip,
+):
+    """#1404: the composed-image skip must not depend on qecore."""
+    _setup_stubs()
+    env = importlib.import_module("tests.smoke.features.environment")
+    sys.modules["steps.steps"]._run_host = MagicMock()
+    monkeypatch.setattr(env, "_QECORE_AVAILABLE", False)
+    monkeypatch.delenv("IMAGE", raising=False)
+    monkeypatch.setenv("BASE_IMAGE", image)
+    context = SimpleNamespace(failed_setup=None)
+
+    with patch("time.sleep"), \
+         patch("tests.shared.ssh_config.populate_ssh_context"), \
+         patch("builtins.open", MagicMock()):
+        env.before_all(context)
+
+    assert context.is_composed_common_image is expected_skip
+    scenario = MagicMock(
+        tags=["health", "uupd", "skip_common_composed"],
+        effective_tags=["health", "uupd", "skip_common_composed"],
+    )
+    with patch("tests.shared.quarantine.skip_quarantine", return_value=False):
+        env.before_scenario(context, scenario)
+    assert scenario.skip.called is expected_skip
+
+
+@pytest.mark.parametrize(
+    ("image", "expected_skip"),
+    [
+        ("ghcr.io/projectbluefin/dakota-common:e2e-pr-1745-abc123", True),
+        ("ghcr.io/projectbluefin/dakota-e2e:e2e-main-5a3a2e2", True),
+        ("ghcr.io/projectbluefin/dakota:testing", False),
+        ("ghcr.io/projectbluefin/utah@sha256:abc123", False),
+    ],
+)
+def test_composed_common_image_skips_the_shipped_uupd_check(
+    monkeypatch, image, expected_skip,
+):
+    """#1404: Common's composed image replaces the timer the check asserts."""
+    _setup_stubs()
+    env = importlib.import_module("tests.smoke.features.environment")
+    sys.modules["steps.steps"]._run_host = MagicMock()
+    monkeypatch.delenv("IMAGE", raising=False)
+    monkeypatch.setenv("BASE_IMAGE", image)
+    context = MagicMock(failed_setup=None, optional_scenario_availability={})
+    env._detect_image_family(context)
+    scenario = MagicMock(
+        tags=["health", "uupd", "skip_common_composed"],
+        effective_tags=["health", "uupd", "skip_common_composed"],
+    )
+    with patch("tests.shared.quarantine.skip_quarantine", return_value=False):
+        env.before_scenario(context, scenario)
+    assert scenario.skip.called is expected_skip
 
 
 @pytest.mark.parametrize(

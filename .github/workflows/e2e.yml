@@ -27,7 +27,7 @@ on:
         required: false
       suites:
         description: >-
-          Comma-separated suites: smoke,developer,dx,software,vanilla-gnome,bazzite,common,lifecycle,installer,kde-smoke,hardware,nvidia,security.
+          Comma-separated suites: smoke,developer,dx,software,vanilla-gnome,bazzite,common,lifecycle,installer,kde-smoke,chairlift,hardware,nvidia,security.
           hardware, nvidia and security are hardware-oriented groups; when a
           selected suite's every scenario is @hardware_blocked (no matching VM
           hardware), the run is reported as blocked with the #706 reason and
@@ -38,7 +38,7 @@ on:
         description: >
           Compose the suites' test software as a derived container layer
           (FROM the target image) pushed to
-          ghcr.io/<owner>/testsuite-e2e:run-<run-id>, and boot that composed
+          ghcr.io/<owner>/testsuite-e2e:run-<run-id>-<slug>, and boot that composed
           image instead of the raw one. Avoids runtime rpm-ostree layering,
           which fails on images shipping rpm-ostreed.conf LockLayering=true
           (projectbluefin/bluefin-lts#492). Set to false — or set the
@@ -177,12 +177,13 @@ jobs:
           sparse-checkout: |
             container/e2e-overlay
             scripts/compose-e2e-image.sh
+            scripts/image_slug.py
           sparse-checkout-cone-mode: false
 
       - name: Log in to GHCR
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | \
-            sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+            sudo podman login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
 
       - name: Build and push composed image
         id: build
@@ -191,7 +192,8 @@ jobs:
           BASE_IMAGE: ${{ inputs.image }}
         run: |
           OWNER="${GITHUB_REPOSITORY_OWNER,,}"
-          COMPOSED_REF="ghcr.io/${OWNER}/testsuite-e2e:run-${GITHUB_RUN_ID}"
+          SLUG=$(python3 scripts/image_slug.py "${BASE_IMAGE}")
+          COMPOSED_REF="ghcr.io/${OWNER}/testsuite-e2e:run-${GITHUB_RUN_ID}-${SLUG}"
           chmod +x scripts/compose-e2e-image.sh
           scripts/compose-e2e-image.sh "${BASE_IMAGE}" "${COMPOSED_REF}"
           echo "image=${COMPOSED_REF}" >> "$GITHUB_OUTPUT"
@@ -200,8 +202,8 @@ jobs:
         id: publish
         run: |
           if [[ "${{ steps.build.outcome }}" == "success" ]]; then
-            echo "image=${{ steps.build.outputs.image }}" >> "$GITHUB_OUTPUT"
-            echo "Composed image: ${{ steps.build.outputs.image }}"
+            echo "image=${{ steps.build.outputs.pinned_image || steps.build.outputs.image }}" >> "$GITHUB_OUTPUT"
+            echo "Composed image: ${{ steps.build.outputs.pinned_image || steps.build.outputs.image }}"
           else
             echo "image=" >> "$GITHUB_OUTPUT"
             echo "::warning::E2E image compose failed — suite jobs will fall back to the raw image and the legacy runtime-install path."
@@ -325,8 +327,9 @@ jobs:
       # flatpak-preinstall.service is masked in KERNEL_ARGS, so Bluefin-family GUI
       # suites must preload any explicitly-tested Flatpaks after SSH comes up.
       # Cache a small user Flatpak repo on the runner, then inject and deploy it in-VM.
+      # chairlift is left out: it tests the image exactly as it boots, nothing added (#1326).
       - name: Restore Flatpak download cache
-        if: ${{ (contains(inputs.image, '/bluefin') || contains(inputs.image, '/utah')) && steps.shard.outputs.suite_dir != 'common' && steps.shard.outputs.suite_dir != 'lifecycle' }}
+        if: ${{ (contains(inputs.image, '/bluefin') || contains(inputs.image, '/utah') || contains(inputs.image, 'dakota')) && steps.shard.outputs.suite_dir != 'lifecycle' && steps.shard.outputs.suite_dir != 'chairlift' }}
         id: flatpak-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -336,7 +339,7 @@ jobs:
             flatpak-home-${{ runner.os }}-
 
       - name: Prime Flatpak download cache
-        if: ${{ (contains(inputs.image, '/bluefin') || contains(inputs.image, '/utah')) && steps.shard.outputs.suite_dir != 'common' && steps.shard.outputs.suite_dir != 'lifecycle' && steps.flatpak-cache.outputs.cache-hit != 'true' }}
+        if: ${{ (contains(inputs.image, '/bluefin') || contains(inputs.image, '/utah') || contains(inputs.image, 'dakota')) && steps.shard.outputs.suite_dir != 'lifecycle' && steps.shard.outputs.suite_dir != 'chairlift' && steps.flatpak-cache.outputs.cache-hit != 'true' }}
         run: |
           sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends flatpak
@@ -358,7 +361,7 @@ jobs:
             flathub "${APPS[@]}"
 
       - name: Free disk space
-        uses: projectbluefin/actions/bootc-build/setup-runner@73eb71a1b99a24b984d997ed6048120be5bf8936 # v1
+        uses: projectbluefin/actions/bootc-build/setup-runner@77f7875f1b510aa8b1c8c9e1df3ed2fa4cb41153 # v1
         with:
           update-podman: "false"
           # Installed through setup-runner's verified apt cache, so a warm
@@ -380,7 +383,7 @@ jobs:
           # (fresh packages default to private) — authenticate before pulling.
           if [[ -n "${COMPOSED_IMAGE}" ]]; then
             echo "${{ secrets.GITHUB_TOKEN }}" | \
-              sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+              sudo podman login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
           fi
           sudo podman pull "${IMAGE}" &
           PULL_PID=$!
@@ -688,6 +691,16 @@ jobs:
           if [[ "${COMPOSEFS}" == "true" ]]; then
             KERNEL_ARGS="${KERNEL_ARGS} systemd.mask=uupd.timer systemd.mask=uupd.service"
           fi
+          # chairlift suite only (#1326): Control Center (ChairLift) is a
+          # Homebrew cask that brew-preinstall.service installs at the first
+          # graphical login, and that user unit only runs once
+          # brew-setup.service has unpacked Homebrew. So this suite boots with
+          # that one mask lifted and lets the image install the app the way a
+          # real first login does. Every other suite keeps the argument list
+          # above exactly as it was.
+          if [[ "${SUITE_DIR}" == "chairlift" ]]; then
+            KERNEL_ARGS="${KERNEL_ARGS/systemd.mask=brew-setup.service /}"
+          fi
           # Enforcing mode is the default (inputs.selinux_enforcing); passing
           # false falls back to the legacy SELinux-off boot.
           if [[ "${SELINUX_ENFORCING}" != "true" ]]; then
@@ -764,6 +777,21 @@ jobs:
           # bootc may deploy with a different checksum than what `ls|head-1`
           # returns, so we iterate to ensure the booted deployment gets set up.
           BFT_UID=1001
+          # chairlift suite only (#1326): a throwaway password for the test
+          # user. Every Control Center admin action is auth_admin_keep, so
+          # its polkit prompt needs a real password. The suite answers that
+          # prompt with pkttyagent, as ChairLift's own Docker test does; no
+          # polkit rule is written and nothing is authorized without the
+          # prompt. The password is generated per run and masked in the log.
+          # Only its hash goes into the guest's shadow file, and only
+          # bluefin-test can read the plain text (written further down). No
+          # other suite gets a password: their shadow field stays '*'.
+          if [[ "${SUITE_DIR}" == "chairlift" ]]; then
+            CHAIRLIFT_PW="$(openssl rand -hex 16)"
+            echo "::add-mask::${CHAIRLIFT_PW}"
+            CHAIRLIFT_PW_HASH="$(printf '%s' "${CHAIRLIFT_PW}" | openssl passwd -6 -stdin)"
+            echo "::add-mask::${CHAIRLIFT_PW_HASH}"
+          fi
           for DEP in $(sudo find "${STATEROOT}/deploy" \
               -maxdepth 1 -mindepth 1 -type d 2>/dev/null); do
             # CI VMs are not users: opt out of the daily countme ping
@@ -793,6 +821,27 @@ jobs:
               # ublue-user-setup.service fails. Appends to the member list,
               # with a comma when wheel already has members.
               sudo sed -i -E '/^wheel:/{s/([^:])$/\1,bluefin-test/;s/:$/:bluefin-test/}' "${DEP}/etc/group"
+            fi
+
+            # chairlift suite only (#1326): see CHAIRLIFT_PW above.
+            # sed and grep -q, never tee, so the hash is not echoed to the log.
+            if [[ "${SUITE_DIR}" == "chairlift" ]]; then
+              sudo sed -i -E "s|^bluefin-test:[^:]*:|bluefin-test:${CHAIRLIFT_PW_HASH}:|" "${DEP}/etc/shadow"
+              if ! sudo grep -q '^bluefin-test:\$6\$' "${DEP}/etc/shadow"; then
+                echo "::error title=chairlift password not set::the guest shadow file has no sha512 hash for bluefin-test"
+                exit 1
+              fi
+              # This drop-in is the one place this VM differs from what a
+              # real first user gets. brew-setup.service hands the Homebrew
+              # folder to uid 1000, the first account of a real install. The
+              # test user is uid 1001, and brew-preinstall.service runs as
+              # the session user, so without this it cannot write the folder
+              # and the cask never installs. Making bluefin-test the first
+              # account instead would change every suite (#1326).
+              sudo mkdir -p "${DEP}/etc/systemd/system/brew-setup.service.d"
+              printf '[Service]\nExecStartPost=/usr/bin/chown -R %d:%d /home/linuxbrew\n' \
+                "${BFT_UID}" "${BFT_UID}" | \
+                sudo tee "${DEP}/etc/systemd/system/brew-setup.service.d/10-ci-test-user.conf" > /dev/null
             fi
 
             # sshd drop-in: named 00- so it sorts BEFORE 20-systemd-userdb.conf.
@@ -912,6 +961,17 @@ jobs:
                 }
             }
           EXTEOF
+          fi
+
+          # chairlift suite only (#1326): the plain text of the throwaway
+          # password, read inside the guest by the suite's polkit agent
+          # (tests/chairlift/polkit_tty_agent.py). The chown below gives it
+          # to bluefin-test; mode 600 keeps it to that user.
+          if [[ "${SUITE_DIR}" == "chairlift" ]]; then
+            sudo install -d -m 0700 "${VAR}/home/bluefin-test/.config/testsuite"
+            printf '%s\n' "${CHAIRLIFT_PW}" | \
+              sudo tee "${VAR}/home/bluefin-test/.config/testsuite/chairlift-admin-password" > /dev/null
+            sudo chmod 600 "${VAR}/home/bluefin-test/.config/testsuite/chairlift-admin-password"
           fi
 
           sudo chown -R "${BFT_UID}:${BFT_UID}" "${VAR}/home/bluefin-test"
@@ -1150,7 +1210,7 @@ jobs:
           echo "${BOOT_TIME}" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
       - name: Install cached Flatpaks in VM
-        if: ${{ (contains(inputs.image, '/bluefin') || contains(inputs.image, '/utah')) && steps.shard.outputs.suite_dir != 'common' && steps.shard.outputs.suite_dir != 'lifecycle' }}
+        if: ${{ (contains(inputs.image, '/bluefin') || contains(inputs.image, '/utah') || contains(inputs.image, 'dakota')) && steps.shard.outputs.suite_dir != 'lifecycle' && steps.shard.outputs.suite_dir != 'chairlift' }}
         run: |
           SSH_COMMON="-i /tmp/vm_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ControlMaster=auto -o ControlPersist=600 -o ControlPath=/tmp/ssh-ctrl-%C -o ConnectTimeout=3"
           CACHE_ROOT="${GITHUB_WORKSPACE}/.flatpak-cache-home/.local/share"
@@ -1572,7 +1632,12 @@ jobs:
             apt-get update -qq
             apt-get install -y -qq build-essential meson ninja-build pkg-config \
               libglib2.0-dev libwayland-dev wayland-protocols libcairo2-dev libpng-dev git
-            git clone --quiet --depth 1 --branch 0.0.11 https://gitlab.gnome.org/ofourdan/gnome-ponytail-daemon.git /src && test \"\$(git -C /src rev-parse HEAD)\" = 72f222d912de8105208f6faa865b71480c189924 || exit 1
+            for attempt in 1 2 3; do
+              git clone --quiet --depth 1 --branch 0.0.11 https://gitlab.gnome.org/ofourdan/gnome-ponytail-daemon.git /src && test \"\$(git -C /src rev-parse HEAD)\" = 72f222d912de8105208f6faa865b71480c189924 && break
+              rm -rf /src
+              [ \"\$attempt\" = 3 ] && exit 1
+              sleep 15
+            done
             # systemd dep is only used to find systemduserunitdir; we provide it directly
             sed -i \"s/dependency('systemd')/dependency('systemd', required: false)/\" /src/meson.build
             meson setup /src/build /src --prefix=/usr -Dsystemd_user_unit_dir=/usr/lib/systemd/user -Dponytail_python=false
@@ -1580,7 +1645,12 @@ jobs:
             cp /src/build/src/gnome-ponytail-daemon /out/
             # Build wayland-protocols >=1.37 from source (bookworm ships 1.31,
             # grim 1.4+ needs 1.37 for ext-image-copy-capture-v1).
-            git clone --quiet --depth 1 --branch 1.37 https://gitlab.freedesktop.org/wayland/wayland-protocols.git /wp && test \"\$(git -C /wp rev-parse HEAD)\" = 4878e025a5fb95d8d14a05088974af60cbafebd0 || exit 1
+            for attempt in 1 2 3; do
+              git clone --quiet --depth 1 --branch 1.37 https://gitlab.freedesktop.org/wayland/wayland-protocols.git /wp && test \"\$(git -C /wp rev-parse HEAD)\" = 4878e025a5fb95d8d14a05088974af60cbafebd0 && break
+              rm -rf /wp
+              [ \"\$attempt\" = 3 ] && exit 1
+              sleep 15
+            done
             meson setup /wp/build /wp --prefix=/usr
             ninja -C /wp/build install
             # Build grim (uses ext-image-copy-capture-v1, supported by mutter 47+)
@@ -2068,13 +2138,16 @@ jobs:
         id: upload-screenshot
         continue-on-error: true
         run: |
-          # Push the screenshot as an OCI artifact so any workflow
-          # in the org can pull it with: oras pull ghcr.io/projectbluefin/testsuite/desktop-screenshot:latest
+          # Push the screenshot as an OCI artifact. No bare :latest tag is pushed;
+          # pull :<image-slug>-<suite>-latest (per image) or :<suite>-latest (shared).
+          # <suite> is SCREENSHOT_SUITE, the parent suite for sharded runs
+          # (suite=smoke-a pushes :<image-slug>-smoke-latest).
 
-          echo "${{ github.token }}" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+          echo "${{ github.token }}" | oras login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
 
           SHORT_SHA="${GITHUB_SHA::8}"
-          # Tag with short SHA (immutable) and suite-stable tag.
+          # Short-SHA and suite tags are shared: reruns, other images and other
+          # suites running this commit overwrite them, last writer wins.
           oras push "${SCREENSHOT_IMAGE}:${SHORT_SHA}" \
             --annotation "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --annotation "org.opencontainers.image.revision=${GITHUB_SHA}" \
@@ -2155,7 +2228,7 @@ jobs:
           untested = counts['untested']
           other   = counts['other']
           total   = sum(counts.values())
-          suite   = os.environ.get('SUITE', 'smoke')
+          suite = os.environ.get('SUITE', 'smoke')
           # ✅ only when every scenario passed or was intentionally skipped;
           # ❌ on any failure; ⚠️ for undefined/untested/errored runs.
           icon    = summary_icon(counts)
@@ -2194,19 +2267,29 @@ jobs:
                       if err:
                         lines.append(f"    <pre>{err}</pre>")
 
-          # Desktop screenshot — pushed to GHCR, pull with oras from any org workflow
+          # Desktop screenshot — pushed to GHCR, pull with oras from any org workflow.
+          # Every published tag is shared and last-writer-wins; no bare :latest tag exists.
           screenshot_ref = os.environ.get('SCREENSHOT_REF', '').strip()
           screenshot_suite_tag = os.environ.get('SCREENSHOT_SUITE_TAG', '').strip()
           screenshot_image = os.environ.get('SCREENSHOT_IMAGE', '').strip()
+          slug = os.environ.get('SCREENSHOT_IMAGE_SLUG', '').strip()
+          if not slug:
+            from scripts.image_slug import get_image_slug
+            slug = get_image_slug(os.environ.get('BASE_IMAGE', ''))
+          # Tags are pushed with SCREENSHOT_SUITE, the parent suite for sharded
+          # runs (suite=smoke-a pushes :<slug>-smoke-latest), so pull that name.
+          screenshot_suite = os.environ.get('SCREENSHOT_SUITE') or suite
           if screenshot_ref:
             lines += [
               '',
               '### 🖥️ Desktop Screenshot',
               '',
               f'```sh',
-              f'# Suite-stable tag (recommended):',
+              f'# Per-image tag (preferred; still last writer wins for concurrent runs):',
+              f'oras pull {screenshot_image}:{slug}-{screenshot_suite}-latest',
+              f'# Suite tag (shared by every image running this suite; last writer wins):',
               f'oras pull {screenshot_suite_tag}',
-              f'# Immutable (this run):',
+              f'# Tag for this commit (shared by every image, suite and rerun of this commit; last writer wins):',
               f'oras pull {screenshot_ref}',
               f'```',
               '',
@@ -2215,16 +2298,11 @@ jobs:
             ]
 
           # gh-pages stable URL
-          slug = os.environ.get('SCREENSHOT_IMAGE_SLUG', '').strip()
-          if not slug:
-            from scripts.image_slug import get_image_slug
-            slug = get_image_slug(os.environ.get('BASE_IMAGE', ''))
-          suite = os.environ.get('SUITE', 'smoke')
-          gh_pages_url = f'https://projectbluefin.github.io/testsuite/screenshots/{slug}-{suite}-latest.png'
+          gh_pages_url = f'https://projectbluefin.github.io/testsuite/screenshots/{slug}-{screenshot_suite}-latest.png'
           lines += [
             '',
             '### Desktop Screenshot (gh-pages)',
-            f'![{slug} {suite}]({gh_pages_url})',
+            f'![{slug} {screenshot_suite}]({gh_pages_url})',
             '_Note: URL updates after the publish-to-pages workflow completes (~1 min after this job)_',
           ]
 
@@ -2333,17 +2411,22 @@ jobs:
            env.SUITE_DIR == 'smoke' || env.SUITE_DIR == 'developer' ||
            env.SUITE_DIR == 'dx' || env.SUITE_DIR == 'software' ||
            env.SUITE_DIR == 'vanilla-gnome' || env.SUITE_DIR == 'bazzite' ||
-           env.SUITE_DIR == 'common') &&
+           env.SUITE_DIR == 'common' || env.SUITE_DIR == 'chairlift') &&
           steps.run.outputs.behave_rc == '0'
         env:
           # Through env, not inline: the reason embeds strings read from the
           # image under test (plasmashell --version, /etc/os-release).
           SKIP_REASON: ${{ steps.kde_webdriver.outputs.skip_reason }}
         run: |
-          # smoke-firefox skips its only scenario on images that ship Firefox
-          # only as a Flatpak (#924); an all-skipped run is a pass there.
-          ALLOW=()
-          if [[ "${SUITE}" == "smoke-firefox" ]]; then
+          # smoke-firefox skips its only scenario on Flatpak-only-Firefox images
+          # (#924); an all-skipped run is a pass there. The dx suite skips every
+          # scenario on a non-developer-edition image (each is @dx_only), so an
+          # all-skip is a graceful pass there too. On a -dx image the scenarios
+          # must run (#1401 acceptance), so a full skip means detection
+          # regressed and must not be passed as green.
+          img_name="${BASE_IMAGE##*/}"; img_name="${img_name%%[:@]*}"
+          if [[ "${SUITE}" == "smoke-firefox" ]] ||
+             { [[ "${SUITE}" == "dx" ]] && [[ ! "${img_name}" == *-dx ]]; }; then
             ALLOW=(--allow-all-skipped)
           fi
           python3 scripts/assert_passed.py results/results.json \
@@ -2354,16 +2437,21 @@ jobs:
       # blocked result; fail the job here so the block is loud, never silent.
       - name: Fail blocked hardware-only suite
         if: steps.run.outputs.suite_blocked == 'true'
+        env:
+          REQUESTED_SUITES: ${{ inputs.suites }}
         run: |
-          echo "::error::Suite '${{ inputs.suites }}' is blocked: every scenario requires hardware the CI VM lacks (see https://github.com/projectbluefin/testsuite/issues/706). This is a hardware gap, not a test failure."
+          echo "::error::Suite '${REQUESTED_SUITES}' is blocked: every scenario requires hardware the CI VM lacks (see https://github.com/projectbluefin/testsuite/issues/706). This is a hardware gap, not a test failure."
           exit 1
 
       - name: Write e2e metadata
         if: always()
+        env:
+          METADATA_IMAGE: ${{ inputs.image }}
+          METADATA_SUITE: ${{ matrix.suite }}
         run: |
           mkdir -p meta
           printf '{"image":"%s","suite":"%s","conclusion":"%s"}\n' \
-            "${{ inputs.image }}" "${{ matrix.suite }}" "${{ job.status }}" \
+            "${METADATA_IMAGE}" "${METADATA_SUITE}" "${{ job.status }}" \
             > meta/e2e-metadata.json
 
       - name: Upload e2e metadata

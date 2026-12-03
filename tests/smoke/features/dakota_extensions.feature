@@ -5,9 +5,8 @@ Feature: Dakota GNOME Shell extension presence and configuration
   that default desktop extensions are in ENABLED state, that personal integrations
   are present and valid, and that dconf schema overrides match the shipped specification.
   The default-enabled set is @dakota_family: Utah enables the same set
-  (projectbluefin/utah#1252). The installed-only checks name Dakota's
-  shipped UUIDs and stay @dakota_only, except bling's Sync Folder toggle,
-  which Utah ships with the same start-stop-only default.
+  (projectbluefin/utah#1252). Utah also installs the same opt-in
+  extensions, so the installed-only checks run on both images too.
 
   # ---------------------------------------------------------------------------
   # Default-enabled extensions (from disable-ext-validator.bst)
@@ -45,6 +44,8 @@ Feature: Dakota GNOME Shell extension presence and configuration
     * GNOME extension "custom-command-list@storageb.github.com" is enabled
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/menuoptions-setting" has value "2"
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/menuicon-setting" has value "'ublue-logo-symbolic'"
+    * Dconf path "/org/gnome/shell/extensions/custom-command-list/menulocation-setting" has value "1"
+    * Dconf path "/org/gnome/shell/extensions/custom-command-list/command-order" has value "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]"
 
   @dakota_family @extensions
   Scenario: Dash to Dock extension is enabled on Dakota
@@ -80,18 +81,18 @@ Feature: Dakota GNOME Shell extension presence and configuration
 
   # Dakota shipped it as power-status-color@local, a pre-split bluefin-bling
   # pin, until projectbluefin/dakota#1876 moved it to @projectbluefin.io.
-  @dakota_only @extensions
-  Scenario: Power status color extension is installed on Dakota
+  @dakota_family @extensions
+  Scenario: Power status color extension is installed on Dakota-family images
     * GNOME Shell is accessible via AT-SPI
     * GNOME extension "power-status-color@projectbluefin.io" is installed
 
-  @dakota_only @extensions
-  Scenario: Quick Settings audio device hider is installed on Dakota
+  @dakota_family @extensions
+  Scenario: Quick Settings audio device hider is installed on Dakota-family images
     * GNOME Shell is accessible via AT-SPI
     * GNOME extension "quicksettings-audio-devices-hider@marcinjahn.com" is installed
 
-  @dakota_only @extensions
-  Scenario: Quick Settings audio device renamer is installed on Dakota
+  @dakota_family @extensions
+  Scenario: Quick Settings audio device renamer is installed on Dakota-family images
     * GNOME Shell is accessible via AT-SPI
     * GNOME extension "quicksettings-audio-devices-renamer@marcinjahn.com" is installed
 
@@ -101,7 +102,7 @@ Feature: Dakota GNOME Shell extension presence and configuration
     * GNOME extension "syncthing-toggle@projectbluefin.io" is installed
     * Dconf path "/org/gnome/shell/extensions/syncthing-toggle/start-stop-only" has value "true"
 
-  @dakota_only @extensions
-  Scenario: Tailscale Quick Settings extension is installed on Dakota
+  @dakota_family @extensions
+  Scenario: Tailscale Quick Settings extension is installed on Dakota-family images
     * GNOME Shell is accessible via AT-SPI
     * GNOME extension "tailscale-gnome-qs@tailscale-qs.github.io" is installed

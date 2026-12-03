@@ -32,7 +32,7 @@ cat docs/qa-review.md                  # current coverage baseline
 - [ ] `behave --dry-run` passes (visible in `pr-validate.yml` CI job)
 
 ### Documentation
-- [ ] If scenario count changed: `docs/skills/test-authoring/suite-map/SKILL.md` and `docs/qa-review.md` both updated
+- [ ] If scenario count changed: the PR leaves the generated coverage snapshot in `docs/skills/test-authoring/suite-map/SKILL.md` and the recount line in `docs/qa-review.md` unchanged (they are refreshed in their own PR)
 - [ ] If new pattern discovered: relevant skill doc (`docs/skills/*.md`) updated
 - [ ] PR description includes Evidence section (what ran, what passed)
 

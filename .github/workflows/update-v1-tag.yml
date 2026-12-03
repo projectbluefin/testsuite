@@ -15,6 +15,13 @@
 # come from the image or the VM, so scripts/v1_gate_preexisting.py files each
 # one as an issue for the hive to quarantine or fix (#1143, #1153).
 #
+# Extension validation gets the same treatment (#1506): when a candidate
+# profile fails, extension-validation.yml runs it again with the tests at v1
+# on the same GNOME OS build, and scripts/v1_gate_extension_compare.py moves
+# v1 only if every mandatory scenario that did not pass also did not pass at
+# v1. A pre-existing extension or GNOME OS failure is recorded in the run
+# summary and does not hold v1.
+#
 # The range starts at v1, not at the push's previous commit: if a newer push
 # cancels a gated run, the next run still covers the cancelled change.
 #
@@ -225,16 +232,44 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One entry per profile extension-validation.yml supports.
+        # Only profiles with a recorded green run. SJC Gold and Stock Market
+        # are dispatchable, but they have none yet, and SJC Gold's success
+        # scenarios need the upstream formatDecimal fix (#1498, #1512).
         profile: [just-perfection]
     uses: ./.github/workflows/extension-validation.yml
     with:
       profile: ${{ matrix.profile }}
       test_ref: ${{ needs.plan.outputs.sha }}
 
+  # A failed profile runs again with the tests at v1 on the same GNOME OS
+  # build. If it fails there too, the extension or the image is at fault, not
+  # the merged change, so the failure must not hold v1 (#1506).
+  baseline_extensions:
+    name: Extension validation at v1 (${{ matrix.profile }})
+    needs: [plan, extensions]
+    if: >-
+      always() && !cancelled() &&
+      needs.plan.outputs.extensions == 'true' &&
+      needs.extensions.result == 'failure' &&
+      needs.plan.outputs.previous != ''
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Only profiles with a recorded green run. SJC Gold and Stock Market
+        # are dispatchable, but they have none yet, and SJC Gold's success
+        # scenarios need the upstream formatDecimal fix (#1498, #1512).
+        profile: [just-perfection]
+    uses: ./.github/workflows/extension-validation.yml
+    with:
+      profile: ${{ matrix.profile }}
+      test_ref: ${{ needs.plan.outputs.previous }}
+      artifact_suffix: -v1
+
   publish:
     name: Move or hold v1
-    needs: [plan, gate, baseline, canary, extensions]
+    needs: [plan, gate, baseline, canary, extensions, baseline_extensions]
     if: >-
       always() && !cancelled() &&
       needs.plan.result == 'success' && needs.plan.outputs.action != 'none'
@@ -257,6 +292,7 @@ jobs:
       CANARY_RESULT: ${{ needs.canary.result }}
       EXTENSIONS: ${{ needs.plan.outputs.extensions }}
       EXTENSIONS_RESULT: ${{ needs.extensions.result }}
+      EXTENSIONS_BASELINE_RESULT: ${{ needs.baseline_extensions.result }}
       SUITES: ${{ needs.plan.outputs.suites }}
       UNGATED: ${{ needs.plan.outputs.ungated }}
       REASON: ${{ needs.plan.outputs.reason }}
@@ -268,13 +304,19 @@ jobs:
       HELD_TITLE: v1 tag held by the post-merge VM gate
     steps:
       - name: Checkout the comparison script
-        if: env.GATE_RESULT == 'failure' && (env.BASELINE_RESULT == 'success' || env.BASELINE_RESULT == 'failure')
+        if: >-
+          (env.GATE_RESULT == 'failure' && (env.BASELINE_RESULT == 'success' || env.BASELINE_RESULT == 'failure')) ||
+          (env.EXTENSIONS == 'true' && env.EXTENSIONS_RESULT == 'failure' &&
+           (env.EXTENSIONS_BASELINE_RESULT == 'success' || env.EXTENSIONS_BASELINE_RESULT == 'failure'))
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
           sparse-checkout: |
+            scripts/e2e_summary.py
+            scripts/extension_validation.py
             scripts/v1_gate_compare.py
+            scripts/v1_gate_extension_compare.py
             scripts/v1_gate_preexisting.py
           sparse-checkout-cone-mode: false
 
@@ -294,10 +336,33 @@ jobs:
             --summary compare.md --preexisting preexisting.json | tee -a "$GITHUB_OUTPUT"
           cat compare.md >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Download extension validation results
+        if: >-
+          env.EXTENSIONS == 'true' && env.EXTENSIONS_RESULT == 'failure' &&
+          (env.EXTENSIONS_BASELINE_RESULT == 'success' || env.EXTENSIONS_BASELINE_RESULT == 'failure')
+        # A missing upload must still reach the hold, not fail the run early.
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: extension-validation-*
+          path: extension-artifacts
+
+      - name: Compare extension validation with v1
+        id: compare_extensions
+        if: >-
+          env.EXTENSIONS == 'true' && env.EXTENSIONS_RESULT == 'failure' &&
+          (env.EXTENSIONS_BASELINE_RESULT == 'success' || env.EXTENSIONS_BASELINE_RESULT == 'failure')
+        run: |
+          set -euo pipefail
+          python3 scripts/v1_gate_extension_compare.py extension-artifacts \
+            --summary extension-compare.md | tee -a "$GITHUB_OUTPUT"
+          cat extension-compare.md >> "$GITHUB_STEP_SUMMARY"
+
       - name: Move or hold v1
         env:
           COMPARE: ${{ steps.compare.outputs.verdict }}
           INFRA: ${{ steps.compare.outputs.infrastructure }}
+          EXTENSION_COMPARE: ${{ steps.compare_extensions.outputs.verdict }}
         run: |
           set -euo pipefail
           HELD=$(gh issue list --state open --search "\"${HELD_TITLE}\" in:title" \
@@ -312,10 +377,22 @@ jobs:
           fi
           EXTENSIONS="${EXTENSIONS:-false}"
           EXTENSIONS_RESULT="${EXTENSIONS_RESULT:-skipped}"
+          EXTENSIONS_BASELINE_RESULT="${EXTENSIONS_BASELINE_RESULT:-skipped}"
+          EXTENSION_COMPARE="${EXTENSION_COMPARE:-}"
+          EXTENSIONS_FAILED=no
           if [ "${EXTENSIONS}" = "true" ] && [ "${EXTENSIONS_RESULT}" != "success" ]; then
-            CANARY_FAILED=yes
+            EXTENSIONS_FAILED=yes
+          fi
+          # A failure that also fails with the tests at v1 comes from the
+          # extension or the GNOME OS build, not the merged change (#1506).
+          EXTENSIONS_EXPLAINED=no
+          if [ "${EXTENSIONS_FAILED}" = "yes" ] && [ "${EXTENSION_COMPARE}" = "move" ]; then
+            EXTENSIONS_EXPLAINED=yes
+            REASON="${REASON}; extension validation also fails with the tests at v1 (see the comparison in this run's summary)"
           fi
           if [ "${CANARY_FAILED}" = "yes" ]; then
+            MOVE=no
+          elif [ "${EXTENSIONS_FAILED}" = "yes" ] && [ "${EXTENSIONS_EXPLAINED}" = "no" ]; then
             MOVE=no
           elif [ "${ACTION}" = "move" ] || [ "${ACTION}" = "canary" ] || { [ "${ACTION}" = "gate" ] && [ "${GATE_RESULT}" = "success" ]; }; then
             :
@@ -338,7 +415,8 @@ jobs:
               if [ -n "${IMAGE}" ]; then echo; echo "Booted \`${SUITES}\` on \`${IMAGE}\`."; fi
               if [ -n "${UNGATED}" ]; then echo; echo "Not booted (no second image yet, #706): \`${UNGATED}\`."; fi
               if [ "${CANARY}" = "true" ]; then echo; echo "GNOME OS desktop canary passed (gnome-e2e action change)."; fi
-              if [ "${EXTENSIONS}" = "true" ]; then echo; echo "Extension validation passed (extension-staging change)."; fi
+              if [ "${EXTENSIONS}" = "true" ] && [ "${EXTENSIONS_RESULT}" = "success" ]; then echo; echo "Extension validation passed (extension-staging change)."; fi
+              if [ "${EXTENSIONS_EXPLAINED}" = "yes" ]; then echo; echo "Extension validation also failed with the tests at v1 (${PREVIOUS}), so the merged change is not the cause."; fi
               if [ -n "${FORCE_REASON}" ]; then echo; echo "Forced by @${ACTOR}: ${FORCE_REASON}"; fi
             } >> "$GITHUB_STEP_SUMMARY"
             if [ -n "${HELD}" ]; then
@@ -348,7 +426,9 @@ jobs:
           fi
 
           if [ "${CANARY_FAILED}" = "yes" ]; then
-            WHY="a GNOME OS run for the gnome-e2e action lane did not pass (canary: ${CANARY_RESULT}; extension validation: ${EXTENSIONS_RESULT}; e2e.yml: ${GATE_RESULT:-not run})"
+            WHY="the GNOME OS desktop canary did not pass (canary: ${CANARY_RESULT}; e2e.yml: ${GATE_RESULT:-not run})"
+          elif [ "${EXTENSIONS_FAILED}" = "yes" ]; then
+            WHY="extension validation did not pass and v1 does not explain it (extension validation: ${EXTENSIONS_RESULT}; baseline at v1: ${EXTENSIONS_BASELINE_RESULT:-not run}; canary: ${CANARY_RESULT}; e2e.yml: ${GATE_RESULT:-not run})"
           elif [ "${ACTION}" = "gate" ] && [ -s compare.md ]; then
             WHY="the VM gate found failures v1 does not explain (suites: ${SUITES}; image: ${IMAGE}). $(sed -n '/^\*\*Not explained by v1:\*\*/,/^$/p' compare.md | { grep -E '^- ' || true; } | head -20 | tr '\n' ' ')"
           elif [ "${ACTION}" = "gate" ]; then

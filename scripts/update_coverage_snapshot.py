@@ -17,6 +17,13 @@ Rewrites the content between the ``<!-- coverage-snapshot:start -->`` and
 ``<!-- coverage-snapshot:end -->`` markers in the suite-map skill. With
 ``--check`` it exits non-zero if the committed table is stale, so CI can
 enforce regeneration instead of manual edits.
+
+Pull requests that change scenarios leave the block alone; the counts are
+refreshed in their own pull request. ``--check --base-file PATH`` supports
+that: ``PATH`` is the suite-map file as it is on the base branch, and when the
+block is byte-for-byte the same in both, the check passes without comparing
+the block to the feature files. A pull request that does change the block
+must still leave it exactly as this script writes it.
 """
 
 from __future__ import annotations
@@ -38,12 +45,12 @@ SCENARIO_RE = re.compile(r"^\s*(?:Scenario|Scenario Outline)\s*:")
 # edited by humans, and only when a suite's *purpose* changes (rarely).
 SUITE_NOTES: dict[str, str] = {
     "gnomeos-canary": "Dispatch-only native GNOME OS input/AT-SPI baseline; no candidate extensions; strict result + process gate",
-    "smoke": "39 `@pending` flatpak-permission audits blocked on CI never seeding system Flatpaks; MIME handler coverage (Firefox/Papers/Loupe/Text Editor/video); GNOME accessibility (AT-SPI daemon, high-contrast toggle, a11y panel); display fractional/integer scaling via Mutter DisplayConfig; Bluefin desktop identity (Wayland, hardware accel, Dash to Dock); GNOME regression guards in gnome_regression.feature; Dakota sudo-rs privilege and PAM checks",
+    "smoke": "39 `@pending` flatpak-permission audits blocked on CI never seeding system Flatpaks; MIME handler coverage (Firefox/Papers/Loupe/Text Editor/video); GNOME accessibility (AT-SPI daemon, high-contrast toggle, a11y panel); display fractional/integer scaling via Mutter DisplayConfig; Bluefin desktop identity (Wayland, hardware accel, Dash to Dock); GNOME regression guards in gnome_regression.feature; Dakota/Utah sudo-rs privilege and PAM checks",
     "developer": "6 brew + 6 ptyxis now `@pending`: `brew-setup.service` masked in CI (#487) and the ptyxis AT-SPI restart issue (#368)",
     "software": "Bazaar GUI (`@bazaar_ui`: launch, view content per tab, typed search with a visible result, Ctrl+Q quit) + CLI presence/info/remote + config YAML parse (non-empty mappings; empty dir fails) active on images that carry Bazaar; CLI (Flathub remote + permissions DB) active on all images; Flatpak per-app permission management active on all images; FlatPark remote + Compass (`org.tunaos.compass`) system install/permission/export/uninstall lifecycle active (x86_64 only) and the shipped `compass@tunaos.org` default gated on the image enabling it (#1073); upstream GNOME Software scenarios are `@future` (#847)",
     "common": "Signing assertions `@future` pending the ublue-os→projectbluefin policy migration; flatpak model/state and dconf defaults `@pending` on CI infra (#838); Flatpak model + state; XDG portal health + integration; container runtime (podman); polkit rules; shell env + sourcing; system scripts; ujust recipes; GSettings/dconf defaults; immutable OS integrity; desktop entries; signing assertions; Dakota `ujust --choose` regression guard active (`@dakota_only`); `ujust report` is `@pending` on #706 until a Dakota lab run validates the mocked submit flow",
     "vanilla-gnome": "Baseline GNOME Shell parity check; runs on any GNOME image; org.gnome.desktop.a11y.interface reduced-motion + keyboard-focus-visible-timeout gsettings round-trips (@requires_gnome_51, skip on GNOME <= 50 via runtime Shell version probe)",
-    "extensions": "Four Hive extension lifecycle/rendering profiles (just-perfection, sjc-gold, shade-inactive-windows, stock-market); guest-only Behave in a disposable GNOME OS session; the GNOME OS guest lane (#908), exact-package staging (`.github/workflows/extension-validation.yml`) and the strict result gate (`scripts/extension_validation.py`) are live, but only Just Perfection has a green run so far; the network widgets (SJC Gold, Stock Market) still wait on the deterministic HTTPS fixtures from #909",
+    "extensions": "Four Hive extension lifecycle/rendering profiles (just-perfection, sjc-gold, shade-inactive-windows, stock-market); guest-only Behave in a disposable GNOME OS session; the GNOME OS guest lane (#908), exact-package staging (`.github/workflows/extension-validation.yml`) and the strict result gate (`scripts/extension_validation.py`) are live, but only Just Perfection has a green run so far; the network widgets (SJC Gold, Stock Market) have deterministic HTTPS price fixtures (#1495) and fixture-driven scenarios (#1497) and are offered as workflow profiles (#1498), but have no green run yet",
     "lifecycle": "bootc upgrade / rollback / migration; switch is `@future` (needs a valid alternate image ref; pin activated with settled-deployment barrier)",
     "hardware": "udev rules syntax validation (ZSA, Apple SuperDrive, Framework 16, AMD s2idle, Wooting, VIIA); emulated peripherals driven by shared SSH steps",
     "security": "cosign verify: projectbluefin (bluefin, lts, dakota) + ublue-os (latest, LTS, DX, nvidia, GTS, DX-nvidia, negative)",
@@ -53,6 +60,7 @@ SUITE_NOTES: dict[str, str] = {
     "flatcar": "boot (7 active) + lifecycle (5 active); 1 `@future` (boot from installed target disk — needs KubeVirt boot-order support in `projectbluefin/lab`)",
     "kde-smoke": "Plasma session, D-Bus services, AT-SPI tree, KWin output, one KCM, Dolphin, Konsole, Kickoff; all `@informational`",
     "installer": "post-boot assertions for installer-driven installs (UEFI, Flatpak exclusion, LUKS cmdline)",
+    "chairlift": "Advisory, gates nothing; runs daily on `dakota:testing` and `utah:testing` (`chairlift-scheduled.yml`). Control Center (ChairLift) as the image ships it: Homebrew install at first login, preview-mode window, one admin action (Automatic Updates) through the real polkit password prompt, turning Docker on and running a container before turning it off from the Developer page, one app collection (`fonts`) installed for real from the Apps page (#1455), and the first-login `brew-preinstall.service` settling with result `success` (any bad end or missing unit fails the scenario with its journal tail; #1339)",
 }
 
 
@@ -143,18 +151,43 @@ def render_snapshot(repo_root: Path) -> str:
     return "\n".join(lines)
 
 
-def update_file(repo_root: Path, check: bool) -> int:
+def block_bounds(text: str) -> tuple[int, int] | None:
+    """Return the (start, end) offsets of the marker-wrapped block, or None."""
+    if MARKER_START not in text or MARKER_END not in text:
+        return None
+    start = text.index(MARKER_START)
+    end = text.index(MARKER_END) + len(MARKER_END)
+    return start, end
+
+
+def update_file(repo_root: Path, check: bool, base_file: Path | None = None) -> int:
     path = repo_root / SUITE_MAP
     text = path.read_text(encoding="utf-8")
 
-    if MARKER_START not in text or MARKER_END not in text:
+    bounds = block_bounds(text)
+    if bounds is None:
         print(f"error: markers not found in {SUITE_MAP}", file=sys.stderr)
         print(f"add {MARKER_START} and {MARKER_END} around the snapshot table",
               file=sys.stderr)
         return 2
 
-    start = text.index(MARKER_START)
-    end = text.index(MARKER_END) + len(MARKER_END)
+    start, end = bounds
+
+    if base_file is not None:
+        if not base_file.is_file():
+            print(f"error: --base-file {base_file} does not exist", file=sys.stderr)
+            return 2
+        base_text = base_file.read_text(encoding="utf-8")
+        base_bounds = block_bounds(base_text)
+        if base_bounds is None:
+            print(f"error: markers not found in --base-file {base_file}",
+                  file=sys.stderr)
+            return 2
+        if text[start:end] == base_text[base_bounds[0]:base_bounds[1]]:
+            print(f"OK: {SUITE_MAP} coverage snapshot was not changed by this "
+                  "pull request; the counts are refreshed in their own pull request.")
+            return 0
+
     new_block = render_snapshot(repo_root)
     new_text = text[:start] + new_block + text[end:]
 
@@ -180,8 +213,13 @@ def main() -> int:
                         help="exit non-zero if the snapshot is stale (for CI)")
     parser.add_argument("--repo-root", type=Path,
                         default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--base-file", type=Path, metavar="PATH",
+                        help="with --check: the suite-map file as it is on the "
+                             "base branch; pass if this PR left the block alone")
     args = parser.parse_args()
-    return update_file(args.repo_root.resolve(), args.check)
+    if args.base_file is not None and not args.check:
+        parser.error("--base-file is only valid with --check")
+    return update_file(args.repo_root.resolve(), args.check, args.base_file)
 
 
 if __name__ == "__main__":

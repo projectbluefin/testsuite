@@ -11,10 +11,12 @@ This script turns the plan into one of four actions:
 - ``canary``: every change ``e2e.yml`` cannot boot is one the GNOME OS
   desktop canary runs: the gnome-e2e composite action
   (``.github/actions/gnome-e2e/``) outside steps that skip the canary suite,
-  ``scripts/extension_validation.py``, or the canary's own suite. Run the
+  ``scripts/extension_validation.py``, ``scripts/guest_preflight.py``,
+  ``scripts/gnomeos_canary_behave.py``, or the canary's own suite. Run the
   canary and move ``v1`` only if it passes. With suites to boot as well, the
   action is ``gate`` and ``canary=true``: both must pass. With
-  extension-staging paths, or changed action steps only ``suite: extensions``
+  extension-staging paths, the isolated-session scripts, or changed action
+  steps only ``suite: extensions``
   runs, ``extensions=true`` also runs ``extension-validation.yml``, and it must
   pass too (#1218).
 - ``hold``: the plan needs a lane neither can cover: an action-lane script or
@@ -24,6 +26,11 @@ This script turns the plan into one of four actions:
   hosted lane. Keep ``v1`` where it is and alert; a
   maintainer validates by hand and moves it with the workflow's manual
   ``force`` run.
+
+Advisory suites (``advisory`` in the plan, ``ADVISORY_SUITES`` in
+``scripts/vm_validation_plan.py``) gate nothing: the plan has already dropped
+them from every lane, so they never cause a boot or a hold. The reason names
+them so the summary says why they were not booted.
 
 Suites in ``UNGATED_SUITES`` are left out of the boot because they cannot pass
 on a single image yet: every ``lifecycle`` upgrade scenario needs a second,
@@ -49,18 +56,28 @@ UNGATED_SUITES = frozenset({"lifecycle"})
 
 # Composite-action-lane paths a GNOME OS canary run exercises: the action
 # itself (steps the canary skips are caught by scripts/v1_gate_canary_scope.py)
-# and scripts/extension_validation.py, which the action runs for the canary
-# suite. Other action-lane paths, such as scripts/assert_passed.py (its step
-# skips the canary suite), still hold.
+# and the scripts the action runs for the canary suite:
+# scripts/extension_validation.py, scripts/guest_preflight.py and
+# scripts/gnomeos_canary_behave.py. Other action-lane paths, such as
+# scripts/assert_passed.py (its step skips the canary suite), still hold.
 CANARY_COVERED_PREFIX = ".github/actions/gnome-e2e/"
-CANARY_COVERED_PATHS = frozenset({"scripts/extension_validation.py"})
+CANARY_COVERED_PATHS = frozenset(
+    {
+        "scripts/extension_validation.py",
+        "scripts/guest_preflight.py",
+        "scripts/gnomeos_canary_behave.py",
+    }
+)
 ACTION_LANE = "gnome-e2e-action"
 CANARY_SUITE = "gnomeos-canary"
 
 # Action-lane paths an extension-validation.yml run exercises (#1218): it
 # builds and stages a candidate (#909) and runs the action with
 # suite=extensions, so the staging code, the extension suite and its shared
-# helpers run there and nowhere else.
+# helpers run there and nowhere else. suite=extensions also forces the
+# isolated session (#908), so scripts/guest_accounts.py and
+# scripts/guest_session_isolation.py run there; the gate's canary run is not
+# isolated.
 EXTENSIONS_COVERED_PREFIXES = (
     "tests/extensions/",
     "tests/shared/extension_",
@@ -71,6 +88,8 @@ EXTENSIONS_COVERED_PATHS = frozenset(
         "scripts/build_extension_artifact.py",
         "scripts/stage_extension.py",
         "scripts/extension_validation.py",
+        "scripts/guest_accounts.py",
+        "scripts/guest_session_isolation.py",
         ".github/workflows/extension-validation.yml",
     }
 )
@@ -124,6 +143,12 @@ def lanes_needed(
         remaining = extension_gaps
     covered = all(_canary_runs(p) or _extensions_run(p) for p in paths) and not remaining
     return covered, canary, extensions
+
+
+def _advisory_note(plan: dict) -> str:
+    """Name each advisory suite in the plan and why it gates nothing."""
+    advisory = plan.get("advisory") or {}
+    return "; ".join(f"{suite} ({why})" for suite, why in sorted(advisory.items()))
 
 
 def decide(
@@ -213,6 +238,11 @@ def decide(
             decision["reason"] += " and run " + " and ".join(runs)
         if skipped:
             decision["reason"] += f"; not gated: {', '.join(skipped)} (#706)"
+    advisory = _advisory_note(plan)
+    if advisory and decision["action"] == "move" and not plan.get("vm_required"):
+        decision["reason"] = f"no changed path needs a gate VM; advisory, not booted: {advisory}"
+    elif advisory:
+        decision["reason"] += f"; advisory, not booted: {advisory}"
     return decision
 
 

@@ -1,7 +1,9 @@
 """Observe Stock Market's rendered actors through the guest-local Shell bridge."""
 
 import json
+import os
 import shutil
+import time
 from pathlib import Path
 
 from behave import given, step, then, when
@@ -9,6 +11,7 @@ from behave import given, step, then, when
 from tests.shared.extension_session import installed_path
 from tests.shared.guest_owned_processes import (
     assert_no_guest_owned_processes,
+    guest_owned_processes,
 )
 
 
@@ -171,3 +174,130 @@ def stock_no_owned_processes(context):
     assert_no_guest_owned_processes(
         context, ("stocks_fetch.py", "/usr/bin/curl")
     )
+
+
+def _stock_cache_file() -> Path:
+    cache_home = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+    return cache_home / "stock-market@binhnguyensoft.com" / "quotes.json"
+
+
+def _restore_stock_cache(cache_file: Path, previous_bytes: bytes | None) -> None:
+    if previous_bytes is None:
+        cache_file.unlink(missing_ok=True)
+    else:
+        cache_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        cache_file.write_bytes(previous_bytes)
+
+
+def _clear_stock_cache(context, cache_file: Path | None = None) -> Path:
+    target = cache_file or _stock_cache_file()
+    if not getattr(context, "_stock_cache_cleanup_registered", False):
+        previous = target.read_bytes() if target.exists() else None
+        context.extension_cleanups.append((_restore_stock_cache, (target, previous)))
+        context._stock_cache_cleanup_registered = True
+    target.unlink(missing_ok=True)
+    return target
+
+
+@given("the Stock Market quote cache is cleared")
+def stock_market_clear_cache(context):
+    _clear_stock_cache(context)
+
+
+def _rendered_rows_probe() -> str:
+    return _observe(
+        """cards.map(card => find(card, 'stocks-row').map(row => {
+            if (!rendered(row))
+                return null;
+            const textOf = cls => {
+                const matches = find(row, cls);
+                return matches.length === 1 && rendered(matches[0])
+                    ? matches[0].get_text() : null;
+            };
+            return {
+                symbol: textOf('stocks-symbol'),
+                price: textOf('stocks-price'),
+                change: textOf('stocks-change'),
+                pct: textOf('stocks-pct'),
+            };
+        }))"""
+    )
+
+
+@then("Stock Market shows these rendered watchlist rows:")
+def stock_market_rendered_rows(context):
+    table = context.table
+    assert table is not None and table.headings == ["symbol", "price", "change", "pct"], (
+        "Stock Market rendered rows require 'symbol', 'price', 'change', and 'pct' columns"
+    )
+    expected = [
+        {
+            "symbol": row["symbol"],
+            "price": row["price"],
+            "change": row["change"],
+            "pct": row["pct"],
+        }
+        for row in table
+    ]
+    assert expected, "Provide the expected Stock Market watchlist rows"
+    context.extension.wait_for(_rendered_rows_probe(), expected=[expected], timeout=20)
+
+
+def _updated_timestamp_probe() -> str:
+    return _observe(
+        """cards.length === 1 && rendered(cards[0]) &&
+        find(cards[0], 'stocks-subtitle').some(
+            label => rendered(label) && /^(?:Updated|Cập nhật): \\d{2}:\\d{2}$/.test(label.get_text())
+        )"""
+    )
+
+
+@then("Stock Market shows an updated timestamp")
+def stock_market_updated_timestamp(context):
+    context.extension.wait_for(_updated_timestamp_probe(), timeout=20)
+
+
+def _no_error_banner_probe() -> str:
+    return _observe(
+        """cards.length === 1 && rendered(cards[0]) &&
+        find(cards[0], 'stocks-error').every(
+            label => !rendered(label) && label.get_text() === ''
+        )"""
+    )
+
+
+@then("Stock Market shows no error banner")
+def stock_market_no_error_banner(context):
+    context.extension.wait_for(_no_error_banner_probe(), timeout=20)
+
+
+@step("no Stock Market helper process remains for the candidate")
+def stock_no_helper_process(context):
+    assert_no_guest_owned_processes(context, ("stocks_fetch.py",))
+
+
+def _wait_no_stock_owned_processes(
+    context,
+    *,
+    timeout: float = 5.0,
+    poll_interval: float = 0.1,
+    finder=guest_owned_processes,
+) -> None:
+    deadline = time.monotonic() + timeout
+    while True:
+        owned = []
+        for needle in ("stocks_fetch.py", "/usr/bin/curl"):
+            owned.extend(finder(context, needle))
+        if not owned:
+            return
+        if time.monotonic() >= deadline:
+            raise AssertionError(
+                "Test-owned helper or curl process must not survive scenario teardown: "
+                + "\n".join(owned)
+            )
+        time.sleep(poll_interval)
+
+
+@step("no Stock Market helper or curl child process remains after teardown")
+def stock_no_owned_processes_after_teardown(context):
+    _wait_no_stock_owned_processes(context)

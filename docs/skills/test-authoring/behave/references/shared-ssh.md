@@ -36,6 +36,21 @@ Import in suite `environment.py`:
 from tests.shared.ssh_steps import *  # noqa: F401,F403
 ```
 
+## Local vs SSH target selection
+
+`run_ssh()` executes commands directly only when the target is genuinely local:
+`vm_ip` is empty (the container lane, where behave runs inside the image and
+there is no sshd), or `vm_ip` is `127.0.0.1`/`localhost` **and** the resolved
+SSH port is the default `22` while the host has `/usr/bin/bootc`.
+
+A loopback `vm_ip` with a forwarded port is a VM, not the host. The usual
+qemu/bcvk layout is `VM_IP=127.0.0.1 SSH_PORT=2222`, so it must go over SSH;
+otherwise host-mutating steps (`homectl create`, `homectl remove`, service
+restarts) run against the workstation. The port is read from the same
+`ssh_config.resolve_ssh_details()` used to build the connection, so it can come
+from `context.ssh_port`, behave userdata, or `SSH_PORT`/`VM_PORT`/`TMT_SSH_PORT`.
+Do not re-add a loopback test that ignores the port.
+
 ## Importing the steps is only half the contract
 
 `run_ssh()` resolves its connection details through
@@ -145,3 +160,38 @@ That made the Bazaar YAML scenario fail on a correct Bluefin image. A bare inner
 parses fine, because the `"{cmd}"` matcher is anchored at the end of the step
 (see `compass_flatpark.feature`). For multi-line programs, add a step that builds the
 command with `shlex.quote`, as `bazaar_yaml_files_parse` does.
+
+## systemd-homed test accounts (common suite, Dakota)
+
+`tests/common/features/steps/homed_steps.py` owns throwaway homed accounts.
+Start every scenario that creates one with `systemd-homed test user "hm-..."
+with password "..." is absent now and removed again when the scenario ends`:
+it removes a leftover and registers the removal with `context.add_cleanup`,
+so the account goes even when a step fails. Account names must start with
+`hm-` and be unique to one feature file.
+
+Never run a homectl verb with a password that may be wrong: homectl then
+waits forever for a password agent. Send wrong passwords to homed's D-Bus
+method instead, `busctl call org.freedesktop.home1 /org/freedesktop/home1
+org.freedesktop.home1.Manager AuthenticateHome ss USER '{"password":["..."]}'`,
+which fails at once with "Password for home USER is incorrect or not
+sufficient for authentication." Give homectl passwords only through the
+module's steps: they send them on standard input to a root shell that reads
+them into `PASSWORD`/`NEWPASSWORD`, so no password is ever on a command
+line, and they run homectl under `timeout` (exit code 124 means homectl was
+left waiting for a password).
+
+## Branching on the image variant in `common`
+
+`common` has no tag for "Utah only", and `@bluefin` runs on both Dakota and
+Utah. When the right value differs by image, branch inside the command on
+`IMAGE_ID` from `/etc/os-release` and assert the return code:
+`. /etc/os-release; case $IMAGE_ID in dakota*) … ;; utah) … ;; *) <old check> ;; esac`.
+Dakota writes `IMAGE_ID=dakota` (or `dakota-<flavor>`); Utah writes
+`IMAGE_ID=utah` on every flavor. Do not use `ID`: on Utah it is the base
+system's. Keep a `*)` arm with the old check, because other images (for
+example `bluefin:lts-testing` in `projectbluefin/common`) run this suite too.
+A `case` with no matching arm exits 0, so a check that only adds to Dakota and
+Utah may leave the `*)` arm out. Keep these commands free of inner double
+quotes and backslashes (Quoting above shows what a `\"` does): write
+`test $(cmd) = value`, not `[ "$x" = … ]`.

@@ -1,6 +1,12 @@
 """Regression checks for shared E2E workflow setup."""
 
+import re
+import stat
+import subprocess
 from pathlib import Path
+
+import pytest
+import yaml
 
 
 def _workflow(name: str) -> str:
@@ -130,3 +136,336 @@ def test_composefs_runs_mask_uupd_and_tell_the_runner_the_backend():
     # Both behave invocations receive the backend.
     assert workflow.count('-e COMPOSEFS="${COMPOSEFS:-false}"') == 1
     assert workflow.count('-e COMPOSEFS=\\"${COMPOSEFS:-false}\\"') == 1
+
+
+def test_chairlift_guest_prep_touches_no_other_suite():
+    # #1326: Homebrew setup, a throwaway password and the Homebrew-folder
+    # drop-in, for the chairlift suite only. Every added command sits inside
+    # this guard, so every other suite's guest is prepared exactly as before.
+    workflow = _workflow("e2e.yml")
+    guard = 'if [[ "${SUITE_DIR}" == "chairlift" ]]; then'
+    assert workflow.count(guard) == 4
+    lines = workflow.splitlines()
+    guarded = set()
+    for start in (i for i, line in enumerate(lines) if line.strip() == guard):
+        indent = lines[start][: len(lines[start]) - len(lines[start].lstrip())]
+        end = next(i for i in range(start, len(lines)) if lines[i] == f"{indent}fi")
+        guarded.update(range(start, end + 1))
+    for number, line in enumerate(lines):
+        if line.lstrip().startswith("#"):
+            continue
+        if "CHAIRLIFT_PW" in line or "brew-setup.service" in line.replace("systemd.mask=brew-setup.service ", "", 1):
+            assert number in guarded, f"line {number + 1} is outside the chairlift guard: {line.strip()}"
+        if "CHAIRLIFT_PW" in line and "tee " in line:
+            assert line.rstrip().endswith("> /dev/null"), line
+    assert 'echo "::add-mask::${CHAIRLIFT_PW}"' in workflow
+    assert 'echo "::add-mask::${CHAIRLIFT_PW_HASH}"' in workflow
+    assert workflow.index('echo "::add-mask::${CHAIRLIFT_PW_HASH}"') < workflow.index('${CHAIRLIFT_PW_HASH}:|"')
+    # The plain text is for the test user alone, and the drop-in is the only
+    # unit change.
+    assert 'sudo chmod 600 "${VAR}/home/bluefin-test/.config/testsuite/chairlift-admin-password"' in workflow
+    assert workflow.count("brew-setup.service.d") == 2
+    assert "polkit-1/rules.d" not in workflow
+
+    # The kernel arguments: unchanged for another suite, one mask fewer here.
+    kernel_args = next(line.strip() for line in lines if 'KERNEL_ARGS="root=UUID=' in line)
+    unmask = 'KERNEL_ARGS="${KERNEL_ARGS/systemd.mask=brew-setup.service /}"'
+    assert workflow.index(kernel_args) < workflow.index(unmask) < workflow.index(
+        'echo "KERNEL_ARGS=${KERNEL_ARGS}" >> "$GITHUB_ENV"'
+    )
+    script = (
+        f'ROOT_UUID=u; OSTREE_PATH=/p; {kernel_args}; BEFORE="${{KERNEL_ARGS}}"; '
+        f'{guard} {unmask}; fi; printf "%s\\n%s\\n" "${{BEFORE}}" "${{KERNEL_ARGS}}"'
+    )
+
+    def args_for(suite: str) -> list[str]:
+        return subprocess.run(
+            ["bash", "-c", script], env={"SUITE_DIR": suite, "PATH": "/usr/bin:/bin"},
+            capture_output=True, text=True, check=True,
+        ).stdout.splitlines()
+
+    before, after = args_for("smoke")
+    assert after == before and "systemd.mask=brew-setup.service" in before
+    before, after = args_for("chairlift")
+    assert after.split() == [arg for arg in before.split() if arg != "systemd.mask=brew-setup.service"]
+    assert len(before.split()) - len(after.split()) == 1
+
+
+def _step_if(workflow: str, name: str) -> str:
+    lines = workflow.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == f"- name: {name}")
+    body = []
+    for line in lines[start + 1:]:
+        if line.strip().startswith("- name:"):
+            break
+        body.append(line)
+    text = "\n".join(body)
+    return text[text.index("if:"):text.index("\n        run:") if "\n        run:" in text else None]
+
+
+def test_chairlift_needs_a_passing_scenario():
+    # #1326: behave exits 0 when before_all fails and every scenario is
+    # skipped. The daily run reads job success as "passed again", so the
+    # assert step must cover chairlift too.
+    condition = _step_if(_workflow("e2e.yml"), "Assert suite has passing scenarios")
+    assert "env.SUITE_DIR == 'common' || env.SUITE_DIR == 'chairlift') &&" in condition
+    assert "steps.run.outputs.behave_rc == '0'" in condition
+
+
+def test_chairlift_boots_without_the_flatpak_preload():
+    # #1326: the suite tests the image as it boots, so the three Flatpak
+    # preload steps skip it; every other suite keeps its old condition.
+    workflow = _workflow("e2e.yml")
+    image = "(contains(inputs.image, '/bluefin') || contains(inputs.image, '/utah') || contains(inputs.image, 'dakota'))"
+    suites = "steps.shard.outputs.suite_dir != 'lifecycle' && steps.shard.outputs.suite_dir != 'chairlift'"
+    for name in ("Restore Flatpak download cache", "Install cached Flatpaks in VM"):
+        assert f"if: ${{{{ {image} && {suites} }}}}" in _step_if(workflow, name)
+    prime = _step_if(workflow, "Prime Flatpak download cache")
+    assert f"if: ${{{{ {image} && {suites} && steps.flatpak-cache.outputs.cache-hit != 'true' }}}}" in prime
+    assert workflow.count("steps.shard.outputs.suite_dir != 'chairlift'") == 3
+
+
+def _extract_ponytail_container_script(tmp_path: Path) -> str:
+    """Render the `podman run ... bash -c "..."` inner script via real bash."""
+    data = yaml.safe_load(_workflow("e2e.yml"))
+    step = next(
+        s
+        for job in data["jobs"].values()
+        for s in job.get("steps", [])
+        if s.get("name") == "Install gnome-ponytail-daemon"
+    )
+    run_script = step["run"]
+
+    # Validate outer step bash syntax first.
+    subprocess.run(["bash", "-n"], input=run_script, text=True, check=True)
+
+    lines = run_script.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("podman run "))
+    end = next(i for i in range(start + 1, len(lines)) if lines[i] == '"')
+    podman_cmd = "\n".join(lines[start:end + 1])
+
+    bin_dir = tmp_path / "capture-bin"
+    bin_dir.mkdir()
+    capture_file = tmp_path / "inner.sh"
+    fake_podman = bin_dir / "podman"
+    fake_podman.write_text(
+        "#!/usr/bin/env bash\n"
+        "while [ $# -gt 0 ]; do\n"
+        "  if [ \"$1\" = \"bash\" ] && [ \"$2\" = \"-c\" ]; then\n"
+        "    printf '%s' \"$3\" > \"$CAPTURE_FILE\"\n"
+        "    exit 0\n"
+        "  fi\n"
+        "  shift\n"
+        "done\n"
+        "exit 2\n"
+    )
+    fake_podman.chmod(fake_podman.stat().st_mode | stat.S_IEXEC)
+
+    subprocess.run(
+        ["bash", "-c", podman_cmd],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "CAPTURE_FILE": str(capture_file)},
+        check=True,
+    )
+    inner = capture_file.read_text()
+    # Validate rendered inner script syntax after outer double-quote expansion.
+    subprocess.run(["bash", "-n"], input=inner, text=True, check=True)
+    return inner
+
+
+def _run_ponytail_build_sandbox(
+    tmp_path: Path,
+    inner_script: str,
+    *,
+    fail_clones: dict[str, int] | None = None,
+    wrong_sha_for: str | None = None,
+) -> tuple[subprocess.CompletedProcess[str], list[str], list[str]]:
+    """Run the rendered build script against fake git/build tools in tmp_path."""
+    fail_clones = fail_clones or {}
+    root = tmp_path / "rootfs"
+    (root / "out").mkdir(parents=True)
+    sandbox_script = re.sub(
+        r"(?<![A-Za-z0-9_/-])/(src|wp|grim|out)(?=/|\s|$)",
+        lambda m: f"{root}/{m.group(1)}",
+        inner_script,
+    )
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    state_dir = tmp_path / "state"
+    state_dir.mkdir()
+    log_file = tmp_path / "events.log"
+    sleep_log = tmp_path / "sleeps.log"
+
+    expected_shas = {
+        "gnome-ponytail-daemon": "72f222d912de8105208f6faa865b71480c189924",
+        "wayland-protocols": "4878e025a5fb95d8d14a05088974af60cbafebd0",
+        "grim": "b7a99854e46945db9f50ba8d2417ac42321173d1",
+    }
+
+    def write_exec(name: str, body: str) -> None:
+        path = bin_dir / name
+        path.write_text(body)
+        path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+    write_exec("apt-get", "#!/usr/bin/env bash\nexit 0\n")
+    write_exec("sed", "#!/usr/bin/env bash\nexit 0\n")
+    write_exec(
+        "meson",
+        f"#!/usr/bin/env bash\nprintf 'meson %s\\n' \"$*\" >> {log_file}\n",
+    )
+    write_exec(
+        "ninja",
+        f"#!/usr/bin/env bash\nprintf 'ninja %s\\n' \"$*\" >> {log_file}\n",
+    )
+    write_exec(
+        "cp",
+        f"#!/usr/bin/env bash\nprintf 'cp %s\\n' \"$*\" >> {log_file}\n",
+    )
+    write_exec(
+        "sleep",
+        f"#!/usr/bin/env bash\nprintf '%s\\n' \"$1\" >> {sleep_log}\n",
+    )
+
+    fail_cases = "\n".join(
+        f'  *{repo}*) max_fail={count} ;;' for repo, count in fail_clones.items()
+    )
+    sha_cases = "\n".join(
+        f'  *{name}*) echo "{("0" * 40) if wrong_sha_for == name else sha}" ;;'
+        for name, sha in expected_shas.items()
+    )
+
+    write_exec(
+        "git",
+        f"""#!/usr/bin/env bash
+if [ "$1" = "clone" ]; then
+  url=""
+  dest=""
+  for arg in "$@"; do
+    case "$arg" in
+      https://*) url="$arg" ;;
+    esac
+    dest="$arg"
+  done
+  repo=$(basename "$url" .git)
+  if [ -e "$dest" ]; then
+    printf 'dirty-dest %s\\n' "$repo" >> {log_file}
+    exit 99
+  fi
+  count_file="{state_dir}/$repo.count"
+  count=0
+  [ -f "$count_file" ] && count=$(cat "$count_file")
+  count=$((count + 1))
+  printf '%s' "$count" > "$count_file"
+  printf 'clone %s attempt=%s\\n' "$repo" "$count" >> {log_file}
+  max_fail=0
+  case "$repo" in
+{fail_cases}
+  esac
+  mkdir -p "$dest"
+  if [ "$count" -le "$max_fail" ]; then
+    # Simulate a partial checkout left behind by an interrupted clone.
+    touch "$dest/partial"
+    exit 128
+  fi
+  printf '%s' "$repo" > "$dest/.repo"
+  exit 0
+fi
+if [ "$1" = "-C" ] && [ "$3" = "rev-parse" ] && [ "$4" = "HEAD" ]; then
+  repo=$(cat "$2/.repo")
+  case "$repo" in
+{sha_cases}
+  esac
+  exit 0
+fi
+exit 1
+""",
+    )
+
+    proc = subprocess.run(
+        ["bash", "-c", sandbox_script],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+    )
+    events = log_file.read_text().splitlines() if log_file.exists() else []
+    sleeps = sleep_log.read_text().splitlines() if sleep_log.exists() else []
+    return proc, events, sleeps
+
+
+def test_e2e_ponytail_clones_recover_from_transient_outage(tmp_path):
+    """All three source clones in Install gnome-ponytail-daemon retry transient
+    failures (cleaning up partial dirs and sleeping 15s) and pass on attempt 3
+    (#1470)."""
+    inner = _extract_ponytail_container_script(tmp_path)
+    proc, events, sleeps = _run_ponytail_build_sandbox(
+        tmp_path,
+        inner,
+        fail_clones={
+            "gnome-ponytail-daemon": 2,
+            "wayland-protocols": 2,
+            "grim": 2,
+        },
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert not any(e.startswith("dirty-dest") for e in events)
+    for repo in ("gnome-ponytail-daemon", "wayland-protocols", "grim"):
+        attempts = [e for e in events if e.startswith(f"clone {repo} ")]
+        assert attempts == [
+            f"clone {repo} attempt=1",
+            f"clone {repo} attempt=2",
+            f"clone {repo} attempt=3",
+        ]
+    assert sleeps == ["15"] * 6
+    assert any("gnome-ponytail-daemon" in e and e.startswith("cp ") for e in events)
+    assert any("grim" in e and e.startswith("cp ") for e in events)
+
+
+_REPO_DIRS = {
+    "gnome-ponytail-daemon": "/src/build",
+    "wayland-protocols": "/wp/build",
+    "grim": "/grim/build",
+}
+
+
+@pytest.mark.parametrize(
+    "repo",
+    ["gnome-ponytail-daemon", "wayland-protocols", "grim"],
+)
+def test_e2e_ponytail_clone_fails_after_three_outage_attempts(tmp_path, repo):
+    """A persistent forge outage fails after 3 attempts and 2 sleeps without
+    running meson for the failed source (#1470)."""
+    inner = _extract_ponytail_container_script(tmp_path)
+    proc, events, sleeps = _run_ponytail_build_sandbox(
+        tmp_path,
+        inner,
+        fail_clones={repo: 3},
+    )
+    assert proc.returncode != 0
+    attempts = [e for e in events if e.startswith(f"clone {repo} ")]
+    assert attempts == [
+        f"clone {repo} attempt=1",
+        f"clone {repo} attempt=2",
+        f"clone {repo} attempt=3",
+    ]
+    assert sleeps == ["15", "15"]
+    assert not any(e.startswith("meson ") and _REPO_DIRS[repo] in e for e in events)
+
+
+@pytest.mark.parametrize(
+    "repo",
+    ["gnome-ponytail-daemon", "wayland-protocols", "grim"],
+)
+def test_e2e_ponytail_clone_rejects_mismatched_commit_pin(tmp_path, repo):
+    """A commit-pin mismatch cleans up, retries, and fails without building."""
+    inner = _extract_ponytail_container_script(tmp_path)
+    proc, events, sleeps = _run_ponytail_build_sandbox(
+        tmp_path,
+        inner,
+        wrong_sha_for=repo,
+    )
+    assert proc.returncode != 0
+    assert not any(e.startswith("dirty-dest") for e in events)
+    attempts = [e for e in events if e.startswith(f"clone {repo} ")]
+    assert len(attempts) == 3
+    assert sleeps == ["15", "15"]
+    assert not any(e.startswith("meson ") and _REPO_DIRS[repo] in e for e in events)

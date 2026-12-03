@@ -17,13 +17,18 @@ Usage:
     python3 scripts/vm_validation_plan.py tests/smoke/features/steps/x.py
 
 Prints JSON: {"vm_required": bool, "suites": [...], "no_hosted_lane": [...],
-"composite_action": [...], "reasons": {path: [suite, ...]}}.
+"composite_action": [...], "reasons": {path: [suite, ...]}}, plus
+"advisory": {suite: why} when the change touches an advisory suite.
 
 ``composite_action`` lists pseudo-lanes for code e2e.yml never executes: the
 gnome-e2e composite action and the extension-validation gate it alone runs
 (e2e.yml neither uses the action nor sparse-checks-out that script). Booting
 e2e.yml suites cannot validate those changes, so they are reported separately
 and must be exercised through a workflow that calls the action at the PR ref.
+
+``advisory`` lists suites that gate nothing (``ADVISORY_SUITES``). A change to
+one is reported with the reason, never booted by a gate and never a hold; the
+suite runs on its own schedule instead.
 """
 
 from __future__ import annotations
@@ -68,6 +73,17 @@ HOSTED_SUITES = frozenset(
     }
 )
 
+# Advisory suites gate nothing (#1326). A change under tests/<suite>/** boots
+# no gate lane and never holds v1: the plan drops the suite from every lane
+# and reports it under "advisory" with the reason below. The suite runs on its
+# own schedule and files its own alert. Never list one in HOSTED_SUITES.
+ADVISORY_SUITES: dict[str, str] = {
+    "chairlift": (
+        "gates nothing; runs daily on dakota:testing and utah:testing in "
+        ".github/workflows/chairlift-scheduled.yml, which files its own alert issue"
+    ),
+}
+
 # Ordered (glob, suites) rules; first match wins. An empty tuple means the
 # path never executes inside a candidate VM.
 RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -93,6 +109,7 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("scripts/generate_badges.py", ()),
     ("scripts/v1_gate.py", ()),
     ("scripts/v1_gate_compare.py", ()),
+    ("scripts/v1_gate_extension_compare.py", ()),
     ("scripts/v1_gate_pins.py", ()),
     ("scripts/v1_gate_preexisting.py", ()),
     ("scripts/v1_gate_canary_scope.py", ()),
@@ -101,6 +118,10 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("scripts/quarantine_citations.py", ()),
     ("scripts/quarantine_followup.py", ()),
     (".github/workflows/quarantine-followup.yml", ()),
+    # Post-merge Refs validation (#1406): plans and reports on the runner and
+    # calls e2e.yml unchanged, like update-v1-tag.yml.
+    (".github/workflows/refs-validation.yml", ()),
+    ("scripts/refs_validation.py", ()),
     # Shared helpers: route by the path that imports them.
     ("tests/shared/kde_*", ("kde-smoke",)),
     # The extensions suite refuses to run outside a disposable GNOME OS guest
@@ -120,6 +141,8 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (".github/workflows/e2e.yml", FULL),
     (".github/workflows/manual.yml", FULL),
     (".github/workflows/iso-*.yml", ("installer",)),
+    # The advisory suite's own scheduled caller (see ADVISORY_SUITES).
+    (".github/workflows/chairlift-scheduled.yml", ("chairlift",)),
     # Helper scripts e2e.yml sparse-checks-out and runs per suite.
     ("scripts/install-kde-webdriver.sh", ("kde-smoke",)),
     # Also run inside the gnome-e2e composite action (mandatory-coverage gate).
@@ -131,6 +154,13 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("scripts/build_extension_artifact.py", (ACTION,)),
     ("scripts/stage_extension.py", (ACTION,)),
     (".github/workflows/extension-validation.yml", (ACTION,)),
+    # Run only inside the gnome-e2e composite action, never by e2e.yml: guest
+    # preflight and the canary's behave wrapper, and the isolated session's
+    # accounts and isolation check (#908).
+    ("scripts/guest_preflight.py", (ACTION,)),
+    ("scripts/gnomeos_canary_behave.py", (ACTION,)),
+    ("scripts/guest_accounts.py", (ACTION,)),
+    ("scripts/guest_session_isolation.py", (ACTION,)),
     ("scripts/*", (GUI, SSH)),
     ("flatpak-app-list.txt", (GUI, SSH)),
 )
@@ -179,6 +209,8 @@ def plan(paths: list[str], *, pr: bool = False) -> dict:
     canary = pr and CANARY in required
     if pr:
         required.discard(CANARY)
+    advisory = sorted(required & ADVISORY_SUITES.keys())
+    required.difference_update(advisory)
     result = {
         "vm_required": bool(required),
         "suites": sorted(required & HOSTED_SUITES),
@@ -188,6 +220,8 @@ def plan(paths: list[str], *, pr: bool = False) -> dict:
     }
     if pr:
         result["canary"] = canary
+    if advisory:
+        result["advisory"] = {suite: ADVISORY_SUITES[suite] for suite in advisory}
     return result
 
 

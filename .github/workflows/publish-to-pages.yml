@@ -50,7 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo "${{ github.token }}" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+          echo "${{ github.token }}" | oras login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
           mkdir -p scratch/ dashboard/src/data/runs/ dashboard/public/screenshots/
 
           REGISTRY="ghcr.io/projectbluefin/testsuite/desktop-screenshot"
@@ -113,7 +113,7 @@ jobs:
           python3 dashboard/scripts/compile_data.py
 
       - name: Set up Node.js Environment
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26'
           cache: 'npm'

@@ -2,7 +2,7 @@
 
 Actor classes and the unstyled parent widget's monitor-relative origin follow
 extension.js at 1588c7683d113e42d2f36a69165a9bacd6b1d95b. Quote fetching is
-not mocked here; successful HTTPS responses belong to the fixture lane (#909).
+not mocked here; successful HTTPS responses belong to the fixture lane (#1482).
 """
 
 import json
@@ -137,8 +137,9 @@ def sjc_card_was_removed(context):
 _SJC_MISSING_CURL_CFFI_STUB = """#!/usr/bin/env python3
 # Test fixture: reproduce the source's documented ImportError branch for
 # the missing curl_cffi dependency. Mirrors the real handler at
-# sjc_price.py:18-30 — same JSON shape and exit code, so the JS sees the
-# exact same response as a stock guest without curl_cffi installed.
+# sjc_price.py:18-30 — same JSON shape and exit code. The extension lane now
+# provisions curl_cffi (tests/extensions/requirements-guest.txt), so this
+# stub is what keeps the missing-dependency error path covered.
 import json
 import sys
 

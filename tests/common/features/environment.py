@@ -10,6 +10,7 @@ import shlex
 from tests.shared.image_family import (
     image_under_test,
     is_bluefin_image as _is_bluefin_image,
+    is_composed_common_image as _is_composed_common_image,
     is_dakota_image as _is_dakota_image,
     is_utah_image as _is_utah_image,
 )
@@ -146,6 +147,11 @@ def before_all(context):
     context.is_dakota_image = _is_dakota_image(image_ref) if image_ref else False
     context.is_projectbluefin_image = _is_projectbluefin_image(image_ref)
     context.is_utah_image = _is_utah_image(image_ref) if image_ref else False
+    # Common's own PR/post-merge image overlays its system_files on dakota:testing,
+    # so Common's timer and config files win there (projectbluefin/testsuite#1404).
+    context.is_composed_common_image = (
+        _is_composed_common_image(image_ref) if image_ref else False
+    )
     context.vm_ip = _first_value(
         userdata.get("vm_ip", ""),
         userdata.get("host", ""),
@@ -215,13 +221,19 @@ def before_scenario(context, scenario):
     if skip_quarantine(scenario):
         return
     scenario_tags = _scenario_tags(scenario)
-    # Skip @bluefin scenarios when running against a non-Bluefin image (e.g. Dakota).
-    # Feature-level @bluefin tags are inherited by all scenarios in those features.
+    # Skip @bluefin scenarios when running against an image outside the Common contract.
+    # Both Bluefin-family images and Dakota run Common's @bluefin scenarios.
     is_bluefin = getattr(context, "is_bluefin_image", True)
-    if not is_bluefin and "bluefin" in scenario_tags:
+    is_dakota = getattr(context, "is_dakota_image", False)
+    if not is_bluefin and not is_dakota and "bluefin" in scenario_tags:
         scenario.skip(
             f"Skipping @bluefin scenario on non-Bluefin image "
             f"(IMAGE={os.environ.get('IMAGE', 'unknown')})"
+        )
+        return
+    if is_dakota and "bluefin_classic" in scenario_tags:
+        scenario.skip(
+            "Skipping @bluefin_classic scenario on a Dakota image"
         )
         return
     # Skip @dakota_only scenarios when running against a non-Dakota image.
@@ -231,9 +243,15 @@ def before_scenario(context, scenario):
             f"(IMAGE={os.environ.get('IMAGE', 'unknown')})"
         )
         return
-    # Temporary: drop @skip_utah once #1076 replaces the scenarios it gates.
-    if "skip_utah" in scenario_tags and getattr(context, "is_utah_image", False):
-        scenario.skip("Skipping @skip_utah scenario: Utah's common pin no longer ships it")
+    # Common's composed image copies Common's own uupd timer and config over the
+    # base image's, so assertions on the shipped files cannot pass there (#1404).
+    if "skip_common_composed" in scenario_tags and getattr(
+        context, "is_composed_common_image", False
+    ):
+        scenario.skip(
+            "Skipping the shipped-image check on Common's composed candidate "
+            "image: Common's own files win there"
+        )
         return
     if "requires_brew" in scenario_tags and not _has_brew(context):
         scenario.skip("Homebrew not present on this image")

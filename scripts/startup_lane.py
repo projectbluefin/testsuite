@@ -42,6 +42,16 @@ from pathlib import Path
 import yaml
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+# Parsing lives in tests/shared so behave step modules can import it in the
+# guest, where only tests/ is staged (#1433).
+from tests.shared.startup_evidence import (  # noqa: E402
+    declared_preinstalls,
+    parse_keyfile,
+    parse_sections,
+)
+
 INVENTORY = REPO / "startup_service_inventory.yaml"
 
 PASS, FAIL, PENDING, DEFERRED = "pass", "fail", "pending", "not qualified"
@@ -224,24 +234,6 @@ def plan(inventory: dict, profile: str) -> dict[str, str]:
 # --- evidence parsing --------------------------------------------------------
 
 
-def parse_sections(text: str) -> list[tuple[str, str, str]]:
-    """Split collector output into (section, argument, body) triples."""
-    sections: list[tuple[str, str, str]] = []
-    name = arg = None
-    body: list[str] = []
-    for line in text.splitlines():
-        if line.startswith("@@ "):
-            if name is not None:
-                sections.append((name, arg, "\n".join(body)))
-            name, _, arg = line[3:].partition(" ")
-            body = []
-        elif name is not None:
-            body.append(line)
-    if name is not None:
-        sections.append((name, arg, "\n".join(body)))
-    return sections
-
-
 def section(sections, name: str, arg: str = "") -> str | None:
     for n, a, body in sections:
         if n == name and a == arg:
@@ -259,35 +251,6 @@ def parse_units(text: str | None) -> dict[str, dict[str, str]]:
         if props.get("Id"):
             units[props["Id"]] = props
     return units
-
-
-def parse_keyfile(text: str) -> configparser.ConfigParser:
-    parser = configparser.ConfigParser(interpolation=None, strict=False, delimiters=("=",))
-    parser.optionxform = str
-    parser.read_string(text)
-    return parser
-
-
-def declared_preinstalls(sections) -> dict[str, str]:
-    """Refs the image asks flatpak-preinstall to install: {name: branch}."""
-    by_basename: dict[str, str] = {}
-    for name, arg, body in sections:
-        if name == "preinstall-file":
-            # Later sections are /etc, which overrides /usr by file name.
-            by_basename[Path(arg).name] = body
-    wanted: dict[str, str] = {}
-    for body in by_basename.values():
-        keyfile = parse_keyfile(body)
-        for group in keyfile.sections():
-            if not group.startswith("Flatpak Preinstall "):
-                continue
-            ref = group.removeprefix("Flatpak Preinstall ").strip()
-            install = keyfile.get(group, "Install", fallback="true").strip().lower()
-            if install == "false":
-                wanted.pop(ref, None)
-            else:
-                wanted[ref] = keyfile.get(group, "Branch", fallback="").strip()
-    return wanted
 
 
 def lines(text: str | None) -> list[str]:

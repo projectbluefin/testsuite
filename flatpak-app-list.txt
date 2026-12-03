@@ -7,3 +7,6 @@ io.github.kolunmi.Bazaar
 org.gnome.Papers
 org.gnome.Loupe
 org.gnome.Showtime
+# Default apps tests/smoke/features/default_apps.feature launches on Dakota.
+# The image's own first-boot installers are masked in CI (see e2e.yml).
+org.gnome.baobab

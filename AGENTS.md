@@ -119,7 +119,7 @@ files there. Never write to `ublue-os/*` or any KDE property at all.
 - **Never create issues, PRs, comments, forks, or writes in read-only upstream namespaces.** Read-only API calls are allowed; see `docs/skills/meta/human-gates/SKILL.md` for the prohibition details. **This explicitly includes all KDE properties (`invent.kde.org`, `bugs.kde.org`, KDE Matrix rooms, `KDE/*` mirrors) — read-only, no exceptions, for sub-agents and scheduled jobs too.**
 - **Workflow action references must be pinned.** External `uses:` must be a full commit SHA with a version comment. Never use floating tags.
 - **No WIP PRs.** Every open PR must be ready to merge: green CI, complete scope, no placeholder commits.
-- **Closing keywords only when this PR's checks can prove the fix.** If the issue's failure appears only on an image the PR VM check doesn't boot (today anything but `dakota:testing`, for example Utah or a `@bluefin` scenario), write `Refs #N` in the PR body, and make sure `Fixes #N`, `Closes #N` or `Resolves #N` appears nowhere in the body or in commit messages. GitHub acts on the keyword wherever it appears. A maintainer validates on that image and closes the issue; see "Validating a fix for another image" below.
+- **Closing keywords only when this PR's checks can prove the fix.** If the issue's failure appears only on an image the PR VM check doesn't boot (today anything but `dakota:testing`, for example Utah or a `@bluefin` scenario), write `Refs #N` in the PR body, and make sure `Fixes #N`, `Closes #N` or `Resolves #N` appears nowhere in the body or in commit messages. GitHub acts on the keyword wherever it appears. Add a line `Validate-on: ghcr.io/projectbluefin/utah:testing` (the image the fix is for) to the body: after the merge, `refs-validation.yml` boots the changed suites on that image and closes the issue once every scenario the PR changed passes there. Only images on the allowlist in `scripts/refs_validation.py` are accepted; without the line, a maintainer validates by hand. See "Validating a fix for another image" below.
 - **Concurrent PRs must own disjoint files.** There is no cap on how many PRs
   you may have open. The real constraint is conflict, not count: before opening
   a PR, check that no other open PR already touches the files you are about to
@@ -149,7 +149,7 @@ files there. Never write to `ublue-os/*` or any KDE property at all.
 - [ ] `python3 scripts/generate_skill_index.py --check` passes (regenerate with `python3 scripts/generate_skill_index.py` if you changed any skill front matter).
 - [ ] No open PR touches the same files as this one (see the disjointness rule above).
 - [ ] A matching skill file in `docs/skills/` is updated in the same PR if you changed `tests/**`, `.github/workflows/**`, `.github/actions/**`, or `scripts/**` AND the change introduces or alters a pattern, workaround, or contract (pure refactoring, helper deduplication, and added coverage without new conventions are exempt). If no existing skill file covers the area, update the closest matching skill or create one under `docs/skills/<area>/SKILL.md`.
-- [ ] If scenario totals changed, run `python3 scripts/update_coverage_snapshot.py` to regenerate the suite-map coverage snapshot. **Never hand-edit the count numbers** — CI (`Coverage snapshot fresh` check) fails if the generated block is stale. Only hand-edit per-suite Notes prose in the script's `SUITE_NOTES`.
+- [ ] If this PR adds, removes or retags scenarios, do **not** regenerate the suite-map coverage snapshot or edit the recount line in `docs/qa-review.md`. Both are refreshed in a separate PR that changes nothing else: run `python3 scripts/update_coverage_snapshot.py` and copy its totals into that recount line. **Never hand-edit the count numbers.** Only hand-edit per-suite Notes prose in the script's `SUITE_NOTES`.
 - [ ] PR title follows Conventional Commits (`feat`, `fix`, `docs`, `ci`, `refactor`, `test`, `build`, `chore`).
 - [ ] Every AI-authored commit includes both attribution trailers:
 
@@ -173,7 +173,15 @@ See `docs/skills/meta/human-gates/SKILL.md` for full examples.
 
 ### Validating a fix for another image (maintainers)
 
-- Run it from `main` without pushing a branch:
+- A merged PR with `Refs #N` and a `Validate-on: <image>` line is validated by
+  `refs-validation.yml`: it boots the suites the PR changed on that image at the
+  merge commit, comments the result on each issue, and closes the issue when
+  every changed scenario passed. A failed, skipped or missing scenario leaves
+  the issue open with the run linked. To preview it for a merged PR, dispatch
+  the workflow with `pr=<number>` (it prints the comments without posting);
+  add `results_run=<run ID>` to judge an earlier run's results instead of
+  booting.
+- To validate by hand (no `Validate-on` line, or a re-run), run it from `main` without pushing a branch:
   `gh workflow run manual.yml -R projectbluefin/testsuite --ref main -f image=<image> -f suites=<suites> -f test_ref=<PR head SHA>`.
   Run 43271798804 is a worked example (PR #1171 on `utah:testing`).
 - If a merged PR closed the issue without fixing it, reopen it with a comment

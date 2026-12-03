@@ -73,7 +73,7 @@ Triage open issues and PRs in `projectbluefin/testsuite`.
 | Type | Label | Notes |
 |---|---|---|
 | Ready to claim | `3-clanker-queue` | Clear spec, fix is in testsuite, no human gate |
-| Missing scenario / coverage gap | `3-clanker-queue` | Add scenario; update `suite-map.md` and `docs/qa-review.md` |
+| Missing scenario / coverage gap | `3-clanker-queue` | Add scenario; leave the counts in `suite-map/SKILL.md` and `docs/qa-review.md` to the refresh PR |
 | Test correctness bug | `3-clanker-queue` | Point to the broken step or assertion |
 | Infrastructure / structural | `3-clanker-queue` or `3-human-queue` | Check if the real fix belongs in `projectbluefin/lab` |
 | Upstream image regression | `blocked` | bazzite extensions, composefs caps, MIME defaults, etc. |

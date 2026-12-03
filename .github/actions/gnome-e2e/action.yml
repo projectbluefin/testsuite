@@ -142,7 +142,7 @@ runs:
     # asked; setup-runner skips both freeing steps for any storage backend
     # other than btrfs or remove-software.
     - name: Free disk space and install QEMU
-      uses: projectbluefin/actions/bootc-build/setup-runner@73eb71a1b99a24b984d997ed6048120be5bf8936 # v1
+      uses: projectbluefin/actions/bootc-build/setup-runner@77f7875f1b510aa8b1c8c9e1df3ed2fa4cb41153 # v1
       with:
         update-podman: "false"
         storage-backend: ${{ inputs.free-disk-space == 'true' && 'btrfs' || 'none' }}
@@ -370,6 +370,20 @@ runs:
           fi
         fi
 
+        # Price fixtures (#1495): only for a staged candidate whose profile asks
+        # for them; other profiles get a disabled report and an untouched guest.
+        PRICE_RC=0
+        if [[ "${GNOME_E2E_SUITE}" == "extensions" && ${STAGE_RC} -eq 0 ]]; then
+          PROFILE=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["profile"])' results/extension-staging.json)
+          sudo python3 _testsuite/scripts/stage_price_fixtures.py "${PROFILE}" --root "${D}" \
+            --output results/price-fixtures.json || PRICE_RC=$?
+          sudo chown -R "$(id -u):$(id -g)" results
+          if [[ ${PRICE_RC} -eq 0 ]]; then
+            python3 -c 'import json, sys; print("GNOME_E2E_PRICE_FIXTURES=" + str(json.load(open(sys.argv[1]))["enabled"]).lower())' \
+              results/price-fixtures.json >> "$GITHUB_ENV"
+          fi
+        fi
+
         sudo mkdir -p "${D}/etc/gdm"
         printf '[daemon]\nAutomaticLoginEnable=True\nAutomaticLogin=bluefin-test\n' | \
           sudo tee "${D}/etc/gdm/custom.conf"
@@ -391,10 +405,17 @@ runs:
           echo "::error::Candidate extension was not staged (rc=${STAGE_RC}); see results/extension-staging.json"
           exit 1
         fi
+        if [[ ${PRICE_RC} -ne 0 ]]; then
+          echo "::error::Price fixtures were not staged (rc=${PRICE_RC}); see results/price-fixtures.json"
+          exit 1
+        fi
 
     # ── Boot VM ───────────────────────────────────────────────────────────────
     - name: Boot VM with QEMU + KVM
       shell: bash
+      env:
+        VM_MEMORY: ${{ inputs.memory }}
+        VM_CPUS: ${{ inputs.cpus }}
       run: |
         touch "$(pwd)/vm-serial.log"
         chmod 666 "$(pwd)/vm-serial.log"
@@ -402,8 +423,8 @@ runs:
         sudo qemu-system-x86_64 \
           -machine  q35,accel=kvm \
           -cpu      host \
-          -m        ${{ inputs.memory }} \
-          -smp      ${{ inputs.cpus }} \
+          -m        "${VM_MEMORY}" \
+          -smp      "${VM_CPUS}" \
           -kernel   ./vmlinuz \
           -initrd   ./initramfs.img \
           -append   "${GNOME_E2E_KERNEL_ARGS}" \
@@ -500,6 +521,34 @@ runs:
             echo "::error::Desktop session is not isolated from harness administration; see session-isolation.json"
             exit 1
           fi
+          if [[ "${GNOME_E2E_SUITE}" == "extensions" && "${GNOME_E2E_EXTENSION_TAG:-}" == "sjc_gold" ]]; then
+            # Guest runtime dependency (#1496). The SJC Gold helper runs
+            # `python3` from the Shell's environment, so curl_cffi belongs in
+            # bluefin-test's system-Python site-packages, not the harness venv
+            # behave uses. Hash-pinned from tests/extensions/requirements-guest.txt:
+            # --require-hashes turns a missing or altered wheel into a named
+            # provisioning error here, before any scenario runs.
+            scp -i /tmp/gnome_e2e_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+              -o ControlPath=/tmp/gnome-e2e-ssh-%C -P 2222 \
+              _testsuite/tests/extensions/requirements-guest.txt \
+              "${GNOME_E2E_SSH_USER}@127.0.0.1:/tmp/gnome_e2e_guest_requirements.txt"
+            $SSH "sudo -u bluefin-test -H python3 -m ensurepip --user >/dev/null 2>&1 || true"
+            # `--user` keeps /usr untouched (GNOME OS is read-only); the
+            # break-system-packages flag only bypasses a PEP 668 marker, if the
+            # image has one, for that user-site install. --require-hashes is
+            # what actually constrains the artifacts.
+            $SSH "sudo -u bluefin-test -H python3 -m pip install --user --break-system-packages --require-hashes --only-binary=:all: --no-cache-dir -r /tmp/gnome_e2e_guest_requirements.txt" || {
+              echo "::error::could not install the hash-pinned guest requirements from tests/extensions/requirements-guest.txt for bluefin-test"
+              exit 1
+            }
+            mkdir -p results
+            $SSH "sudo -u bluefin-test -H python3 -c 'from curl_cffi import requests; import importlib.metadata as m; print(m.version(\"curl_cffi\"))'" \
+              > results/guest-curl-cffi.txt || {
+              echo "::error::bluefin-test's system python3 cannot import curl_cffi; the extension helper would use its missing-dependency path"
+              exit 1
+            }
+            cat results/guest-curl-cffi.txt
+          fi
           # qecore-headless (not used here) normally switches this on.
           DESKTOP_GSETTINGS="sudo -u bluefin-test env XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus gsettings set"
           $SSH "${DESKTOP_GSETTINGS} org.gnome.desktop.interface toolkit-accessibility true" \
@@ -591,6 +640,25 @@ runs:
             } > results/extension-discovery.txt 2>&1 \
               || echo "::warning::GNOME Shell does not report the staged extension ${GNOME_E2E_EXTENSION_UUID}"
             cat results/extension-discovery.txt
+          fi
+          if [[ "${GNOME_E2E_PRICE_FIXTURES:-false}" == "true" ]]; then
+            # Price fixtures (#1495): the server is up, and the desktop user's
+            # clients reach it through /etc/hosts and the system trust store
+            # alone (no -k, no CA path), as the candidate's helpers will.
+            $SSH "sudo systemctl is-active --quiet hive-price-fixtures.service" || {
+              echo "::error::price fixture server is not running in the guest"
+              $SSH "sudo journalctl -u hive-price-fixtures.service --no-pager -n 50" 2>/dev/null || true
+              exit 1
+            }
+            PROBE_RC=0
+            $SSH "sudo -u bluefin-test -H -- env -i HOME=/var/home/bluefin-test USER=bluefin-test LOGNAME=bluefin-test LANG=C.UTF-8 \
+              PATH=/usr/bin:/bin /usr/bin/python3 /etc/hive-price-fixtures/server.py probe" \
+              > results/price-fixtures-probe.json || PROBE_RC=$?
+            cat results/price-fixtures-probe.json
+            if [[ ${PROBE_RC} -ne 0 ]]; then
+              echo "::error::guest clients do not reach the price fixtures through system trust (rc=${PROBE_RC}); see results/price-fixtures-probe.json"
+              exit 1
+            fi
           fi
           exit 0
         fi

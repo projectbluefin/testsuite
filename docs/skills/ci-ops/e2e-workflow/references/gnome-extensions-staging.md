@@ -14,9 +14,15 @@ extension package gets into that guest and how its run is judged.
 
 > **One green run so far:** Just Perfection on GNOME OS `nightly.20261114.0` (Shell 51.1),
 > run 43612114661: all 7 `@just_perfection` scenarios passed, 11/11 isolation checks. Just
-> Perfection and Shade are offered in the workflow `profile` choice; no green run exists for
-> Shade yet. The network widgets (SJC Gold, Stock Market) wait for the HTTPS fixtures #909
-> describes.
+> Perfection, Shade, SJC Gold and Stock Market are all offered in the workflow `profile`
+> choice (#1498); no green run exists yet for Shade, SJC Gold or Stock Market. The network
+> widgets get HTTPS price fixtures ([price fixtures](gnome-extensions-price-fixtures.md), #1495)
+> and fixture-driven scenarios (#1497). SJC Gold needs the upstream `formatDecimal` fix
+> (see the price fixtures page) before its success scenarios can pass.
+>
+> The post-merge v1 gate (`.github/workflows/update-v1-tag.yml`) runs only profiles with a
+> green run, so today it boots Just Perfection alone. SJC Gold and Stock Market remain
+> dispatchable by hand but stay out of the gate until their runs pass (#1512).
 
 ## Flow (`.github/workflows/extension-validation.yml`, manual only)
 
@@ -33,12 +39,22 @@ extension package gets into that guest and how its run is judged.
    resolves the contract from the archive's own UUID, runs the member/metadata/required-path
    checks, then writes the members into
    `/var/home/bluefin-test/.local/share/gnome-shell/extensions/<uuid>/`, owned by the desktop
-   user. Report: `results/extension-staging.json`.
+   user. Report: `results/extension-staging.json`. A profile with `"price_fixtures": true`
+   then gets the test CA, `/etc/hosts` routing and fixture server from
+   `scripts/stage_price_fixtures.py` ([price fixtures](gnome-extensions-price-fixtures.md));
+   report `results/price-fixtures.json`, probe `results/price-fixtures-probe.json`.
 4. **Schemas and version** — after boot, the desktop user runs `glib-compile-schemas` on the
    staged `schemas/` (what `gnome-extensions install` would have done), and the harness
    records `gnome-shell --version` in `results/guest-shell-version.txt`. Then the action's
    GDM restart starts the session that loads the extension.
-5. **Run and gate** — behave runs with `--tags @<collection tag>`; the gate runs
+5. **Runtime dependency** — when the staged candidate's tag is `sjc_gold`, the action installs
+   `tests/extensions/requirements-guest.txt` for `bluefin-test`'s system `python3` with
+   `pip install --user --require-hashes --only-binary=:all:`, then imports `curl_cffi` and
+   records the version in `results/guest-curl-cffi.txt`. The candidate helper runs as
+   `python3` from GNOME Shell, not from `/opt/gnomeos-harness`, so installing into the
+   harness venv would not satisfy it. Every direct and transitive wheel is pinned with a
+   SHA256 hash; a missing or altered wheel fails the job as a provisioning error (#1496).
+6. **Run and gate** — behave runs with `--tags @<collection tag>`; the gate runs
    `extension_validation.py --require-tag <tag>`.
 
 ## What fails, and as what
@@ -49,6 +65,9 @@ extension package gets into that guest and how its run is judged.
 | Archive names a UUID with no contract, or unreadable metadata                                                                       | staging                   | `metadata`  |
 | Hash mismatch, unsafe member, missing required path                                                                                 | staging                   | `artifact`  |
 | Schema compile or Shell version read fails                                                                                          | Install Python test stack | step error  |
+| Price-fixture profile: guest lacks a needed program, `/etc/hosts` is a symlink or already maps a fixture host, guest not fresh      | price fixture staging     | step error  |
+| Fixture server not active, or a [price fixture](gnome-extensions-price-fixtures.md) probe check fails                               | Install Python test stack | step error  |
+| Hash-pinned guest requirement missing or altered, desktop `python3` cannot import it                                                | Install Python test stack | step error  |
 | Any scenario carrying the tag not `passed` (skipped and quarantined included), or none carry it                                     | gate                      | gate reason |
 
 A refused ZIP fails the install step after the disk is unmounted, so nothing boots and no
@@ -75,6 +94,7 @@ without a staged extension also fails the gate.
 | Staging refused the real ZIP: `missing required paths: data/resources.gresource` (run 43606155009) | `gnome-extensions pack --extra-source=data/x` stores `x` at the archive root; `lib/Prefs/Prefs.js` loads `${path}/resources.gresource`                      | Contract requires `resources.gresource`                                                                                              |
 | `No accessible preferences window`, the other 6 passed (run 43606969251)                           | The Shell's prefs service has no `Gtk.Application`, so its windows have no GTK application id                                                               | Match Mutter's WM class (Wayland app id `org.gnome.Shell.Extensions`) too                                                            |
 | Every scenario: `did not become enabled` (run 43609183896)                                         | Stopping GDM timed out and SIGKILLed the first Shell; its `OnFailure=` unit `org.gnome.Shell-disable-extensions.service` set `disable-user-extensions true` | After the restart the action sets it back to `false` (the Shell watches the key) and records it in `results/extension-discovery.txt` |
+| Staging refused every SJC Gold and Stock Market ZIP: `missing required paths: schemas/gschemas.compiled` (run 47014484843) | `gnome-extensions pack` copies only `schemas/*.gschema.xml` (`find_schemas` in `command-pack.c`); a compiled schema committed in the source tree never enters the archive | Contracts require the source `.gschema.xml`; the guest compiles the staged schemas after boot (#1512) |
 
 The third is a race: run 43606969251 and the green run missed it. Rebuilds are not
 byte-identical (run 43606155009: same members and CRCs, different bytes), which is why the
