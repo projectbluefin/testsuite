@@ -109,6 +109,7 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("scripts/generate_badges.py", ()),
     ("scripts/v1_gate.py", ()),
     ("scripts/v1_gate_compare.py", ()),
+    ("scripts/v1_gate_extension_compare.py", ()),
     ("scripts/v1_gate_pins.py", ()),
     ("scripts/v1_gate_preexisting.py", ()),
     ("scripts/v1_gate_canary_scope.py", ()),

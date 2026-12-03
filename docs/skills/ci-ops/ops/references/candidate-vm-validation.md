@@ -144,10 +144,12 @@ and `.../check-runs`.
      Extension-staging changes (#909: `scripts/stage_extension.py`,
      `scripts/build_extension_artifact.py`, `extension-validation.yml`,
      `tests/extensions/**`, the shared extension helpers) and the isolated-session scripts (#908: `scripts/guest_accounts.py` and `scripts/guest_session_isolation.py`, which only `suite: extensions` runs) set `extensions=true`:
-     the gate calls `extension-validation.yml` per profile at the merged SHA and
-     needs every run to pass (#1218). The same run covers changed action steps
-     that only `suite: extensions` executes
-     (`v1_gate_canary_scope.py --with-extensions`).
+     the gate calls `extension-validation.yml` per profile at the merged SHA
+     (#1218); on a failure the same profile re-runs with the tests at `v1` on
+     the same GNOME OS build, and `scripts/v1_gate_extension_compare.py` moves
+     `v1` only when every mandatory scenario that failed also failed at `v1`
+     (#1506). The same run covers changed action steps that only
+     `suite: extensions` executes (`v1_gate_canary_scope.py --with-extensions`).
    - `hold`: the plan needs a lane neither can cover. That is an action-lane
      script the canary does not run (`scripts/assert_passed.py`: its action
      step skips the canary suite), a changed action step whose `if:` excludes

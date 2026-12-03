@@ -70,6 +70,10 @@ def _run(tmp_path: Path, **env: str) -> list[str]:
         "BASELINE_RESULT": "skipped",
         "COMPARE": "",
         "INFRA": "",
+        "EXTENSIONS": "false",
+        "EXTENSIONS_RESULT": "skipped",
+        "EXTENSIONS_BASELINE_RESULT": "skipped",
+        "EXTENSION_COMPARE": "",
     }
     subprocess.run(
         ["bash", str(script)],
@@ -235,6 +239,54 @@ def test_failed_extension_validation_alone_holds_v1(tmp_path):
     assert any(c.startswith("gh issue create") for c in calls)
 
 
+def test_extension_failure_also_at_v1_moves_the_tag(tmp_path):
+    # Extension validation failed, but it failed with the tests at v1 too, so
+    # the merged change is not the cause (#1506).
+    calls = _run(
+        tmp_path,
+        ACTION="canary",
+        CANARY="true",
+        CANARY_RESULT="success",
+        EXTENSIONS="true",
+        EXTENSIONS_RESULT="failure",
+        EXTENSIONS_BASELINE_RESULT="failure",
+        EXTENSION_COMPARE="move",
+    )
+    assert _moved(calls)
+    summary = (tmp_path / "summary.md").read_text()
+    assert "also failed with the tests at v1" in summary
+
+
+def test_extension_failure_v1_does_not_explain_holds_the_tag(tmp_path):
+    calls = _run(
+        tmp_path,
+        ACTION="canary",
+        CANARY="true",
+        CANARY_RESULT="success",
+        EXTENSIONS="true",
+        EXTENSIONS_RESULT="failure",
+        EXTENSIONS_BASELINE_RESULT="success",
+        EXTENSION_COMPARE="hold",
+    )
+    assert not _moved(calls)
+    assert any(c.startswith("gh issue create") for c in calls)
+    assert "extension validation did not pass" in (tmp_path / "summary.md").read_text()
+
+
+def test_extension_failure_without_a_baseline_holds_the_tag(tmp_path):
+    calls = _run(
+        tmp_path,
+        ACTION="canary",
+        CANARY="false",
+        CANARY_RESULT="skipped",
+        EXTENSIONS="true",
+        EXTENSIONS_RESULT="failure",
+        EXTENSIONS_BASELINE_RESULT="skipped",
+    )
+    assert not _moved(calls)
+    assert any(c.startswith("gh issue create") for c in calls)
+
+
 def test_extensions_job_calls_the_validation_workflow_with_the_merge_commit():
     workflow = yaml.safe_load(WORKFLOW.read_text())
     job = workflow["jobs"]["extensions"]
@@ -245,4 +297,24 @@ def test_extensions_job_calls_the_validation_workflow_with_the_merge_commit():
     called = yaml.safe_load((REPO_ROOT / ".github/workflows/extension-validation.yml").read_text())
     triggers = called[True] if True in called else called["on"]
     assert "workflow_call" in triggers
-    assert set(triggers["workflow_call"]["inputs"]) >= {"profile", "test_ref"}
+    assert set(triggers["workflow_call"]["inputs"]) >= {"profile", "test_ref", "artifact_suffix"}
+
+
+def test_baseline_extension_job_reruns_the_failed_profile_at_v1():
+    workflow = yaml.safe_load(WORKFLOW.read_text())
+    job = workflow["jobs"]["baseline_extensions"]
+    assert job["uses"] == "./.github/workflows/extension-validation.yml"
+    assert job["needs"] == ["plan", "extensions"]
+    assert "needs.extensions.result == 'failure'" in job["if"]
+    assert job["with"]["test_ref"] == "${{ needs.plan.outputs.previous }}"
+    assert job["with"]["artifact_suffix"] == "-v1"
+    assert "baseline_extensions" in workflow["jobs"]["publish"]["needs"]
+
+
+def test_extension_validation_upload_name_takes_the_baseline_suffix():
+    called = yaml.safe_load((REPO_ROOT / ".github/workflows/extension-validation.yml").read_text())
+    steps = called["jobs"]["validate"]["steps"]
+    upload = next(s for s in steps if s.get("name") == "Retain provenance, staging and scenario evidence")
+    assert upload["with"]["name"] == (
+        "extension-validation-${{ inputs.profile }}${{ inputs.artifact_suffix }}"
+    )
