@@ -19,6 +19,10 @@ extension package gets into that guest and how its run is judged.
 > widgets get HTTPS price fixtures ([price fixtures](gnome-extensions-price-fixtures.md), #1495)
 > and fixture-driven scenarios (#1497). SJC Gold needs the upstream `formatDecimal` fix
 > (see the price fixtures page) before its success scenarios can pass.
+>
+> The post-merge v1 gate (`.github/workflows/update-v1-tag.yml`) runs only profiles with a
+> green run, so today it boots Just Perfection alone. SJC Gold and Stock Market remain
+> dispatchable by hand but stay out of the gate until their runs pass (#1512).
 
 ## Flow (`.github/workflows/extension-validation.yml`, manual only)
 
@@ -90,6 +94,7 @@ without a staged extension also fails the gate.
 | Staging refused the real ZIP: `missing required paths: data/resources.gresource` (run 43606155009) | `gnome-extensions pack --extra-source=data/x` stores `x` at the archive root; `lib/Prefs/Prefs.js` loads `${path}/resources.gresource`                      | Contract requires `resources.gresource`                                                                                              |
 | `No accessible preferences window`, the other 6 passed (run 43606969251)                           | The Shell's prefs service has no `Gtk.Application`, so its windows have no GTK application id                                                               | Match Mutter's WM class (Wayland app id `org.gnome.Shell.Extensions`) too                                                            |
 | Every scenario: `did not become enabled` (run 43609183896)                                         | Stopping GDM timed out and SIGKILLed the first Shell; its `OnFailure=` unit `org.gnome.Shell-disable-extensions.service` set `disable-user-extensions true` | After the restart the action sets it back to `false` (the Shell watches the key) and records it in `results/extension-discovery.txt` |
+| Staging refused every SJC Gold and Stock Market ZIP: `missing required paths: schemas/gschemas.compiled` (run 47014484843) | `gnome-extensions pack` copies only `schemas/*.gschema.xml` (`find_schemas` in `command-pack.c`); a compiled schema committed in the source tree never enters the archive | Contracts require the source `.gschema.xml`; the guest compiles the staged schemas after boot (#1512) |
 
 The third is a race: run 43606969251 and the green run missed it. Rebuilds are not
 byte-identical (run 43606155009: same members and CRCs, different bytes), which is why the
