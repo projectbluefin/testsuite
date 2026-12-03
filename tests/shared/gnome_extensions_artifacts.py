@@ -399,8 +399,11 @@ CANONICAL_CONTRACTS: tuple[ExtensionContract, ...] = (
             "schemas/org.gnome.shell.extensions.just-perfection.gschema.xml",
         ),
     ),
-    # Packaged from the repo root; schemas/gschemas.compiled is committed at
-    # this rev and is what the shell loads for the extension's settings.
+    # Packaged from the repo root. The upstream tree commits a compiled
+    # schema, but `gnome-extensions pack` copies only `schemas/*.gschema.xml`
+    # (find_schemas in command-pack.c) and never a `gschemas.compiled`, so
+    # requiring that path rejected every real archive (run 47014484843). The
+    # guest compiles the staged schemas after boot (#1512).
     ExtensionContract(
         uuid="sjc-gold@binhnguyensoft.com",
         source_repo="gnome-extensions-hive/sjc-gold-binhnguyensoft.com",
@@ -412,7 +415,6 @@ CANONICAL_CONTRACTS: tuple[ExtensionContract, ...] = (
             "prefs.js",
             "sjc_price.py",
             "schemas/org.gnome.shell.extensions.sjc-gold-binhnguyensoft-com.gschema.xml",
-            "schemas/gschemas.compiled",
         ),
     ),
     # Packaged from the repo root; no compiled schema is committed at this rev,
@@ -429,7 +431,9 @@ CANONICAL_CONTRACTS: tuple[ExtensionContract, ...] = (
             "schemas/org.gnome.shell.extensions.shade-inactive-windows-reborn.gschema.xml",
         ),
     ),
-    # Packaged from the repo root; schemas/gschemas.compiled is committed.
+    # Packaged from the repo root. Like SJC Gold above, the pack recipe ships
+    # the source schema, not the committed `schemas/gschemas.compiled`, which
+    # the guest compiles after staging (#1512).
     ExtensionContract(
         uuid="stock-market@binhnguyensoft.com",
         source_repo="gnome-extensions-hive/stock-market-binhnguyensoft.com",
@@ -442,7 +446,6 @@ CANONICAL_CONTRACTS: tuple[ExtensionContract, ...] = (
             "language.js",
             "stocks_fetch.py",
             "schemas/org.gnome.shell.extensions.stock-market-binhnguyensoft-com.gschema.xml",
-            "schemas/gschemas.compiled",
         ),
     ),
 )

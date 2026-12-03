@@ -351,12 +351,19 @@ def test_canonical_contracts_require_what_packaging_ships():
     assert any(p.startswith("lib/") for p in jp.required_paths)
     assert any(p.startswith("schemas/") for p in jp.required_paths)
 
-    # Both binhnguyensoft extensions that commit a compiled schema must require
-    # it: gschemas.compiled is what the shell reads for their settings.
+    # `gnome-extensions pack` ships the source schema only: it copies
+    # schemas/*.gschema.xml (command-pack.c's find_schemas) and never a
+    # committed gschemas.compiled, so requiring the compiled file rejected
+    # every real archive (#1512, run 47014484843). The guest compiles the
+    # staged schemas after boot, so the source schema is the member to pin.
     for uuid in ("sjc-gold@binhnguyensoft.com", "stock-market@binhnguyensoft.com"):
         contract = art.find_contract(uuid)
         assert contract is not None
-        assert "schemas/gschemas.compiled" in contract.required_paths
+        assert not any(p.endswith("gschemas.compiled") for p in contract.required_paths)
+        assert any(
+            p.startswith("schemas/") and p.endswith(".gschema.xml")
+            for p in contract.required_paths
+        )
 
 
 def test_canonical_contracts_pin_no_hash_yet():

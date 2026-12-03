@@ -232,9 +232,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Every profile extension-validation.yml offers except
-        # shade-inactive-windows, which this gate does not run yet.
-        profile: [just-perfection, sjc-gold, stock-market]
+        # Only profiles with a recorded green run. SJC Gold and Stock Market
+        # are dispatchable, but they have none yet, and SJC Gold's success
+        # scenarios need the upstream formatDecimal fix (#1498, #1512).
+        profile: [just-perfection]
     uses: ./.github/workflows/extension-validation.yml
     with:
       profile: ${{ matrix.profile }}
@@ -256,9 +257,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Every profile extension-validation.yml offers except
-        # shade-inactive-windows, which this gate does not run yet.
-        profile: [just-perfection, sjc-gold, stock-market]
+        # Only profiles with a recorded green run. SJC Gold and Stock Market
+        # are dispatchable, but they have none yet, and SJC Gold's success
+        # scenarios need the upstream formatDecimal fix (#1498, #1512).
+        profile: [just-perfection]
     uses: ./.github/workflows/extension-validation.yml
     with:
       profile: ${{ matrix.profile }}
