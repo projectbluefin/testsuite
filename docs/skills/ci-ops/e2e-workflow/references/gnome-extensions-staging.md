@@ -14,10 +14,11 @@ extension package gets into that guest and how its run is judged.
 
 > **One green run so far:** Just Perfection on GNOME OS `nightly.20261114.0` (Shell 51.1),
 > run 43612114661: all 7 `@just_perfection` scenarios passed, 11/11 isolation checks. Just
-> Perfection and Shade are offered in the workflow `profile` choice; no green run exists for
-> Shade yet. The network widgets (SJC Gold, Stock Market) now get HTTPS price fixtures
-> ([price fixtures](gnome-extensions-price-fixtures.md), #1495); their workflow profiles
-> and price scenarios are still tracked in #1482.
+> Perfection, Shade, SJC Gold and Stock Market are all offered in the workflow `profile`
+> choice (#1498); no green run exists yet for Shade, SJC Gold or Stock Market. The network
+> widgets get HTTPS price fixtures ([price fixtures](gnome-extensions-price-fixtures.md), #1495)
+> and fixture-driven scenarios (#1497). SJC Gold needs the upstream `formatDecimal` fix
+> (see the price fixtures page) before its success scenarios can pass.
 
 ## Flow (`.github/workflows/extension-validation.yml`, manual only)
 

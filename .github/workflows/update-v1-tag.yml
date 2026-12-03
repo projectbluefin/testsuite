@@ -233,7 +233,7 @@ jobs:
       fail-fast: false
       matrix:
         # One entry per profile extension-validation.yml supports.
-        profile: [just-perfection]
+        profile: [just-perfection, sjc-gold, stock-market]
     uses: ./.github/workflows/extension-validation.yml
     with:
       profile: ${{ matrix.profile }}
@@ -256,7 +256,7 @@ jobs:
       fail-fast: false
       matrix:
         # One entry per profile extension-validation.yml supports.
-        profile: [just-perfection]
+        profile: [just-perfection, sjc-gold, stock-market]
     uses: ./.github/workflows/extension-validation.yml
     with:
       profile: ${{ matrix.profile }}
