@@ -1,12 +1,12 @@
 {
-  "id": "47258568694",
-  "timestamp": "2026-12-04T08:06:42Z",
+  "id": "47305518921",
+  "timestamp": "2026-12-04T10:05:29Z",
   "stream": "testing",
   "flavor": "dakota",
   "suite": "smoke",
   "version": "40.latest",
   "git_commit": {
-    "sha": "e7879388319fbbc36ef5de305d8f26f07fe07249",
+    "sha": "62f7099a08168f96b85d70a728515125a02421da",
     "message": "E2E test run compiled via projectbluefin/testsuite",
     "author": "KubeVirt Lab",
     "repo_url": "https://github.com/projectbluefin/testsuite"
@@ -28,41 +28,41 @@
     "passed_tests": 77,
     "failed_tests": 0,
     "skipped_tests": 31,
-    "total_duration_ms": 135312
+    "total_duration_ms": 134902
   },
   "tests": [
     {
       "name": "GNOME Settings smoke tests > GNOME Settings launches and window is accessible",
       "status": "passed",
-      "duration_ms": 2909,
+      "duration_ms": 2922,
       "error_message": null,
       "logs": "[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Settings window is accessible"
     },
     {
       "name": "GNOME Settings smoke tests > Settings sidebar is present with navigation items",
       "status": "passed",
-      "duration_ms": 2415,
+      "duration_ms": 2376,
       "error_message": null,
       "logs": "[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Settings sidebar is present"
     },
     {
       "name": "GNOME Settings smoke tests > About page is accessible",
       "status": "passed",
-      "duration_ms": 4411,
+      "duration_ms": 4407,
       "error_message": null,
       "logs": "[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Navigate to Settings panel \"About\"\n[PASSED] * Settings panel \"About\" is visible"
     },
     {
       "name": "GNOME Settings smoke tests > About page shows OS information",
       "status": "passed",
-      "duration_ms": 4449,
+      "duration_ms": 4435,
       "error_message": null,
       "logs": "[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Navigate to Settings panel \"About\"\n[PASSED] * Settings panel \"About\" is visible\n[PASSED] * About page shows system information"
     },
     {
       "name": "GNOME Settings smoke tests > Displays settings panel is accessible",
       "status": "passed",
-      "duration_ms": 4271,
+      "duration_ms": 4263,
       "error_message": null,
       "logs": "[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Navigate to Settings panel \"Displays\"\n[PASSED] * Settings panel \"Displays\" is visible"
     },
@@ -76,21 +76,21 @@
     {
       "name": "GNOME Settings smoke tests > Privacy settings panel is accessible",
       "status": "passed",
-      "duration_ms": 4292,
+      "duration_ms": 4291,
       "error_message": null,
       "logs": "[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Navigate to Settings panel \"Privacy & Security\"\n[PASSED] * Settings panel \"Privacy & Security\" is visible"
     },
     {
       "name": "GNOME Settings smoke tests > Notifications settings panel is accessible",
       "status": "passed",
-      "duration_ms": 5290,
+      "duration_ms": 5285,
       "error_message": null,
       "logs": "[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Navigate to Settings panel \"Notifications\"\n[PASSED] * Settings panel \"Notifications\" is visible"
     },
     {
       "name": "GNOME Settings smoke tests > Keyboard settings panel is accessible",
       "status": "passed",
-      "duration_ms": 4692,
+      "duration_ms": 4729,
       "error_message": null,
       "logs": "[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Navigate to Settings panel \"Keyboard\"\n[PASSED] * Settings panel \"Keyboard\" is visible"
     },
@@ -104,140 +104,140 @@
     {
       "name": "GNOME Settings smoke tests > Accessibility settings panel is accessible",
       "status": "passed",
-      "duration_ms": 4318,
+      "duration_ms": 4305,
       "error_message": null,
       "logs": "[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Navigate to Settings panel \"Accessibility\"\n[PASSED] * Settings panel \"Accessibility\" is visible"
     },
     {
       "name": "GNOME Settings smoke tests > Settings closes cleanly via Ctrl+Q",
       "status": "passed",
-      "duration_ms": 3438,
+      "duration_ms": 3434,
       "error_message": null,
       "logs": "[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Key combo: \"<Ctrl><Q>\" with uinput\n[PASSED] * Settings is no longer running"
     },
     {
       "name": "GNOME Shell smoke tests > GNOME Shell process is running and accessible via AT-SPI",
       "status": "passed",
-      "duration_ms": 103,
+      "duration_ms": 96,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Dump panel children to log\n[PASSED] * Dump gnome-shell AT-SPI tree to results"
     },
     {
       "name": "GNOME Shell smoke tests > Panel is present in AT-SPI tree",
       "status": "passed",
-      "duration_ms": 685,
+      "duration_ms": 652,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Panel is present in AT-SPI tree"
     },
     {
       "name": "GNOME Shell smoke tests > Activities toggle button is visible in panel",
       "status": "passed",
-      "duration_ms": 1364,
+      "duration_ms": 1358,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Activities toggle button is present in gnome-shell panel"
     },
     {
       "name": "GNOME Shell smoke tests > Clock toggle button is visible in panel",
       "status": "passed",
-      "duration_ms": 1341,
+      "duration_ms": 1361,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Clock toggle is visible in top bar"
     },
     {
       "name": "GNOME Shell smoke tests > System menu toggle button is visible in panel",
       "status": "passed",
-      "duration_ms": 1328,
+      "duration_ms": 1290,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * System menu toggle is visible in top bar"
     },
     {
       "name": "GNOME Shell smoke tests > Super key opens Activities overview",
       "status": "passed",
-      "duration_ms": 1197,
+      "duration_ms": 1210,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open Activities overview\n[PASSED] * Overview is open\n[PASSED] * Close Activities overview via D-Bus\n[PASSED] * Overview is closed"
     },
     {
       "name": "GNOME Shell smoke tests > Typing in overview populates search bar",
       "status": "passed",
-      "duration_ms": 19945,
+      "duration_ms": 19765,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open Activities overview\n[PASSED] * Overview is open\n[PASSED] * Dismiss the Bluefin welcome dialog if it appears\n[PASSED] * Type \"Files\" in overview search entry\n[PASSED] * Overview search bar contains \"Files\"\n[PASSED] * Close Activities overview via D-Bus"
     },
     {
       "name": "GNOME Shell smoke tests > D-Bus closes Activities overview",
       "status": "passed",
-      "duration_ms": 1037,
+      "duration_ms": 1036,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open Activities overview\n[PASSED] * Overview is open\n[PASSED] * Close Activities overview via D-Bus\n[PASSED] * Overview is closed"
     },
     {
       "name": "GNOME Shell smoke tests > Clicking System menu opens Quick Settings",
       "status": "passed",
-      "duration_ms": 882,
+      "duration_ms": 863,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open Quick Settings via Shell.Eval\n[PASSED] * Quick Settings panel is open via Shell.Eval"
     },
     {
       "name": "GNOME Shell smoke tests > Escape closes Quick Settings",
       "status": "passed",
-      "duration_ms": 1296,
+      "duration_ms": 1306,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open Quick Settings via Shell.Eval\n[PASSED] * Quick Settings panel is open via Shell.Eval\n[PASSED] * Close Quick Settings via Shell.Eval\n[PASSED] * Quick Settings panel is closed via Shell.Eval"
     },
     {
       "name": "GNOME Shell smoke tests > Night Light can be enabled and disabled",
       "status": "passed",
-      "duration_ms": 928,
+      "duration_ms": 875,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Ensure Night Light starts disabled via gsettings\n[PASSED] * Enable Night Light via gsettings\n[PASSED] * Night Light is enabled via gsettings\n[PASSED] * Disable Night Light via gsettings\n[PASSED] * Night Light is disabled via gsettings"
     },
     {
       "name": "GNOME Shell smoke tests > Do-Not-Disturb can be toggled via Quick Settings",
       "status": "passed",
-      "duration_ms": 12762,
+      "duration_ms": 12816,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open Quick Settings via Shell.Eval\n[PASSED] * Quick Settings panel is open via Shell.Eval\n[PASSED] * Enable Do-Not-Disturb via Shell.Eval toggle\n[PASSED] * Do-Not-Disturb is enabled via Shell.Eval\n[PASSED] * Disable Do-Not-Disturb via Shell.Eval toggle\n[PASSED] * Do-Not-Disturb is disabled via Shell.Eval\n[PASSED] * Close Quick Settings via Shell.Eval"
     },
     {
       "name": "GNOME Shell smoke tests > Clicking clock opens calendar popup",
       "status": "passed",
-      "duration_ms": 852,
+      "duration_ms": 849,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open date menu via Shell.Eval\n[PASSED] * Date menu panel is open via Shell.Eval"
     },
     {
       "name": "GNOME Shell smoke tests > Escape closes calendar popup",
       "status": "passed",
-      "duration_ms": 1280,
+      "duration_ms": 1325,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open date menu via Shell.Eval\n[PASSED] * Date menu panel is open via Shell.Eval\n[PASSED] * Close date menu via Shell.Eval\n[PASSED] * Date menu panel is closed via Shell.Eval"
     },
     {
       "name": "GNOME Shell smoke tests > Screen lock engages without crashing GNOME Shell",
       "status": "passed",
-      "duration_ms": 1750,
+      "duration_ms": 1765,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Lock screen via loginctl\n[PASSED] * Session is locked\n[PASSED] * Unlock screen via loginctl"
     },
     {
       "name": "GNOME Shell smoke tests > Switching workspace changes the active workspace index",
       "status": "passed",
-      "duration_ms": 966,
+      "duration_ms": 958,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Active workspace index is noted\n[PASSED] * Switch to next workspace via Shell.Eval\n[PASSED] * Active workspace has changed"
     },
     {
       "name": "GNOME Shell smoke tests > GNOME Shell extensions do not crash shell on load (bluefin#4612)",
       "status": "passed",
-      "duration_ms": 149,
+      "duration_ms": 152,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * No journal entries at priority \"err..emerg\" contain \"gnome-shell\""
     },
     {
       "name": "GNOME Shell smoke tests > No gnome-shell coredump after session start (bluefin#4642)",
       "status": "passed",
-      "duration_ms": 146,
+      "duration_ms": 150,
       "error_message": null,
       "logs": "[PASSED] * No coredump entries exist on the host for \"gnome-shell\""
     },
@@ -293,98 +293,98 @@
     {
       "name": "Input method and keyboard layout smoke tests > IBus daemon is running in the user session",
       "status": "passed",
-      "duration_ms": 318,
+      "duration_ms": 334,
       "error_message": null,
       "logs": "[PASSED] * IBus daemon process is present\n[PASSED] * IBus owns org.freedesktop.IBus on the session bus"
     },
     {
       "name": "Input method and keyboard layout smoke tests > Default input sources contain a usable keyboard layout",
       "status": "passed",
-      "duration_ms": 142,
+      "duration_ms": 147,
       "error_message": null,
       "logs": "[PASSED] * Input sources list contains a keyboard layout"
     },
     {
       "name": "Input method and keyboard layout smoke tests > A second keyboard layout can be added and switched via gsettings",
       "status": "passed",
-      "duration_ms": 1236,
+      "duration_ms": 1246,
       "error_message": null,
       "logs": "[PASSED] * Current input sources are saved\n[PASSED] * Input sources are set to include a second layout\n[PASSED] * Current input source is switched to index 1\n[PASSED] * Input sources list contains the second layout\n[PASSED] * Current input source index is 1\n[PASSED] * Original input sources are restored"
     },
     {
       "name": "Input method and keyboard layout smoke tests > localectl reports a virtual console keymap",
       "status": "passed",
-      "duration_ms": 200,
+      "duration_ms": 205,
       "error_message": null,
       "logs": "[PASSED] * localectl status reports a keymap"
     },
     {
       "name": "Bluefin custom keyboard shortcuts > Ctrl+Alt+Return opens a terminal",
       "status": "passed",
-      "duration_ms": 444,
+      "duration_ms": 449,
       "error_message": null,
       "logs": "[PASSED] * Dconf path \"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom1/binding\" has value \"'<Control><Alt>Return'\"\n[PASSED] * Dconf path \"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom1/command\" has value \"'/usr/bin/xdg-terminal-exec'\"\n[PASSED] * Run command on VM: \"test -x /usr/bin/xdg-terminal-exec\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Bluefin custom keyboard shortcuts > Ctrl+Shift+Escape is bound to Mission Center",
       "status": "passed",
-      "duration_ms": 296,
+      "duration_ms": 300,
       "error_message": null,
       "logs": "[PASSED] * Dconf path \"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom2/binding\" has value \"'<Control><Shift>Escape'\"\n[PASSED] * Dconf path \"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom2/command\" has value \"'flatpak run io.missioncenter.MissionCenter'\""
     },
     {
       "name": "Bluefin custom keyboard shortcuts > The two Goose shortcuts are bound to the Homebrew Goose launcher",
       "status": "passed",
-      "duration_ms": 621,
+      "duration_ms": 585,
       "error_message": null,
       "logs": "[PASSED] * Dconf path \"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom3/binding\" has value \"'<Control><Alt>BackSpace'\"\n[PASSED] * Dconf path \"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom3/command\" has value \"'/home/linuxbrew/.linuxbrew/bin/goose-desktop'\"\n[PASSED] * Dconf path \"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom5/binding\" has value \"'<Super><Shift>Return'\"\n[PASSED] * Dconf path \"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom5/command\" has value \"'/home/linuxbrew/.linuxbrew/bin/goose-desktop'\""
     },
     {
       "name": "Bluefin custom keyboard shortcuts > Super+E opens a new Files window",
       "status": "passed",
-      "duration_ms": 439,
+      "duration_ms": 455,
       "error_message": null,
       "logs": "[PASSED] * Dconf path \"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom4/binding\" has value \"'<Super>e'\"\n[PASSED] * Dconf path \"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom4/command\" has value \"'nautilus --new-window'\"\n[PASSED] * Run command on VM: \"command -v nautilus\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Bluefin custom keyboard shortcuts > Bluefin shortcut slots are registered and Home is unbound",
       "status": "passed",
-      "duration_ms": 153,
+      "duration_ms": 168,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"v=$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings | grep -o 'keybindings/[a-z0-9]*/' | cut -d/ -f2 | paste -sd, -); test x$v = xcustom0,custom1,custom2,custom3,custom4,custom5 && gsettings get org.gnome.settings-daemon.plugins.media-keys home | tr -d '\\047' | grep -qx '\\[\\]'\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Bluefin logo menu entries > Logo menu starts with the host name header and About",
       "status": "passed",
-      "duration_ms": 453,
+      "duration_ms": 446,
       "error_message": null,
       "logs": "[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/command1\" has value \"('---$(hostname)', '', '', true)\"\n[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/command2\" has value \"('About', 'gnome-control-center system about', '', true)\"\n[PASSED] * Run command on VM: \"command -v gnome-control-center\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Bluefin logo menu entries > Logo menu opens Settings and the Bazaar App Store",
       "status": "passed",
-      "duration_ms": 585,
+      "duration_ms": 602,
       "error_message": null,
       "logs": "[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/command4\" has value \"('System Settings', 'gnome-control-center', '', true)\"\n[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/command5\" has value \"('---Applications', '', '', true)\"\n[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/command6\" has value \"('Bazaar App Store', '/usr/bin/flatpak run io.github.kolunmi.Bazaar', '', true)\"\n[PASSED] * Run command on VM: \"test -x /usr/bin/flatpak\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Bluefin logo menu entries > Logo menu Terminal entry runs the default terminal launcher",
       "status": "passed",
-      "duration_ms": 430,
+      "duration_ms": 395,
       "error_message": null,
       "logs": "[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/command8\" has value \"('Terminal', 'xdg-terminal-exec', '', true)\"\n[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/command9\" has value \"('---Help', '', '', true)\"\n[PASSED] * Run command on VM: \"command -v xdg-terminal-exec\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Bluefin logo menu entries > Logo menu System Monitor entry opens MissionCenter",
       "status": "passed",
-      "duration_ms": 152,
+      "duration_ms": 150,
       "error_message": null,
       "logs": "[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/command3\" has value \"('System Monitor', '/usr/bin/flatpak run io.missioncenter.MissionCenter', '', true)\""
     },
     {
       "name": "Bluefin logo menu entries > Dakota's Extensions and Ask Bluefin entries",
       "status": "passed",
-      "duration_ms": 313,
+      "duration_ms": 304,
       "error_message": null,
       "logs": "[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/command7\" has value \"('Extensions', '/usr/bin/flatpak run com.mattjakeman.ExtensionManager', '', true)\"\n[PASSED] * Dconf path \"/org/gnome/shell/extensions/custom-command-list/command11\" has value \"('Ask Bluefin', '/home/linuxbrew/.linuxbrew/bin/chairlift-wrapper --ask-bluefin', '', true)\""
     },
@@ -468,119 +468,119 @@
     {
       "name": "Orca screen reader > Orca and speech-dispatcher binaries are installed",
       "status": "passed",
-      "duration_ms": 148,
+      "duration_ms": 153,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"command -v orca && command -v speech-dispatcher\"\n[PASSED] * VM command return code is \"0\"\n[PASSED] * VM command output contains \"/orca\"\n[PASSED] * VM command output contains \"/speech-dispatcher\""
     },
     {
       "name": "Orca screen reader > AT-SPI accessibility bus name is registered",
       "status": "passed",
-      "duration_ms": 167,
+      "duration_ms": 165,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"busctl --user list | grep -q org.a11y.Bus\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Orca screen reader > Screen reader toggle starts and stops Orca",
       "status": "passed",
-      "duration_ms": 985,
+      "duration_ms": 955,
       "error_message": null,
       "logs": "[PASSED] * Screen reader enabled state toggles Orca on and off"
     },
     {
       "name": "Orca screen reader > Speech Dispatcher responds to a module list request",
       "status": "passed",
-      "duration_ms": 481,
+      "duration_ms": 471,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"spd-say -O\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "Power status color extension alerts > Power status color extension is enabled",
       "status": "passed",
-      "duration_ms": 2374,
+      "duration_ms": 2382,
       "error_message": null,
       "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME extension \"power-status-color@projectbluefin.io\" is re-enabled\n[PASSED] * GNOME extension \"power-status-color@projectbluefin.io\" is enabled\n[PASSED] * No gnome-shell extension load journal errors exist\n[PASSED] * No power-status-color extension GJS or St warnings exist in the journal"
     },
     {
       "name": "Power status color extension alerts > Power button indicates reboot required when flag file exists",
       "status": "passed",
-      "duration_ms": 2704,
+      "duration_ms": 2556,
       "error_message": null,
       "logs": "[PASSED] Given GNOME Shell is accessible via AT-SPI\n[PASSED] And GNOME extension \"power-status-color@projectbluefin.io\" is re-enabled\n[PASSED] And GNOME extension \"power-status-color@projectbluefin.io\" is enabled\n[PASSED] When file \"/run/reboot-required\" is created on the host\n[PASSED] Then Quick Settings power button has style class \"power-status-reboot\" within 5 seconds\n[PASSED] When file \"/run/reboot-required\" is removed from the host\n[PASSED] Then Quick Settings power button does not have style class \"power-status-reboot\" within 5 seconds"
     },
     {
       "name": "Power status color extension alerts > Uptime overdue alert takes precedence over reboot required",
       "status": "passed",
-      "duration_ms": 3590,
+      "duration_ms": 3585,
       "error_message": null,
       "logs": "[PASSED] Given GNOME Shell is accessible via AT-SPI\n[PASSED] And GNOME extension \"power-status-color@projectbluefin.io\" is re-enabled\n[PASSED] And GNOME extension \"power-status-color@projectbluefin.io\" is enabled\n[PASSED] And file \"/run/reboot-required\" is created on the host\n[PASSED] And Quick Settings power button has style class \"power-status-reboot\" within 5 seconds\n[PASSED] When the power status color extension simulates uptime overdue and re-evaluates status\n[PASSED] Then Quick Settings power button has style class \"power-status-overdue\"\n[PASSED] And Quick Settings power button does not have style class \"power-status-reboot\"\n[PASSED] When the power status color extension stops simulating uptime overdue and re-evaluates status\n[PASSED] And file \"/run/reboot-required\" is removed from the host\n[PASSED] Then Quick Settings power button has no power status alert style classes"
     },
     {
       "name": "Power status color extension alerts > Extension cleans up style classes and timers on disable",
       "status": "passed",
-      "duration_ms": 5552,
+      "duration_ms": 5582,
       "error_message": null,
       "logs": "[PASSED] Given GNOME Shell is accessible via AT-SPI\n[PASSED] And GNOME extension \"power-status-color@projectbluefin.io\" is re-enabled\n[PASSED] And GNOME extension \"power-status-color@projectbluefin.io\" is enabled\n[PASSED] And file \"/run/reboot-required\" is created on the host\n[PASSED] And Quick Settings power button has style class \"power-status-reboot\" within 5 seconds\n[PASSED] When GNOME extension \"power-status-color@projectbluefin.io\" is disabled\n[PASSED] Then Quick Settings power button has no power status alert style classes\n[PASSED] And the power status color extension has no active file monitor or timer\n[PASSED] When file \"/run/reboot-required\" is removed from the host\n[PASSED] And GNOME extension \"power-status-color@projectbluefin.io\" is re-enabled\n[PASSED] Then Quick Settings power button has no power status alert style classes"
     },
     {
       "name": "Printing stack smoke checks > CUPS socket is enabled and active",
       "status": "passed",
-      "duration_ms": 6509,
+      "duration_ms": 6503,
       "error_message": null,
       "logs": "[PASSED] * cups.socket is enabled and active"
     },
     {
       "name": "Printing stack smoke checks > CUPS scheduler is running",
       "status": "passed",
-      "duration_ms": 3232,
+      "duration_ms": 3175,
       "error_message": null,
       "logs": "[PASSED] * CUPS scheduler is running"
     },
     {
       "name": "Printing stack smoke checks > GNOME Settings Printers panel is accessible",
       "status": "passed",
-      "duration_ms": 4262,
+      "duration_ms": 4214,
       "error_message": null,
       "logs": "[PASSED] * Launch Settings via command\n[PASSED] * Settings window is accessible\n[PASSED] * Navigate to Settings panel \"Printers\"\n[PASSED] * Settings panel \"Printers\" is visible"
     },
     {
       "name": "Printing stack smoke checks > Virtual raw socket printer queue accepts and completes a job",
       "status": "passed",
-      "duration_ms": 4841,
+      "duration_ms": 4838,
       "error_message": null,
       "logs": "[PASSED] * virtual raw printer queue \"smokeprint\" accepts a test job and is removed"
     },
     {
       "name": "sudo-rs execution and privilege escalation > sudo binary is setuid root and is sudo-rs",
       "status": "passed",
-      "duration_ms": 297,
+      "duration_ms": 299,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"find /usr/bin/sudo -maxdepth 0 -user root -group root -perm -4000 ! -perm /022 | grep -qx /usr/bin/sudo\"\n[PASSED] * VM command return code is \"0\"\n[PASSED] * Run command on VM: \"sudo --version\"\n[PASSED] * VM command output contains \"sudo-rs\""
     },
     {
       "name": "sudo-rs execution and privilege escalation > sudo -n escalates privileges non-interactively for wheel users",
       "status": "passed",
-      "duration_ms": 300,
+      "duration_ms": 311,
       "error_message": null,
       "logs": "[PASSED] * sudo -n id -u returns user ID 0"
     },
     {
       "name": "sudo-rs execution and privilege escalation > sudo-rs scrubs unflagged environment variables and preserves explicit flags",
       "status": "passed",
-      "duration_ms": 153,
+      "duration_ms": 149,
       "error_message": null,
       "logs": "[PASSED] * sudo --preserve-env preserves specified environment variables"
     },
     {
       "name": "sudo-rs execution and privilege escalation > sudo PAM configuration uses the system-auth stack",
       "status": "passed",
-      "duration_ms": 142,
+      "duration_ms": 139,
       "error_message": null,
       "logs": "[PASSED] * sudo PAM configuration references system-auth stack"
     },
     {
       "name": "sudo-rs execution and privilege escalation > sudoedit binary exists and resolves to setuid binary",
       "status": "passed",
-      "duration_ms": 437,
+      "duration_ms": 435,
       "error_message": null,
       "logs": "[PASSED] * sudoedit binary is present and operational"
     },
@@ -594,42 +594,42 @@
     {
       "name": "System health smoke checks > No critical journal errors at boot",
       "status": "passed",
-      "duration_ms": 159,
+      "duration_ms": 153,
       "error_message": null,
       "logs": "[PASSED] * No critical kernel errors in journal"
     },
     {
       "name": "System health smoke checks > Bluefin image identity is present in /etc/os-release",
       "status": "passed",
-      "duration_ms": 146,
+      "duration_ms": 145,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \". /etc/os-release; [ $NAME = Bluefin ] && [ $DEFAULT_HOSTNAME = bluefin ] && case $IMAGE_ID in dakota*) [ $VERSION_CODENAME = Dakotaraptor ] ;; utah) [ $VERSION_CODENAME = Utahraptor ] ;; *) false ;; esac\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "System health smoke checks > bootc status shows a known image reference",
       "status": "passed",
-      "duration_ms": 224,
+      "duration_ms": 221,
       "error_message": null,
       "logs": "[PASSED] * bootc status shows a valid image reference"
     },
     {
       "name": "System health smoke checks > Writable system storage has more than 15 percent free space",
       "status": "passed",
-      "duration_ms": 147,
+      "duration_ms": 143,
       "error_message": null,
       "logs": "[PASSED] * Writable system storage has at least \"15\" percent free space"
     },
     {
       "name": "System health smoke checks > External DNS resolves external hosts",
       "status": "passed",
-      "duration_ms": 144,
+      "duration_ms": 146,
       "error_message": null,
       "logs": "[PASSED] * External DNS resolves external hosts"
     },
     {
       "name": "System health smoke checks > ujust is available and lists at least one task",
       "status": "passed",
-      "duration_ms": 605,
+      "duration_ms": 597,
       "error_message": null,
       "logs": "[PASSED] * ujust is on PATH and returns exit 0\n[PASSED] * ujust --list prints at least one task\n[PASSED] * Run command on VM: \". /etc/os-release; case $IMAGE_ID in dakota*|utah) ujust --summary | xargs -n1 | grep -qx bios-info ;; esac\"\n[PASSED] * VM command return code is \"0\""
     },
@@ -643,49 +643,49 @@
     {
       "name": "System health smoke checks > composefs preserves file capabilities on newuidmap and newgidmap",
       "status": "passed",
-      "duration_ms": 294,
+      "duration_ms": 302,
       "error_message": null,
       "logs": "[PASSED] * newuidmap and newgidmap retain their security.capability xattrs"
     },
     {
       "name": "System health smoke checks > System boots to display manager, not emergency console",
       "status": "passed",
-      "duration_ms": 290,
+      "duration_ms": 309,
       "error_message": null,
       "logs": "[PASSED] * gdm.service is active\n[PASSED] * graphical.target is active"
     },
     {
       "name": "System health smoke checks > tailscale is installed and daemon is running",
       "status": "passed",
-      "duration_ms": 298,
+      "duration_ms": 317,
       "error_message": null,
       "logs": "[PASSED] * tailscale is installed and daemon is running"
     },
     {
       "name": "System health smoke checks > uupd auto-updater is installed and configured",
       "status": "passed",
-      "duration_ms": 444,
+      "duration_ms": 452,
       "error_message": null,
       "logs": "[PASSED] * uupd auto-updater is installed and configured\n[PASSED] * Run command on VM: \". /etc/os-release; case $IMAGE_ID in dakota*|utah) systemctl is-active --quiet uupd.timer && systemctl show uupd.timer -p TimersCalendar --value | grep -qF 'OnCalendar=*-*-* 04:00:00 ;' ;; esac\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "System health smoke checks > fastfetch is present and operational",
       "status": "passed",
-      "duration_ms": 285,
+      "duration_ms": 295,
       "error_message": null,
       "logs": "[PASSED] * fastfetch is present and operational\n[PASSED] * Run command on VM: \". /etc/os-release; case $IMAGE_ID in dakota*|utah) grep -qx 'alias fastfetch=.ublue-fastfetch.' /etc/profile.d/ublue-fastfetch.sh && test -x /usr/bin/ublue-fastfetch ;; esac\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "ujust recipes per Bluefin variant > Both variants ship the shared recipe set",
       "status": "passed",
-      "duration_ms": 205,
+      "duration_ms": 201,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"for r in bios-info clean-system logs-this-boot logs-last-boot install-system-flatpaks setup-virtualization rebase-helper kargs update toggle-updates changelogs report powerwash toggle-tpm2; do ujust --show $r >/dev/null 2>&1 || { echo missing recipe $r; exit 1; }; done\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "ujust recipes per Bluefin variant > Dakota ships its Secure Boot and network-monitoring recipes and the helper they call",
       "status": "passed",
-      "duration_ms": 172,
+      "duration_ms": 178,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"for r in enroll-secure-boot-key secure-boot-status check-anticheat reseal-tpm-unlock toggle-network-monitoring benchmark device-info; do ujust --show $r >/dev/null 2>&1 || { echo missing recipe $r; exit 1; }; done; test -x /usr/libexec/dakota-secure-boot || { echo missing /usr/libexec/dakota-secure-boot; exit 2; }\"\n[PASSED] * VM command return code is \"0\""
     },
@@ -734,7 +734,7 @@
     {
       "name": "xdg-open MIME type handler registration > AppImage files are assigned to the shipped no-op handler",
       "status": "passed",
-      "duration_ms": 139,
+      "duration_ms": 147,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"grep -qx 'application/vnd.appimage=noop.desktop' /etc/xdg/mimeapps.list && grep -qx 'Exec=/usr/bin/true' /usr/share/applications/noop.desktop\"\n[PASSED] * VM command return code is \"0\""
     },
@@ -748,7 +748,7 @@
     {
       "name": "xdg-open MIME type handler registration > PNG images are assigned to Loupe",
       "status": "passed",
-      "duration_ms": 143,
+      "duration_ms": 147,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"grep -qx 'image/png=org.gnome.Loupe.desktop' /etc/xdg/mimeapps.list\"\n[PASSED] * VM command return code is \"0\""
     },
@@ -762,28 +762,28 @@
     {
       "name": "xdg-open MIME type handler registration > Video files are assigned to Showtime",
       "status": "passed",
-      "duration_ms": 146,
+      "duration_ms": 151,
       "error_message": null,
       "logs": "[PASSED] * Run command on VM: \"grep -qx 'video/mp4=org.gnome.Showtime.desktop' /etc/xdg/mimeapps.list\"\n[PASSED] * VM command return code is \"0\""
     },
     {
       "name": "XWayland smoke tests > XWayland process appears when an X11 client connects",
       "status": "skipped",
-      "duration_ms": 142,
+      "duration_ms": 144,
       "error_message": null,
       "logs": "[SKIPPED] * X11 client glxgears is available\n[SKIPPED] * Terminate any running glxgears\n[SKIPPED] * Launch glxgears via command\n[SKIPPED] * XWayland process appears within 10 seconds\n[SKIPPED] * Terminate glxgears"
     },
     {
       "name": "XWayland smoke tests > X11 client can use the XWayland display",
       "status": "skipped",
-      "duration_ms": 139,
+      "duration_ms": 140,
       "error_message": null,
       "logs": "[SKIPPED] * X11 client glxgears is available\n[SKIPPED] * Terminate any running glxgears\n[SKIPPED] * Launch glxgears via command\n[SKIPPED] * XWayland process appears within 10 seconds\n[SKIPPED] * xprop can query the X root window\n[SKIPPED] * Terminate glxgears"
     },
     {
       "name": "XWayland smoke tests > XWayland incurs no coredump after the X11 client closes",
       "status": "skipped",
-      "duration_ms": 138,
+      "duration_ms": 142,
       "error_message": null,
       "logs": "[SKIPPED] * X11 client glxgears is available\n[SKIPPED] * Terminate any running glxgears\n[SKIPPED] * Launch glxgears via command\n[SKIPPED] * XWayland process appears within 10 seconds\n[SKIPPED] * Terminate glxgears\n[SKIPPED] * Wait 2 seconds\n[SKIPPED] * No coredump entries exist on the host for \"Xwayland\""
     }
