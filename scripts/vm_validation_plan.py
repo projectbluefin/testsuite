@@ -79,7 +79,7 @@ HOSTED_SUITES = frozenset(
 # own schedule and files its own alert. Never list one in HOSTED_SUITES.
 ADVISORY_SUITES: dict[str, str] = {
     "chairlift": (
-        "gates nothing; runs daily on dakota:testing in "
+        "gates nothing; runs daily on dakota:testing and utah:testing in "
         ".github/workflows/chairlift-scheduled.yml, which files its own alert issue"
     ),
 }
@@ -109,6 +109,7 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("scripts/generate_badges.py", ()),
     ("scripts/v1_gate.py", ()),
     ("scripts/v1_gate_compare.py", ()),
+    ("scripts/v1_gate_extension_compare.py", ()),
     ("scripts/v1_gate_pins.py", ()),
     ("scripts/v1_gate_preexisting.py", ()),
     ("scripts/v1_gate_canary_scope.py", ()),
@@ -117,6 +118,10 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("scripts/quarantine_citations.py", ()),
     ("scripts/quarantine_followup.py", ()),
     (".github/workflows/quarantine-followup.yml", ()),
+    # Post-merge Refs validation (#1406): plans and reports on the runner and
+    # calls e2e.yml unchanged, like update-v1-tag.yml.
+    (".github/workflows/refs-validation.yml", ()),
+    ("scripts/refs_validation.py", ()),
     # Shared helpers: route by the path that imports them.
     ("tests/shared/kde_*", ("kde-smoke",)),
     # The extensions suite refuses to run outside a disposable GNOME OS guest
@@ -149,6 +154,13 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("scripts/build_extension_artifact.py", (ACTION,)),
     ("scripts/stage_extension.py", (ACTION,)),
     (".github/workflows/extension-validation.yml", (ACTION,)),
+    # Run only inside the gnome-e2e composite action, never by e2e.yml: guest
+    # preflight and the canary's behave wrapper, and the isolated session's
+    # accounts and isolation check (#908).
+    ("scripts/guest_preflight.py", (ACTION,)),
+    ("scripts/gnomeos_canary_behave.py", (ACTION,)),
+    ("scripts/guest_accounts.py", (ACTION,)),
+    ("scripts/guest_session_isolation.py", (ACTION,)),
     ("scripts/*", (GUI, SSH)),
     ("flatpak-app-list.txt", (GUI, SSH)),
 )

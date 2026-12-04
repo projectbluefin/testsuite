@@ -223,10 +223,15 @@ def test_workflow_builds_offline_and_passes_the_recorded_hash():
     assert "secrets." not in WORKFLOW.read_text()
 
 
-def test_workflow_offers_just_perfection_and_shade():
+def test_workflow_offers_all_four_profiles():
     workflow = yaml.safe_load(WORKFLOW.read_text())
     profile = workflow[True]["workflow_dispatch"]["inputs"]["profile"]
-    assert profile["options"] == ["just-perfection", "shade-inactive-windows"]
+    assert profile["options"] == [
+        "just-perfection",
+        "shade-inactive-windows",
+        "sjc-gold",
+        "stock-market",
+    ]
     assert profile["default"] == "just-perfection"
 
 

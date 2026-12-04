@@ -57,6 +57,21 @@ def test_before_scenario_gives_only_gui_scenarios_the_sandbox_hooks(env):
     gui = _scenario("chairlift", "admin_action")
     env.before_scenario(context, gui)
     context.sandbox.before_scenario.assert_called_once_with(context, gui)
+    docker = _scenario("chairlift", "docker_toggle")
+    env.before_scenario(context, docker)
+    assert context.sandbox.before_scenario.call_count == 2
+    context.sandbox.before_scenario.assert_called_with(context, docker)
+    install = _scenario("chairlift", "app_install")
+    env.before_scenario(context, install)
+    assert context.sandbox.before_scenario.call_count == 3
+    context.sandbox.before_scenario.assert_called_with(context, install)
+
+
+def test_before_scenario_gives_the_first_run_tour_the_sandbox_hooks(env):
+    context = _context()
+    scenario = _scenario("chairlift", "first_run")
+    env.before_scenario(context, scenario)
+    context.sandbox.before_scenario.assert_called_once_with(context, scenario)
 
 
 def test_before_scenario_skips_parked_scenarios_and_a_failed_setup(env):
@@ -69,6 +84,38 @@ def test_before_scenario_skips_parked_scenarios_and_a_failed_setup(env):
     env.before_scenario(context, waiting)
     assert waiting.skip.call_count == 2
     context.sandbox.before_scenario.assert_not_called()
+
+
+@pytest.mark.parametrize("variable", ["IMAGE", "BASE_IMAGE"])
+def test_before_scenario_skips_dakota_only_scenarios_on_another_image(env, monkeypatch, variable):
+    monkeypatch.delenv("IMAGE", raising=False)
+    monkeypatch.delenv("BASE_IMAGE", raising=False)
+    monkeypatch.setenv(variable, "ghcr.io/projectbluefin/utah:testing")
+    context = _context()
+    scenario = _scenario("chairlift", "preview_mode", "dakota_only")
+    env.before_scenario(context, scenario)
+    scenario.skip.assert_called_once()
+    assert "utah:testing" in scenario.skip.call_args.kwargs["reason"]
+    context.sandbox.before_scenario.assert_not_called()
+    assert not hasattr(context, "scenario")
+
+    untagged = _scenario("chairlift", "preview_mode")
+    env.before_scenario(context, untagged)
+    untagged.skip.assert_not_called()
+    context.sandbox.before_scenario.assert_called_once_with(context, untagged)
+
+
+@pytest.mark.parametrize("image", ["ghcr.io/projectbluefin/dakota:testing", ""])
+def test_before_scenario_runs_dakota_only_scenarios_on_dakota_and_on_an_unknown_image(env, monkeypatch, image):
+    monkeypatch.delenv("IMAGE", raising=False)
+    monkeypatch.delenv("BASE_IMAGE", raising=False)
+    if image:
+        monkeypatch.setenv("IMAGE", image)
+    context = _context()
+    scenario = _scenario("chairlift", "preview_mode", "dakota_only")
+    env.before_scenario(context, scenario)
+    scenario.skip.assert_not_called()
+    context.sandbox.before_scenario.assert_called_once_with(context, scenario)
 
 
 def test_after_scenario_cleans_up_an_admin_scenario_even_when_a_step_raises(env, monkeypatch, capsys):
@@ -84,6 +131,50 @@ def test_after_scenario_cleans_up_an_admin_scenario_even_when_a_step_raises(env,
     steps.stop_app_instances.assert_called_once_with("chairlift")
     context.sandbox.after_scenario.assert_called_once_with(context, scenario)
     assert "WARNING: restoring automatic updates failed: AssertionError: still masked" in capsys.readouterr().out
+
+
+def test_after_scenario_cleans_up_a_docker_scenario(env, monkeypatch, capsys):
+    steps = MagicMock(PROCESS="chairlift")
+    developer = MagicMock()
+    developer.restore_docker_state.side_effect = AssertionError("daemon will not stop")
+    monkeypatch.setattr(env, "_steps", lambda: steps)
+    monkeypatch.setattr(env, "_developer_steps", lambda: developer)
+    context = _context()
+    scenario = _scenario("chairlift", "docker_toggle", status="failed")
+    env.after_scenario(context, scenario)
+    steps.dump_tree.assert_called_once_with(context, "docker")
+    steps.stop_password_agent.assert_called_once_with(context)
+    steps.restore_automatic_updates.assert_not_called()
+    developer.restore_docker_state.assert_called_once_with(context)
+    steps.stop_app_instances.assert_called_once_with("chairlift")
+    context.sandbox.after_scenario.assert_called_once_with(context, scenario)
+    assert "WARNING: restoring Docker failed: AssertionError: daemon will not stop" in capsys.readouterr().out
+
+
+def test_after_scenario_labels_a_first_run_scenario_and_stops_the_app(env, monkeypatch):
+    steps = MagicMock(PROCESS="chairlift")
+    monkeypatch.setattr(env, "_steps", lambda: steps)
+    context = _context()
+    scenario = _scenario("chairlift", "first_run")
+    env.after_scenario(context, scenario)
+    steps.dump_tree.assert_called_once_with(context, "first_run")
+    steps.stop_password_agent.assert_not_called()
+    steps.restore_automatic_updates.assert_not_called()
+    steps.stop_app_instances.assert_called_once_with("chairlift")
+    context.sandbox.after_scenario.assert_called_once_with(context, scenario)
+
+
+def test_after_scenario_stops_the_password_agent_after_a_live_install(env, monkeypatch):
+    steps = MagicMock(PROCESS="chairlift")
+    monkeypatch.setattr(env, "_steps", lambda: steps)
+    context = _context()
+    scenario = _scenario("chairlift", "app_install", status="failed")
+    env.after_scenario(context, scenario)
+    steps.dump_tree.assert_called_once_with(context, "install")
+    steps.stop_password_agent.assert_called_once_with(context)
+    steps.restore_automatic_updates.assert_not_called()
+    steps.stop_app_instances.assert_called_once_with("chairlift")
+    context.sandbox.after_scenario.assert_called_once_with(context, scenario)
 
 
 def test_after_scenario_leaves_ssh_only_and_skipped_scenarios_alone(env, monkeypatch):
@@ -118,6 +209,7 @@ def test_the_homebrew_record_scenario_is_ssh_only(env, monkeypatch):
 
 def test_steps_module_resolves_outside_behave(env):
     assert env._steps().PROCESS == "chairlift"
+    assert env._developer_steps().DOCKER_ROW == "Enable Docker"
 
 
 def test_after_scenario_cleans_up_when_the_screenshot_or_timing_raises(env, monkeypatch, capsys):

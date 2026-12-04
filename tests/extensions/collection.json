@@ -17,7 +17,8 @@
     "uuid": "sjc-gold@binhnguyensoft.com",
     "schema": "org.gnome.shell.extensions.sjc-gold-binhnguyensoft-com",
     "package_sources": ["sjc_price.py"],
-    "tag": "sjc_gold"
+    "tag": "sjc_gold",
+    "price_fixtures": true
   },
   "shade-inactive-windows": {
     "repository": "gnome-extensions-hive/Shade-Inactive-Windows-Reborn",
@@ -36,6 +37,7 @@
     "uuid": "stock-market@binhnguyensoft.com",
     "schema": "org.gnome.shell.extensions.stock-market-binhnguyensoft-com",
     "package_sources": ["stocks_fetch.py", "language.js"],
-    "tag": "stock_market"
+    "tag": "stock_market",
+    "price_fixtures": true
   }
 }

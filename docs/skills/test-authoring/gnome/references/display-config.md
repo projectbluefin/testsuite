@@ -44,6 +44,55 @@ if _IN_CONTAINER:
 
 `xdg-mime query default` does NOT require a running D-Bus session.
 
+### Raw `xdg-mime` steps in a feature file
+
+Dakota and Utah ship **no** `xdg-mime` (`xdg_open.feature` keeps its resolution
+scenarios `@bluefin` for that reason), and Bluefin's PDF viewer is a Flatpak
+whose `.desktop` file only exists under `/var/lib/flatpak/exports/share` once
+the preinstall has run. Utah's browser has no native RPM at all: the image
+declares `org.mozilla.firefox` as a default Flatpak, and once any install has
+run only its exported desktop entry names `text/html` (testsuite#1466). A `Run
+SSH command:` step that calls `xdg-mime query default` therefore cannot be the
+only check: it fails on those images with an empty result, which reads like a
+missing handler even though `/etc/xdg/mimeapps.list` still declares one (common
+suite PDF scenario, seen on `dakota:testing` after
+projectbluefin/dakota#1914).
+
+**An exported Flatpak entry is not image evidence on its own.** CI masks the
+image's first-boot installers and installs its own copy of the image's default
+Flatpaks, so the export proves the harness installed the app, not that the
+image ships it. This is the same requirement
+[flatpak-permissions](../../behave/references/flatpak-permissions.md#flatpak-delivered-image-apps)
+applies to `flatpak info`: accept the app only when the image's own defaults
+list its id — `/usr/share/flatpak/preinstall.d/*.preinstall` or
+`/usr/share/ublue-os/homebrew/system-flatpaks.Brewfile`.
+
+Check the shipped declaration first, then the resolution, then a native desktop
+file, then an export whose app the image declares:
+
+```gherkin
+* Run SSH command: "handled=0; grep -q '^application/pdf=.*\.desktop' /etc/xdg/mimeapps.list 2>/dev/null && handled=1; [ $handled = 0 ] && xdg-mime query default application/pdf 2>/dev/null | grep -q . && handled=1; [ $handled = 0 ] && grep -rql 'application/pdf' /usr/share/applications/*.desktop 2>/dev/null && handled=1; if [ $handled = 0 ]; then for f in /var/lib/flatpak/exports/share/applications/*.desktop $HOME/.local/share/flatpak/exports/share/applications/*.desktop; do [ -f "$f" ] || continue; grep -q 'application/pdf' "$f" || continue; id=$(basename "$f" .desktop); if grep -rqsF "$id" /usr/share/flatpak/preinstall.d /etc/flatpak/preinstall.d /usr/share/ublue-os/homebrew/system-flatpaks.Brewfile; then handled=1; break; fi; done; fi; [ $handled = 1 ]"
+```
+
+Pipe the query through `grep -q .`: some `xdg-mime` builds exit `0` with empty
+output when no default resolves, which a bare `cmd || fallback` treats as
+success. Keep the shell's double quotes unescaped in the step text: behave
+captures the argument verbatim, so `\"$f\"` arrives at the remote shell as a
+literal quote and the export loop never matches a real file.
+
+`tests/unit/test_feature_mime_handlers.py` fails a raw `xdg-mime` step that has
+no `/etc/xdg/mimeapps.list` fallback, does not read the Flatpak export
+directories, or reads an export without also checking the image's Flatpak
+declarations. It also executes the HTML and PDF commands against a temporary
+filesystem: a declared export must satisfy the check and an undeclared one must
+not.
+
+The Flatpak-aware form of the resolution query (`XDG_DATA_DIRS` above) belongs
+in the Python helpers that assert a *specific* desktop id; a feature step that
+only asks whether any handler is registered greps the export directories
+instead, so it needs neither the desktop session's environment nor a
+`xdg-mime` binary.
+
 ## Power panel on hardware-free VMs
 
 The smoke tag `@requires_vm_power_supply` skips before the Settings Background

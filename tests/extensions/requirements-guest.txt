@@ -1,0 +1,29 @@
+# Guest runtime dependencies for the extension-validation lane (#1496).
+#
+# The SJC Gold extension launches `python3 -B sjc_price.py` from GNOME Shell's
+# environment, so `curl_cffi` must be importable by the desktop user's system
+# Python (/usr/bin/python3) -- not just by the /opt/gnomeos-harness venv that
+# runs behave. The gnome-e2e action installs this file as bluefin-test with:
+#
+#     python3 -m pip install --user --require-hashes --only-binary=:all: -r ...
+#
+# Every direct and transitive dependency is pinned to an exact version and its
+# wheel hash; `--require-hashes` makes a missing or altered wheel a provisioning
+# error instead of a later "Chưa cài curl_cffi" scenario failure.
+#
+# The hashes are the manylinux2014 x86_64 wheels for the guest's CPython
+# (currently 3.14; curl_cffi itself is cp310-abi3). cffi hashes for 3.13-3.15
+# are listed so a GNOME OS nightly Python bump keeps the same pinned set; any
+# other ABI fails closed here instead of silently installing something else.
+# Refresh the pins and hashes together when the guest moves architecture or
+# beyond those Python minors.
+curl_cffi==0.17.0 \
+    --hash=sha256:af0782d5e340b65fd76701630f0284a8f8243d77df5f2637efd09a4b009f4e24
+cffi==2.1.1 \
+    --hash=sha256:a931079504ecc49efed7744c476a5c343a92fabf66dec2db95edb1b2fdc770e2 \
+    --hash=sha256:b0431303acaea1089ad4b3e9ce4e6518193def1118d4073ca848635ee4ea2e96 \
+    --hash=sha256:aeae0e330c9f6acd681f647d46cefd30c29f93e3392882e792e82080c9691399
+certifi==2026.11.20 \
+    --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f
+pycparser==3.12 \
+    --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e

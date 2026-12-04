@@ -19,6 +19,8 @@ Run **only in a disposable guest** with the exact candidate package installed an
 
 Prerequisites: real Wayland GNOME session; working session bus and user journal; trusted Shell.Eval test probe; `gnome-extensions` and `gsettings`; compiled package schemas; dogtail/AT-SPI for preferences; Text Editor and Calculator for shading. Use qecore-headless to establish the guest session environment, as the existing GNOME suites do. Gold quote retrieval additionally requires Python and curl_cffi; Stock Market requires Python and `/usr/bin/curl`.
 
+For the SJC Gold profile, the extension lane provisions curl_cffi as an identified guest runtime dependency: `.github/actions/gnome-e2e/action.yml` installs `tests/extensions/requirements-guest.txt` for the desktop user's system `python3` with `pip install --user --require-hashes --only-binary=:all:`, then imports it and records the version in `results/guest-curl-cffi.txt`. Every direct and transitive wheel is pinned with a SHA256 hash, and a failed install or import fails the job as a provisioning error. The file is sparse-checked out with `tests/extensions`, so the command above stays guest-local.
+
 Guest command (example for Just Perfection):
 
 ```bash
@@ -52,11 +54,12 @@ installed helper script with a guest-local stub. The original helper is moved
 to `<helper>.py.test-backup` and restored through `extension_cleanups` before
 the scenario ends, even on failure. The SJC stub prints the same JSON error
 the source emits when `from curl_cffi import requests` raises
-`ImportError`, so the JS sees the actionable text without the test installing
-curl_cffi. The Stock Market stub exits with status 1, exercising the
-`Tiến trình lấy giá thất bại` branch in `SafeCommandRunner`. A PATH stub is
-not equivalent: the Stock helper hardcodes `/usr/bin/curl` and the assertion
-must trigger the real nonzero-exit path.
+`ImportError`. The lane installs curl_cffi, so the stub is what keeps that
+missing-dependency error path exercised: the JS sees the actionable text
+without the test uninstalling the real dependency. The Stock Market stub exits
+with status 1, exercising the `Tiến trình lấy giá thất bại` branch in
+`SafeCommandRunner`. A PATH stub is not equivalent: the Stock helper hardcodes
+`/usr/bin/curl` and the assertion must trigger the real nonzero-exit path.
 
 The owned-process check walks `/proc/<pid>/cmdline` from inside the guest and
 matches the helper name (`sjc_price.py`, `stocks_fetch.py`) or `/usr/bin/curl`.
@@ -80,9 +83,10 @@ A dry run proves step resolution, **not extension compatibility**. The GNOME OS 
 ## GNOME OS runtime work
 
 - [#908](https://github.com/projectbluefin/testsuite/issues/908) is done: the GNOME OS guest boots a real Wayland session, takes virtual input, answers AT-SPI and keeps test code away from admin rights. The runs are recorded in [the desktop canary reference](../../docs/skills/ci-ops/e2e-workflow/references/gnomeos-desktop-canary.md#recorded-runs).
-- [#909](https://github.com/projectbluefin/testsuite/issues/909): supply deterministic HTTPS fixtures and execute this collection on GNOME OS. Building one exact package offline and staging it before session startup is wired up (`.github/workflows/extension-validation.yml`, Just Perfection and Shade offered; see [the staging reference](../../docs/skills/ci-ops/e2e-workflow/references/gnome-extensions-staging.md)); only Just Perfection has a green run so far.
+- [#909](https://github.com/projectbluefin/testsuite/issues/909) is closed: building one exact package offline and staging it before session startup is wired up (`.github/workflows/extension-validation.yml`, Just Perfection and Shade offered; see [the staging reference](../../docs/skills/ci-ops/e2e-workflow/references/gnome-extensions-staging.md)); only Just Perfection has a green run so far.
+- [#1495](https://github.com/projectbluefin/testsuite/issues/1495): profiles marked `"price_fixtures": true` in `collection.json` get deterministic HTTPS fixtures in the guest: a per-run test CA in the system trust store, `/etc/hosts` routing of the provider hosts to a loopback server, and the scenario catalog in `fixtures/price-scenarios.json`, selected from steps through `tests/shared/price_fixtures.py` (see [the price fixture reference](../../docs/skills/ci-ops/e2e-workflow/references/gnome-extensions-price-fixtures.md)). The price scenarios, `curl_cffi` provisioning and the two workflow profiles (`sjc-gold`, `stock-market`) were tracked in [#1482](https://github.com/projectbluefin/testsuite/issues/1482).
 
-GNOME OS validation remains mandatory but is **not established by this test-content change**. Bluefin image smoke cannot substitute. Successful price formatting, partial-data/cache/outage recovery and delayed-fetch cancellation need the real provider fixture lane from #909. These tests do not replace helper subprocess output with fabricated quote JSON and do not use live provider quotes as a CI oracle. The Stock Market empty-watchlist language/position cases use the extension's existing no-fetch path; the selected-symbol case still runs its real bounded helper/fallback.
+GNOME OS validation remains mandatory but is **not established by this test-content change**. Bluefin image smoke cannot substitute. Successful price formatting, partial-data/cache/outage recovery and delayed-fetch cancellation are to be driven by the fixture scenarios from #1495 (scenarios tracked in #1482). These tests do not replace helper subprocess output with fabricated quote JSON and do not use live provider quotes as a CI oracle. The Stock Market empty-watchlist language/position cases use the extension's existing no-fetch path; the selected-symbol case still runs its real bounded helper/fallback, which in a fixture guest with no scenario selected gets a 503 from the fixture server instead of reaching Yahoo.
 
 ## Sources
 

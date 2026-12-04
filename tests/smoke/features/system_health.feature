@@ -13,11 +13,12 @@ Feature: System health smoke checks
   Scenario: No critical journal errors at boot
     * No critical kernel errors in journal
 
-  @health @bluefin
+  @health @dakota_family
   Scenario: Bluefin image identity is present in /etc/os-release
-    * Bluefin image identity is present in os-release
+    * Run command on VM: ". /etc/os-release; [ $NAME = Bluefin ] && [ $DEFAULT_HOSTNAME = bluefin ] && case $IMAGE_ID in dakota*) [ $VERSION_CODENAME = Dakotaraptor ] ;; utah) [ $VERSION_CODENAME = Utahraptor ] ;; *) false ;; esac"
+    * VM command return code is "0"
 
-  @health @bluefin
+  @health @dakota_family
   Scenario: bootc status shows a known image reference
     * bootc status shows a valid image reference
 
@@ -33,6 +34,8 @@ Feature: System health smoke checks
   Scenario: ujust is available and lists at least one task
     * ujust is on PATH and returns exit 0
     * ujust --list prints at least one task
+    * Run command on VM: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) ujust --summary | xargs -n1 | grep -qx bios-info ;; esac"
+    * VM command return code is "0"
 
   # Pending: `ujust report --confirm` validation ships in a `just` template change
   # that is not yet in the images CI boots; needs an image rebuild first.
@@ -66,10 +69,14 @@ Feature: System health smoke checks
   Scenario: tailscale is installed and daemon is running
     * tailscale is installed and daemon is running
 
-  @health @uupd @sla_10s
+  @health @uupd @sla_10s @skip_common_composed
   Scenario: uupd auto-updater is installed and configured
     * uupd auto-updater is installed and configured
+    * Run command on VM: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) systemctl is-active --quiet uupd.timer && systemctl show uupd.timer -p TimersCalendar --value | grep -qF 'OnCalendar=*-*-* 04:00:00 ;' ;; esac"
+    * VM command return code is "0"
 
   @health @fastfetch @sla_10s
   Scenario: fastfetch is present and operational
     * fastfetch is present and operational
+    * Run command on VM: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) grep -qx 'alias fastfetch=.ublue-fastfetch.' /etc/profile.d/ublue-fastfetch.sh && test -x /usr/bin/ublue-fastfetch ;; esac"
+    * VM command return code is "0"

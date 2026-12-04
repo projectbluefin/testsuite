@@ -74,7 +74,12 @@ STATE_TIMEOUT = 20
 PASSWORD_FILE = "/var/home/bluefin-test/.config/testsuite/chairlift-admin-password"
 AGENT_SCRIPT = str(Path(__file__).resolve().parents[2] / "polkit_tty_agent.py")
 AGENT_STOP_FILE = "/tmp/chairlift-polkit-agent.stop"
-AGENT_LIFETIME = 420
+# Must outlast every live action the suite starts, not just the admin flip:
+# the fonts collection install allows 1200 s to finish after 90 s to start and
+# 120 s to verify, and the Docker enable gets a 30-minute helper budget and can
+# prompt again after auth_admin_keep lapses. The agent is stopped in
+# after_scenario, so this only bounds a leaked process.
+AGENT_LIFETIME = 2400
 TIMER = "uupd.timer"
 POLKIT_ACTION_PREFIX = "io.projectbluefin.chairlift.ublue."
 RESUME_TIMER = "uupd-resume.timer"
@@ -523,8 +528,8 @@ def auth_evidence(context) -> str:
     )
 
 
-@step("The admin password prompt can be answered")
-def admin_password_prompt_can_be_answered(context) -> None:
+def password_prerequisites(context) -> dict[str, str]:
+    """Probe what an answered polkit prompt needs; fail closed when one is missing."""
     out, _ = run_ssh(context, PREREQUISITES)
     found = _key_values(out)
     missing = [key for key in ("password_file", "pkttyagent", "pkexec", "python3", "helper", "wheel")
@@ -534,6 +539,12 @@ def admin_password_prompt_can_be_answered(context) -> None:
         "is written by e2e.yml for the chairlift suite only, so the run must use a ref whose e2e.yml has "
         f"that step. Probe output:\n{out}"
     )
+    return found
+
+
+@step("The admin password prompt can be answered")
+def admin_password_prompt_can_be_answered(context) -> None:
+    found = password_prerequisites(context)
     # Fail closed: an SSH or shell failure prints nothing, which would read
     # as "not installed" and skip the suite's main scenario.
     readings = timer_readings(context)
@@ -549,6 +560,22 @@ def admin_password_prompt_can_be_answered(context) -> None:
     print(
         f"[chairlift] password file mode/owner {found.get('password_mode')!r}, shadow scheme "
         f"{found.get('shadow_scheme')!r}; automatic updates start {state}: {readings}",
+        flush=True,
+    )
+
+
+@step("A password prompt, if one appears, can be answered")
+def password_prompt_can_be_answered(context) -> None:
+    """Check the guest can answer a polkit prompt, without requiring one.
+
+    A Homebrew collection installs as the test user, so it normally never
+    reaches pkexec. The agent is started anyway, as the admin-action scenario
+    does, so a prompt that does appear is answered for real.
+    """
+    found = password_prerequisites(context)
+    print(
+        f"CHAIRLIFT auth: password file mode/owner {found.get('password_mode')!r}, shadow scheme "
+        f"{found.get('shadow_scheme')!r}; a prompt, if one appears, is answered",
         flush=True,
     )
 
@@ -795,8 +822,8 @@ def preinstall_outcome(state: dict[str, str], settled: bool) -> tuple[bool, str]
 def wait_for_the_preinstall_to_settle(context) -> None:
     """Poll the unit until systemd stops restarting it, for SETTLE_DEADLINE at most.
 
-    Only a probe that cannot be read fails here: how the unit ends is recorded
-    by the next step, not judged.
+    Only a probe that cannot be read fails here: the next step records the
+    journal and asserts that the unit finished successfully.
     """
     started = time.monotonic()
     last = ""
@@ -831,16 +858,16 @@ def preinstall_report(record: dict, words: str) -> str:
     )
 
 
-@step("Record how the first-login Homebrew install ended")
-def record_how_the_preinstall_ended(context) -> None:
-    """Write the unit's final state, exit status and journal tail to the results.
+@step("The first-login Homebrew install finished successfully")
+def preinstall_finished_successfully(context) -> None:
+    """Record the unit's final state and journal tail, then fail unless it succeeded.
 
-    Any ending but active with result success (failed, still running when
-    the wait ended, never started, unit missing) is a known gap, printed and
-    recorded but not failed: today the image's compass.Brewfile names a
-    formula its tap removed (#1326), and the test-authoring rules leave the
-    call to a maintainer. A journal that cannot be read does fail, after the
-    report is written.
+    Every ending is written to ``chairlift-brew-preinstall.txt`` and printed on
+    ``CHAIRLIFT brew-preinstall`` lines before any assertion runs. A missing or
+    unloaded unit fails with its own clear message; any other ending besides
+    ``active`` with result ``success`` (failed, still running when the wait
+    ended, never started) fails with the report and journal tail (#1339). A
+    journal that cannot be read also fails, after the report is written.
     """
     record = context.chairlift_preinstall
     journal, rc = run_ssh(context, PREINSTALL_JOURNAL, timeout=60)
@@ -859,12 +886,24 @@ def record_how_the_preinstall_ended(context) -> None:
     print(f"CHAIRLIFT brew-preinstall: {report}", flush=True)
     if rc == 0 and not lines:
         print(f"CHAIRLIFT brew-preinstall journal: {empty}", flush=True)
-    for line in lines[-JOURNAL_LINES_IN_LOG:]:
+    tail_lines = lines[-JOURNAL_LINES_IN_LOG:]
+    for line in tail_lines:
         print(f"CHAIRLIFT brew-preinstall journal: {line}", flush=True)
-    if not ok:
-        print(
-            f"[chairlift] KNOWN GAP, recorded and not failed: {PREINSTALL_UNIT} {words}. "
-            f"Control Center is checked by the scenarios above; full journal in {path}",
-            flush=True,
-        )
     assert rc == 0, f"could not read the journal of {PREINSTALL_UNIT} (rc={rc}): {journal[-2000:]}"
+    load_state = record["state"].get("LoadState", "unknown")
+    if load_state != "loaded":
+        detail = (
+            "missing (LoadState=not-found)"
+            if load_state == "not-found"
+            else f"not loaded (LoadState={load_state})"
+        )
+        raise AssertionError(
+            f"{PREINSTALL_UNIT} is {detail} for the test user; "
+            f"{describe_preinstall(record['state'])}; full journal in {path}"
+        )
+    if not ok:
+        tail = "\n".join(tail_lines) if tail_lines else empty
+        raise AssertionError(
+            f"{PREINSTALL_UNIT} did not finish successfully: {report}. "
+            f"Full journal in {path}\n{tail}"
+        )

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-14",
+  "generated_at": "2026-11-29",
   "schema_version": "1.0",
   "skills": [
     {
@@ -70,6 +70,24 @@
       "description": "How to read and contribute to the live test dashboard metrics. Load when updating metrics collection or interpreting dashboard data.",
       "version": "1.0",
       "last_updated": "2026-07-28",
+      "doc_type": "pattern"
+    },
+    {
+      "id": "dx-only-image-skipping",
+      "name": "dx-only-image-skipping",
+      "one_line_purpose": "Skip the dx suite's @dx_only scenarios on non-developer-edition images.",
+      "entry_point": "docs/skills/test-authoring/references/dx-only-image-skipping/SKILL.md",
+      "category": "test-authoring",
+      "status": "active",
+      "tags": [
+        "dx",
+        "image-family",
+        "skip",
+        "developer-edition"
+      ],
+      "description": "How the dx suite skips its @dx_only developer-edition scenarios on every image that is not a developer-edition image (name ending in -dx), so a standard image that ships no developer edition (for example Dakota) stays green instead of failing on tools it was never meant to have.",
+      "version": "1.0",
+      "last_updated": "2026-11-29",
       "doc_type": "pattern"
     },
     {

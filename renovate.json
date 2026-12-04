@@ -45,6 +45,12 @@
       "addLabels": ["kde", "runner"]
     },
     {
+      "description": "Python pins for the KDE runner wait until the release is three days old, the same window third-party Actions get. Renovate offered lxml 6.2.1 about three hours after PyPI published it, before every wheel had been uploaded, and the runner build failed (#1447). Scoped to pip so the runner's base-image digest still bumps without delay.",
+      "matchManagers": ["pip_requirements"],
+      "matchFileNames": ["container/requirements.kde-runner.txt"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
       "description": "Keep the VM jobs on Ubuntu 24.04: bootc's loopback install fails on 26.04 runners (#1123, #1131). Drop this once the install works there.",
       "matchDepNames": ["ubuntu"],
       "matchUpdateTypes": ["major"],
@@ -65,9 +71,10 @@
       ]
     },
     {
-      "description": "build-runner.yml, build-kde-runner.yml, e2e.yml are human-merge paths in the hive. Give their updates their own branches, so a pin-only update to them is a PR of its own that the hive's pin-only exception can merge, instead of being held with other workflows. Renovate doesn't merge these updates itself, because its own merge would skip the hive's hold on these files. The hive merges a pin-only update, and anything else, a major included, waits for a person.",
+      "description": "build-runner.yml, build-kde-runner.yml, e2e.yml are human-merge paths in the hive. Give their updates their own branches, so a pin-only update to them is a PR of its own that the hive's pin-only exception can merge, instead of being held with other workflows. Renovate doesn't merge these updates itself, because its own merge would skip the hive's hold on these files. The hive merges a pin-only update, and anything else, a major included, waits for a person. The commit message suffix marks this PR in the list, so it isn't mistaken for the grouped actions bump that mentions the same digest (#1438).",
       "matchFileNames": [".github/workflows/build-runner.yml", ".github/workflows/build-kde-runner.yml", ".github/workflows/e2e.yml"],
       "additionalBranchPrefix": "human-merge-paths-",
+      "commitMessageSuffix": "(human-merge workflows)",
       "automerge": false
     },
     {

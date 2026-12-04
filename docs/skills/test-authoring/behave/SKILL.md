@@ -383,7 +383,7 @@ For commands that produce multiline output (e.g. `flatpak install ... 2>&1; echo
 In the SSH-driven `common` suite, validate Bluefin desktop identity overrides with the API that matches the schema type:
 
 - Use `gsettings get` for regular schemas shipped via `zz0-bluefin-modifications.gschema.override` (for example `org.gnome.desktop.interface accent-color` or `org.gnome.desktop.app-folders folder-children`).
-- Use `dconf read` for relocatable schemas and extensions without XML schemas (for example custom media-key keybindings under `/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/`, Search Light under `/org/gnome/shell/extensions/search-light/`, and Ptyxis profile palette keys under `/org/gnome/Ptyxis/Profiles/<uuid>/`).
+- Use `dconf read` for relocatable schemas and extensions without XML schemas (for example custom media-key keybindings under `/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/` and Ptyxis profile palette keys under `/org/gnome/Ptyxis/Profiles/<uuid>/`).
 
 This keeps common-suite assertions aligned with how Bluefin actually ships those defaults in `projectbluefin/common`.
 
@@ -414,8 +414,8 @@ The CI runs behave with `--tags ~quarantine`, so quarantined scenarios are skipp
 - Screen lock: GNOME 50 headless QEMU — lock screen doesn't engage within 10s
 
 PDF/PNG/video checks are active after #529: `projectbluefin/common` ships
-`/etc/xdg/mimeapps.list` with Papers/Loupe/Showtime defaults. The video allow-set
-already accepts `org.gnome.Showtime.desktop`; keep these regression checks active.
+`/etc/xdg/mimeapps.list` with Papers/Loupe/Showtime defaults. For Flatpak-delivered
+handlers (Dakota's Papers) assert the shipped default: [flatpak-permissions](references/flatpak-permissions.md#flatpak-delivered-image-apps).
 
 **common-a/b:** 13 scenarios in dconf, flatpak, immutable, polkit (#531)
 - Flatpak: /var/lib/flatpak not preserved from OCI build; flatpak-preinstall.service masked in CI
@@ -479,7 +479,6 @@ non-dependent scenarios to a separate feature.
 
 ## Verification
 
-
 - [ ] New or changed step phrases exist in the correct suite or shared helper module
 - [ ] No duplicate step phrases exist in the touched suite
 - [ ] `behave --dry-run` passes for the touched suite
@@ -494,6 +493,7 @@ non-dependent scenarios to a separate feature.
 - [Mocking interactive CLI tools (gum, fzf, gh) in ujust coverage.](references/mocking-interactive-cli.md)
 - [Which ujust recipes can be driven non-interactively, and why the rest stay @pending.](references/ujust-noninteractive.md)
 - [Gating scenarios on a pre-pulled OCI image with @requires_cached_image.](references/cached-image-gate.md)
+- [Which modules a step file may import so the guest and dry-run can load it.](references/step-import-graph.md)
 
 ## Sources
 

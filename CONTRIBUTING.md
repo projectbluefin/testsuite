@@ -14,7 +14,7 @@ This repo is the test framework and suite for GNOME- and KDE-based bootc images.
 | `smoke` | GUI (qecore/dogtail) | Core GNOME, MIME handlers, accessibility |
 | `common` | SSH | Portable system health: Flatpak, portals, polkit, shell |
 | `vanilla-gnome` | GUI | Upstream GNOME OS baseline |
-| `extensions` | Guest-local GUI/Shell probes | Four Hive extension lifecycle/behavior profiles; GNOME OS guest proven (#908), candidate staging pending (#909) |
+| `extensions` | Guest-local GUI/Shell probes | Four Hive extension lifecycle/behavior profiles; GNOME OS guest proven (#908), exact-package staging available (#909), HTTPS price fixtures staged for the network widgets (#1495); price scenarios and network-widget runs pending (#1482) |
 | `developer` | GUI | Homebrew/Ptyxis on developer variant |
 | `dx` | SSH+GUI | VS Code, distrobox, JupyterLab, mise |
 | `software` | SSH+GUI | Bazaar app store and Flatpak CLI health |
@@ -24,7 +24,7 @@ This repo is the test framework and suite for GNOME- and KDE-based bootc images.
 | `bazzite` | GUI | Bazzite-specific extensions |
 | `flatcar` | SSH | Flatcar OS boot and lifecycle |
 | `kde-smoke` | GUI (WebDriver/AT-SPI) | KDE Plasma harness proof-of-concept; Aurora-only, `@informational` |
-| `chairlift` | SSH+GUI | Control Center on a freshly booted image; advisory, gates nothing, runs daily on `dakota:testing` |
+| `chairlift` | SSH+GUI | Control Center on a freshly booted image; advisory, gates nothing, runs daily on `dakota:testing` and `utah:testing` |
 
 ## Local setup
 

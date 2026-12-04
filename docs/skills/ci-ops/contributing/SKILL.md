@@ -23,6 +23,15 @@ Load when: you found a bug, gap, or improvement while working in this repo.
 This is an agent-first repo — agents MAY file issues and PRs directly. No human gating required.
 
 Nightly CI is gone. PR gates are the only CI signal, and `smoke` is the standard gate suite for all consumer repos.
+The PR Validation workflow runs zizmor on Actions definitions at medium severity
+and confidence. Run `zizmor --min-severity=medium --min-confidence=medium .`
+from the repository root before changing workflows; pass untrusted expressions
+through environment variables and quote their shell expansions. Any accepted
+finding belongs in `.github/zizmor.yml` with its reason.
+Pins of projectbluefin/actions with a `# v1` comment are listed there under
+`ref-version-mismatch`, because `v1` moves on every merge; keep their line
+numbers current when you move one.
+
 
 Unit tests temporarily stub shared modules in `sys.modules`; the unit-test
 fixture restores the module table after each test so pytest-xdist workers do

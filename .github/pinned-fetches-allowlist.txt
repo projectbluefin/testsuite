@@ -42,8 +42,3 @@ NAME="${NAME}:latest"
 # committed SELENIUM_AT_SPI_SHA and a `git rev-parse HEAD` comparison that
 # aborts on mismatch (scripts/install-kde-webdriver.sh).
 git clone --quiet --depth 1 "${SELENIUM_AT_SPI_URL}"
-
-# The daily chairlift run tests whatever dakota:testing is that day: the
-# moving tag is the thing under test, so pinning a digest would defeat the
-# run (chairlift-scheduled.yml).
-image: ghcr.io/projectbluefin/dakota:testing

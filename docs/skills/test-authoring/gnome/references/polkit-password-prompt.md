@@ -36,14 +36,99 @@ longer test the shipped `auth_admin_keep` default.
 
 The suite also needs the cask that Homebrew installs at first login. It waits
 for the launcher with one bounded deadline and fails, never skips, when
-Homebrew setup cannot install it. How `brew-preinstall.service` ends is
-recorded (state, exit status, journal tail in
-`results/chairlift-brew-preinstall.txt`) but not judged yet: any ending but
-`active` with result `success` (failed, still running when the wait ends,
-never started, unit missing) is printed as a known gap until a maintainer
-decides (#1326). A journal that cannot be read fails the step.
+Homebrew setup cannot install it. Once `brew-preinstall.service` settles, the
+suite records its state, exit status, and journal tail in
+`results/chairlift-brew-preinstall.txt`, prints the journal tail to stdout,
+and fails on any ending other than `active` with result `success` (failed,
+still running when the wait ends, never started, or unit missing — the
+missing-unit case reports its own failure message; #1339). A journal that
+cannot be read also fails the step after the report is written.
 
 To read a user unit's journal as root, do not use `journalctl --user-unit=`:
 it matches the `_UID=` of whoever runs `journalctl`, so under `sudo` it finds
 nothing. Match the test user's uid yourself:
 `journalctl _SYSTEMD_USER_UNIT=<unit> _UID=<uid> + USER_UNIT=<unit> _UID=<uid>`.
+
+## Showing a Control Center page (chairlift suite)
+
+Show a page only through the window's own `win.navigate-<route>` action
+(`tests/chairlift/features/steps/navigation_steps.py`, routes from ChairLift's
+`internal/navigation/navigation.go`; Apps is `applications`). On
+`dakota:testing` the sidebar rows publish no AT-SPI action, a pointer click on
+a row changed nothing, and the keyboard cannot be used because the Control
+Center window is never the active window in the test session. A page counts
+as shown when its navigation page (a `grouping` named like the page) is
+showing and its sidebar row is the one `selected` row. Read states from
+dogtail's `Node.state_set`; dogtail 2.x has no `getState()`.
+
+## Turning Docker on and off (chairlift suite)
+
+Control Center's Developer Mode page is a detail, not a sidebar page: the
+window publishes no `win.navigate-developer` action, its entry row in Features
+has no stable pointer target in this session, and the keyboard path the
+app's own tests use (Tab to the row, Return) depends on window activation.
+Launch the app with `--dx-mode` instead. It is the released intent for this
+route (`internal/navigation.DXModeRoute`), so the scenario still enters the
+same page a user enters, without inventing an action the window does not
+offer.
+
+The "Enable Docker" switch is the whole flow: `docker-enable` installs the
+daemon from verified Homebrew bottles when the image ships none, creates the
+`docker` group, adds the invoking account, and starts the units. If Developer
+Mode is off the app first runs `dx-enable` and then `docker-enable`, so the
+journal holds both actions and the single click can ask twice; keep the
+polkit agent alive for the whole click, not one prompt.
+
+The app's own process keeps the groups it started with, so it can truthfully
+say "Log out and back in to use Docker". The test gets its new login without a
+reboot: every `run_ssh()` opens a fresh SSH session, and sshd builds its
+supplementary groups from `/etc/group`, which `usermod` has just changed.
+Assert `docker` in `id -nG` before running `docker run`. If that group is
+missing, the grant failed; if the CLI cannot reach the socket, check the
+daemon's units and journal first. Turning Docker off stops and disables the
+units but keeps the runtime, its data, and the group, so the next enable is
+fast.
+
+Cleanup cannot decide from the units alone. `docker-enable` gets a 30-minute
+budget and leaves the units inactive until it is nearly done, so a failed run
+can leave a helper still installing whose units come up after `after_scenario`
+and make the next attempt skip ("Docker is already running"). Stop the helper
+first, as root because the helper is root, and only then read the units and
+`sudo -n systemctl disable --now docker.socket docker.service` if a finished
+enable had already started them. The helper's kernel process name is cut to 15
+characters, `chairlift-helpe`, and the probe has to wait for that name to go:
+the app is stopped after this hook, so nothing else can end the install.
+
+## Installing an app collection (chairlift suite)
+
+`chairlift_apps_page.feature` leaves preview mode for one scenario and
+installs the image's smallest collection (`fonts`, 14 casks) the way a person
+would. It is tagged `@app_install`, which gets the same GUI sandbox hooks as
+`@preview_mode` and `@admin_action`, and stops the password agent afterwards.
+
+- The collection row's suffix button is named `Select All in <Title>`; the
+  group header row `Install Selected` holds the `Install` button. Select All
+  is one-way and goes insensitive once every selectable entry is checked, so
+  press it only while it is sensitive.
+- A full selection installs as `brew bundle install --file=<id>.Brewfile`,
+  keeping the file's own tap/trust declarations; a partial selection installs
+  only the checked entries. Both run `brew` as the test user, so no polkit
+  prompt is expected. The agent is started anyway so a prompt that does
+  appear is answered for real.
+- The `Install` button is insensitive for the whole run and sensitive again
+  when ChairLift's worker reports. Wait for that transition, not for a toast
+  (toasts last three seconds).
+- Verify over SSH against what the guest holds, read the way ChairLift reads
+  it: Caskroom receipts for casks and `brew info --installed --json=v2
+  --formula` for formulae. Do not use `brew list --cask`: a token two taps
+  define makes it refuse (#835). A tap-qualified Brewfile entry installs and
+  lists under its bare last path segment.
+- A retry runs in the same guest. Treat a collection that is already fully
+  installed as done and verify it instead of pressing Install again; a
+  partial selection still installs its missing entries.
+- When the install does not start, does not finish, or leaves entries
+  missing, the step writes the missing entries, both Homebrew lists, the
+  network probe and the tail of the newest Homebrew logs to
+  `${results_dir}/chairlift-collection-install-<id>.txt` and fails. That file
+  is the evidence a Homebrew or GitHub outage is judged from; an outage is
+  recorded, never a pass.

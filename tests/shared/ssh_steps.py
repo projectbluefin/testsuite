@@ -12,16 +12,25 @@ from time import sleep
 
 from behave import step
 
-from tests.shared.ssh_config import ssh_argv
+from tests.shared.ssh_config import DEFAULT_SSH_PORT, resolve_ssh_details, ssh_argv
+
+_LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 
 
 def _is_local_target(context) -> bool:
-    """Return True if tests are executing directly on the target host/container."""
+    """Return True if tests are executing directly on the target host/container.
+
+    An empty ``vm_ip`` is the container lane: behave runs inside the image, so
+    there is no SSH hop. A loopback ``vm_ip`` is only local on a bootc host when
+    SSH stays on its default port. ``VM_IP=127.0.0.1 SSH_PORT=2222`` is the
+    qemu/bcvk port-forward layout and names a VM, so running those steps on the
+    host would execute them against the wrong machine.
+    """
     vm_ip = getattr(context, "vm_ip", "")
     if not vm_ip:
         return True
-    if vm_ip in ("127.0.0.1", "localhost") and os.path.isfile("/usr/bin/bootc"):
-        return True
+    if vm_ip in _LOOPBACK_HOSTS and os.path.isfile("/usr/bin/bootc"):
+        return str(resolve_ssh_details(context)["ssh_port"]) == DEFAULT_SSH_PORT
     return False
 
 

@@ -249,8 +249,68 @@ class TestCommonEnvironmentDakotaOnly:
         assert scenario.skip_message is None
 
 
+class TestSkipCommonComposed:
+    """Common's composed candidate image replaces the distro's uupd files (#1404).
+
+    Common's PR and post-merge E2E publish ``dakota-common:e2e-*`` with
+    Common's ``system_files`` copied over ``dakota:testing``. Its uupd timer
+    fires four times a day and its config has no ``checks`` key, so the two
+    scenarios that read the distro's files must skip there and keep running on
+    ``dakota:testing`` and ``utah:testing``.
+    """
+
+    @staticmethod
+    def _context(monkeypatch, image):
+        m = _import_common_environment()
+        monkeypatch.delenv("IMAGE", raising=False)
+        monkeypatch.setenv("BASE_IMAGE", image)
+        context = _ctx()
+        context.config.userdata = {}
+        m.before_all(context)
+        return m, context
+
+    @pytest.mark.parametrize(
+        ("image", "expected_skip"),
+        [
+            ("ghcr.io/projectbluefin/dakota-common:e2e-pr-1745-abc123", True),
+            ("ghcr.io/projectbluefin/dakota-e2e:e2e-main-5a3a2e2", True),
+            ("ghcr.io/projectbluefin/dakota:testing", False),
+            ("ghcr.io/projectbluefin/utah@sha256:abc123", False),
+        ],
+    )
+    def test_shipped_uupd_checks_skip_only_on_the_composed_image(
+        self, monkeypatch, image, expected_skip
+    ):
+        m, context = self._context(monkeypatch, image)
+        scenario = _Scenario(["common", "bluefin", "skip_common_composed"])
+
+        m.before_scenario(context, scenario)
+
+        assert (scenario.skip_message is not None) is expected_skip, scenario.skip_message
+
+    def test_untagged_uupd_check_still_runs_on_the_composed_image(self, monkeypatch):
+        """Only the two timer/config scenarios opt out; the service check stays."""
+        m, context = self._context(
+            monkeypatch, "ghcr.io/projectbluefin/dakota-common:e2e-pr-1745-abc123"
+        )
+        scenario = _Scenario(["common", "bluefin"])
+
+        m.before_scenario(context, scenario)
+
+        assert scenario.skip_message is None
+
+
 class TestCommonEnvironmentBluefinScenarios:
-    def test_allows_bluefin_scenario_on_dakota_image(self):
+    def test_skips_bluefin_classic_scenario_on_dakota_image(self):
+        m = _import_common_environment()
+        context = _ctx(is_bluefin_image=False, is_dakota_image=True, has_brew=True)
+        scenario = _Scenario(["bluefin", "bluefin_classic"])
+
+        m.before_scenario(context, scenario)
+
+        assert "Skipping @bluefin_classic scenario" in scenario.skip_message
+
+    def test_allows_common_bluefin_scenario_on_dakota_image(self):
         m = _import_common_environment()
         context = _ctx(is_bluefin_image=False, is_dakota_image=True, has_brew=True)
         scenario = _Scenario(["bluefin"])
@@ -267,25 +327,6 @@ class TestCommonEnvironmentBluefinScenarios:
         m.before_scenario(context, scenario)
 
         assert "Skipping @bluefin scenario" in scenario.skip_message
-
-class TestCommonEnvironmentSkipUtah:
-    def test_skips_skip_utah_on_utah_image(self):
-        m = _import_common_environment()
-        context = _ctx(is_bluefin_image=True, is_utah_image=True, has_brew=True)
-        scenario = _Scenario(["bluefin", "skip_utah"])
-
-        m.before_scenario(context, scenario)
-
-        assert "Skipping @skip_utah scenario" in scenario.skip_message
-
-    def test_allows_skip_utah_on_bluefin_image(self):
-        m = _import_common_environment()
-        context = _ctx(is_bluefin_image=True, is_utah_image=False, has_brew=True)
-        scenario = _Scenario(["bluefin", "skip_utah"])
-
-        m.before_scenario(context, scenario)
-
-        assert scenario.skip_message is None
 
 
 class TestCommonEnvironmentRequiresRpmOstree:

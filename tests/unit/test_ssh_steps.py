@@ -4,10 +4,24 @@ Tests run_ssh command construction (prefix injection, port handling,
 context attribute setting) using subprocess mocks. No live SSH required.
 """
 
+import os
 import types
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+
+_SSH_ENV_VARS = (
+    "SSH_KEY", "SSH_KEY_PATH", "VM_IP", "VM_USER", "SSH_USER",
+    "SSH_PORT", "VM_PORT", "TMT_SSH_PORT",
+)
+
+
+def _clean_env(**overrides):
+    """Return the ambient environment with SSH settings removed."""
+    env = {k: v for k, v in os.environ.items() if k not in _SSH_ENV_VARS}
+    env.update(overrides)
+    return env
 
 
 # ---------------------------------------------------------------------------
@@ -205,12 +219,70 @@ class TestRunSsh:
     def test_local_target_with_bootc_binary_runs_locally(self):
         ctx = _make_context(vm_ip="127.0.0.1")
         proc = _make_proc(stdout="bootc ok\n", returncode=0)
-        with patch("os.path.isfile", return_value=True), patch("subprocess.run", return_value=proc) as mock_run:
+        with patch.dict(os.environ, _clean_env(), clear=True), \
+                patch("os.path.isfile", return_value=True), \
+                patch("subprocess.run", return_value=proc) as mock_run:
             stdout, rc = self.mod.run_ssh(ctx, "bootc status")
         assert stdout == "bootc ok"
         assert rc == 0
         mock_run.assert_called_once_with(
             ["bash", "-c", "bootc status"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    def test_forwarded_loopback_port_connects_over_ssh(self):
+        """Regression for #1453: VM_IP=127.0.0.1 SSH_PORT=2222 is a VM."""
+        ctx = _make_context(vm_ip="127.0.0.1", ssh_port=2222)
+        proc = _make_proc(stdout="remote output\n", returncode=0)
+        with patch.dict(os.environ, _clean_env(), clear=True), \
+                patch("os.path.isfile", return_value=True), \
+                patch("subprocess.run", return_value=proc) as mock_run:
+            stdout, rc = self.mod.run_ssh(ctx, "homectl list")
+        assert (stdout, rc) == ("remote output", 0)
+        argv = mock_run.call_args.args[0]
+        assert argv[0] == "ssh"
+        assert argv[argv.index("-p") + 1] == "2222"
+        assert "bluefin-test@127.0.0.1" in argv
+        assert ["bash", "-c", "homectl list"] != argv
+
+    @pytest.mark.parametrize("vm_ip", ["127.0.0.1", "localhost"])
+    def test_loopback_on_default_port_stays_local_on_bootc_host(self, vm_ip):
+        ctx = _make_context(vm_ip=vm_ip, ssh_port=None)
+        proc = _make_proc(stdout="local output\n", returncode=0)
+        with patch.dict(os.environ, _clean_env(), clear=True), \
+                patch("os.path.isfile", return_value=True), \
+                patch("subprocess.run", return_value=proc) as mock_run:
+            self.mod.run_ssh(ctx, "bootc status")
+        mock_run.assert_called_once_with(
+            ["bash", "-c", "bootc status"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    def test_forwarded_port_from_environment_connects_over_ssh(self):
+        """The port may come from SSH_PORT rather than context.ssh_port."""
+        ctx = _make_context(vm_ip="127.0.0.1", ssh_port=None)
+        proc = _make_proc(stdout="remote output\n", returncode=0)
+        with patch.dict(os.environ, _clean_env(SSH_PORT="2222"), clear=True), \
+                patch("os.path.isfile", return_value=True), \
+                patch("subprocess.run", return_value=proc) as mock_run:
+            self.mod.run_ssh(ctx, "hostnamectl")
+        argv = mock_run.call_args.args[0]
+        assert argv[0] == "ssh"
+        assert argv[argv.index("-p") + 1] == "2222"
+
+    def test_empty_vm_ip_stays_local_with_a_forwarded_port(self):
+        """An empty VM_IP is the container lane, where there is no SSH hop."""
+        ctx = _make_context(vm_ip="", ssh_port=2222)
+        proc = _make_proc(stdout="local output\n", returncode=0)
+        with patch.dict(os.environ, _clean_env(), clear=True), \
+                patch("subprocess.run", return_value=proc) as mock_run:
+            self.mod.run_ssh(ctx, "echo local")
+        mock_run.assert_called_once_with(
+            ["bash", "-c", "echo local"],
             capture_output=True,
             text=True,
             timeout=60,

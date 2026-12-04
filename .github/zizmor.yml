@@ -1,0 +1,23 @@
+# zizmor settings for the `Audit GitHub Actions` check (pr-validate.yml).
+#
+# Every entry names a finding that is accepted on purpose and says why.
+# Never add an entry to silence a finding in new code without a reason.
+# Use file:line, not a bare file name: a bare name would ignore the rule
+# for the whole file, and other pins in that file must still be checked.
+#
+# To list the findings without this file, run:
+#   zizmor --no-config --min-severity=medium --min-confidence=medium .
+
+rules:
+  ref-version-mismatch:
+    ignore:
+      # projectbluefin/actions moves its `v1` tag on every merge, so these
+      # `# v1` pins differ from the tag until Renovate bumps them. Renovate
+      # keeps them current; the mismatch is expected and harmless.
+      # If you move one of these lines, update its line number here.
+      - action.yml:145
+      - e2e.yml:364
+      - extension-validation.yml:53
+      - first-login-probe.yml:71
+      - gnomeos-canary.yml:49
+      - startup-qualification.yml:87

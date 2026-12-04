@@ -395,6 +395,16 @@ def test_prerequisites_record_the_starting_state(monkeypatch, capsys):
     context.scenario.skip.assert_not_called()
 
 
+def test_the_live_install_prompt_check_needs_no_timer(monkeypatch, capsys):
+    context = _context()
+    fake, calls = _ssh({"password_file": (READY, 0)})
+    monkeypatch.setattr(m, "run_ssh", fake)
+    m.password_prompt_can_be_answered(context)
+    assert calls == [m.PREREQUISITES]
+    assert "a prompt, if one appears, is answered" in capsys.readouterr().out
+    context.scenario.skip.assert_not_called()
+
+
 def test_prerequisites_fail_without_the_workflow_step_and_skip_without_the_timer(monkeypatch):
     context = _context()
     monkeypatch.setattr(m, "run_ssh", _ssh({"password_file": (READY.replace("password_file=yes", "password_file=no"), 0)})[0])
@@ -427,7 +437,8 @@ def test_agent_is_started_in_the_guest_for_the_gui_pid(monkeypatch):
     launch = next(call for call in calls if "systemd-run" in call)
     assert f"python3 {m.AGENT_SCRIPT} --process 4242 --password-file {m.PASSWORD_FILE}" in launch
     assert m.AGENT_SCRIPT.endswith("tests/chairlift/polkit_tty_agent.py")
-    assert "--stop-file /tmp/chairlift-polkit-agent.stop --timeout 420" in launch
+    assert f"--stop-file /tmp/chairlift-polkit-agent.stop --timeout {m.AGENT_LIFETIME}" in launch
+    assert m.AGENT_LIFETIME >= 1800, "the agent must outlast the longest live action (the fonts install and a Docker enable)"
     assert context.chairlift_agent_started is True
 
     monkeypatch.setattr(m, "run_ssh", _ssh({"pgrep": ("4242", 0), "cmdline": (f"{m.BINARY}\n--dry-run", 0)})[0])
@@ -688,17 +699,20 @@ def test_wait_fails_when_the_unit_cannot_be_read(monkeypatch, answer):
         m.wait_for_the_preinstall_to_settle(_context())
 
 
-def _recorded(tmp_path, state, settled=True):
+def _recorded(tmp_path, state, settled=True, overrides=None):
     context = _context(tmp_path)
-    context.chairlift_preinstall = {"state": m._key_values(state), "settled": settled, "waited": 42.4}
+    parsed = m._key_values(state)
+    if overrides:
+        parsed.update(overrides)
+    context.chairlift_preinstall = {"state": parsed, "settled": settled, "waited": 42.4}
     return context
 
 
-def test_record_writes_state_exit_status_and_journal_and_passes(monkeypatch, tmp_path, capsys):
+def test_preinstall_writes_state_exit_status_and_journal_and_passes(monkeypatch, tmp_path, capsys):
     journal = "\n".join(f"[  {i}.0] brew-preinstall[9]: line {i}" for i in range(40))
     fake, calls = _ssh({"journalctl": (journal, 0)})
     monkeypatch.setattr(m, "run_ssh", fake)
-    m.record_how_the_preinstall_ended(_recorded(tmp_path, PREINSTALL_DONE))
+    m.preinstall_finished_successfully(_recorded(tmp_path, PREINSTALL_DONE))
     assert calls == [m.PREINSTALL_JOURNAL]
     text = (tmp_path / "chairlift-brew-preinstall.txt").read_text()
     assert text.startswith("finished successfully; active/exited result=success exit_status=0 (exited)")
@@ -711,18 +725,61 @@ def test_record_writes_state_exit_status_and_journal_and_passes(monkeypatch, tmp
     assert ": line 39\n" in out and ": line 9\n" not in out and "KNOWN GAP" not in out
 
 
-@pytest.mark.parametrize("state,settled,words", [
-    (PREINSTALL_FAILED, True, "failed for good (result exit-code)"),
-    (PREINSTALL_RESTARTING, False, "still activating/auto-restart"),
+@pytest.mark.parametrize("state,overrides,settled,words", [
+    (PREINSTALL_FAILED, None, True, "failed for good (result exit-code)"),
+    (PREINSTALL_RESTARTING, None, False, "still activating/auto-restart when the wait ended"),
+    (
+        PREINSTALL_DONE,
+        {"ActiveState": "inactive", "SubState": "dead", "ConditionResult": "no"},
+        True,
+        "never ran: its start condition (Homebrew unpacked) was not met",
+    ),
+    (
+        PREINSTALL_DONE,
+        {"ActiveState": "inactive", "SubState": "dead"},
+        True,
+        "ended inactive/dead (result success)",
+    ),
 ])
-def test_record_reports_a_bad_end_as_a_known_gap_without_failing(monkeypatch, tmp_path, capsys, state, settled, words):
-    monkeypatch.setattr(m, "run_ssh", _ssh({"journalctl": ("tap failed", 0)})[0])
-    m.record_how_the_preinstall_ended(_recorded(tmp_path, state, settled))
+def test_preinstall_fails_on_bad_end_with_journal_and_report(
+    monkeypatch, tmp_path, capsys, state, overrides, settled, words,
+):
+    journal = "\n".join(f"[  {i}.0] brew-preinstall[9]: tap error {i}" for i in range(40))
+    monkeypatch.setattr(m, "run_ssh", _ssh({"journalctl": (journal, 0)})[0])
+    with pytest.raises(AssertionError) as raised:
+        m.preinstall_finished_successfully(_recorded(tmp_path, state, settled, overrides))
+    message = str(raised.value)
+    assert f"brew-preinstall.service did not finish successfully: {words}" in message
+    assert str(tmp_path / "chairlift-brew-preinstall.txt") in message
+    assert "tap error 39" in message and "tap error 9" not in message
     out = capsys.readouterr().out
-    assert f"KNOWN GAP, recorded and not failed: brew-preinstall.service {words}" in out
-    assert "exit_status=1 (exited)" in (tmp_path / "chairlift-brew-preinstall.txt").read_text()
+    assert f"CHAIRLIFT brew-preinstall: {words}" in out
+    assert out.count("CHAIRLIFT brew-preinstall journal: ") == m.JOURNAL_LINES_IN_LOG
+    assert "KNOWN GAP" not in out
+    assert words in (tmp_path / "chairlift-brew-preinstall.txt").read_text()
     if not settled:
         assert "not settled after 42s of waiting" in out
+        assert "not settled after 42s of waiting" in message
+
+
+@pytest.mark.parametrize("load_state,expected", [
+    ("not-found", "brew-preinstall.service is missing (LoadState=not-found) for the test user"),
+    ("masked", "brew-preinstall.service is not loaded (LoadState=masked) for the test user"),
+])
+def test_preinstall_fails_with_clear_message_when_unit_is_missing_or_unloaded(
+    monkeypatch, tmp_path, capsys, load_state, expected,
+):
+    monkeypatch.setattr(m, "run_ssh", _ssh({"journalctl": ("-- No entries --\n", 0)})[0])
+    overrides = {"LoadState": load_state, "ActiveState": "inactive", "SubState": "dead"}
+    with pytest.raises(AssertionError) as raised:
+        m.preinstall_finished_successfully(_recorded(tmp_path, PREINSTALL_DONE, True, overrides))
+    message = str(raised.value)
+    assert expected in message
+    assert "did not finish successfully" not in message
+    assert str(tmp_path / "chairlift-brew-preinstall.txt") in message
+    out = capsys.readouterr().out
+    assert f"CHAIRLIFT brew-preinstall: the unit is {load_state} for the test user" in out
+    assert f"the unit is {load_state} for the test user" in (tmp_path / "chairlift-brew-preinstall.txt").read_text()
 
 
 def test_journal_command_matches_the_test_users_unit_not_roots():
@@ -746,19 +803,22 @@ def test_journal_command_matches_the_test_users_unit_not_roots():
     assert expanded[-1] == f"_UID={os.getuid()}" and expanded[-2] == f"USER_UNIT={unit}"
 
 
-def test_record_says_so_when_the_journal_is_empty(monkeypatch, tmp_path, capsys):
+def test_preinstall_says_so_when_the_journal_is_empty(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(m, "run_ssh", _ssh({"journalctl": ("-- No entries --\n", 0)})[0])
-    m.record_how_the_preinstall_ended(_recorded(tmp_path, PREINSTALL_FAILED))
+    m.preinstall_finished_successfully(_recorded(tmp_path, PREINSTALL_DONE))
     out = capsys.readouterr().out
     assert "CHAIRLIFT brew-preinstall journal: EMPTY: no journal lines for brew-preinstall.service" in out
     assert "-- No entries --" not in out
     assert "EMPTY: no journal lines" in (tmp_path / "chairlift-brew-preinstall.txt").read_text()
 
+    with pytest.raises(AssertionError, match="EMPTY: no journal lines for brew-preinstall.service"):
+        m.preinstall_finished_successfully(_recorded(tmp_path, PREINSTALL_FAILED))
 
-def test_record_fails_on_an_unreadable_journal_after_writing_the_report(monkeypatch, tmp_path, capsys):
+
+def test_preinstall_fails_on_an_unreadable_journal_after_writing_the_report(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(m, "run_ssh", _ssh({"journalctl": ("sudo: a password is required", 1)})[0])
     with pytest.raises(AssertionError, match=r"could not read the journal of brew-preinstall.service \(rc=1\)"):
-        m.record_how_the_preinstall_ended(_recorded(tmp_path, PREINSTALL_DONE))
+        m.preinstall_finished_successfully(_recorded(tmp_path, PREINSTALL_DONE))
     text = (tmp_path / "chairlift-brew-preinstall.txt").read_text()
     assert "rc=1)\nsudo: a password is required" in text
     assert "EMPTY" not in capsys.readouterr().out

@@ -33,7 +33,7 @@ git diff --name-only upstream/main...HEAD | python3 scripts/vm_validation_plan.p
 | `tests/shared/extension_*`, `gnome_extensions_*` | `gnome-e2e-action` |
 | `tests/shared/ssh_*` | `common`, `lifecycle` |
 | other `tests/shared/*`, `container/` runner, `scripts/*` that `e2e.yml` runs | `smoke`, `common` |
-| `.github/actions/gnome-e2e/**`, `scripts/extension_validation.py`, `scripts/build_extension_artifact.py`, `scripts/stage_extension.py`, `extension-validation.yml` | `gnome-e2e-action` (reported under `composite_action`, not `suites`) |
+| `.github/actions/gnome-e2e/**`, `scripts/extension_validation.py`, `scripts/build_extension_artifact.py`, `scripts/stage_extension.py`, `scripts/guest_preflight.py`, `scripts/gnomeos_canary_behave.py`, `scripts/guest_accounts.py`, `scripts/guest_session_isolation.py`, `extension-validation.yml` | `gnome-e2e-action` (reported under `composite_action`, not `suites`) |
 | `.github/workflows/e2e.yml`, `manual.yml` | `smoke`, `common`, `lifecycle` |
 | `iso-*.yml` | `lifecycle` / `installer` |
 | anything else | `smoke`, `common`, `lifecycle` (fail-closed) |
@@ -124,19 +124,17 @@ and `.../check-runs`.
    bumps still skip it: nothing they change needs a 15-minute GNOME OS boot.
 2. Turns the plan into an action with `scripts/v1_gate.py`:
    - `move`: nothing reaches a VM (docs, unit tests, repo tooling).
-   - `gate`: boot the planned suites through `e2e.yml` at the merged SHA,
-     on `GATE_IMAGE` pinned by digest (repository variable `V1_GATE_IMAGE`,
-     default `ghcr.io/projectbluefin/dakota:testing`). `v1` moves if the
-     call succeeds, which includes the #1022 `assert_passed.py` verdict.
-     If it fails, the same suites boot again with the tests at the current
-     `v1` on the same digest (the baseline), and
-     `scripts/v1_gate_compare.py` moves `v1` only when every failing
-     scenario also fails at `v1`. A new failing scenario, a suite that
-     failed without a failing scenario recorded, or a missing baseline
-     holds `v1`. The gate catches testsuite regressions, not image bugs.
+   - `gate`: boot planned suites through `e2e.yml` at the merged SHA on `GATE_IMAGE` pinned by
+     digest (`V1_GATE_IMAGE`, default `ghcr.io/projectbluefin/dakota:testing`). `v1` moves on
+     success (including #1022 `assert_passed.py`). On failure, the same suites re-boot at `v1` on
+     the same digest (baseline), and `scripts/v1_gate_compare.py` moves `v1` only if every failing
+     scenario also fails at `v1`. A new failure, a failed suite with no failing scenario recorded,
+     or a missing baseline holds `v1`. Because `v1_gate_compare.py` matches by exact
+     `Feature :: Scenario` title, renaming a scenario that still fails on `GATE_IMAGE` breaks
+     baseline attribution and holds `v1` (#1473). The gate catches regressions, not image bugs.
    - `canary`: every lane `e2e.yml` cannot boot is one the canary runs: the
      `gnome-e2e` action itself (`.github/actions/gnome-e2e/`),
-     `scripts/extension_validation.py` (the action runs it for the canary
+     `scripts/extension_validation.py`, `scripts/guest_preflight.py` and `scripts/gnomeos_canary_behave.py` (the action runs them for the canary
      suite), or the canary's own suite (`tests/gnomeos-canary/`). The gate calls
      `gnomeos-canary.yml` at the merged SHA, which drives that action end to
      end, and moves `v1` only if it passes. With suites to boot as well, the
@@ -145,11 +143,13 @@ and `.../check-runs`.
      forced the move (#1140, #1188).
      Extension-staging changes (#909: `scripts/stage_extension.py`,
      `scripts/build_extension_artifact.py`, `extension-validation.yml`,
-     `tests/extensions/**`, the shared extension helpers) set `extensions=true`:
-     the gate calls `extension-validation.yml` per profile at the merged SHA and
-     needs every run to pass (#1218). The same run covers changed action steps
-     that only `suite: extensions` executes
-     (`v1_gate_canary_scope.py --with-extensions`).
+     `tests/extensions/**`, the shared extension helpers) and the isolated-session scripts (#908: `scripts/guest_accounts.py` and `scripts/guest_session_isolation.py`, which only `suite: extensions` runs) set `extensions=true`:
+     the gate calls `extension-validation.yml` per profile at the merged SHA
+     (#1218); on a failure the same profile re-runs with the tests at `v1` on
+     the same GNOME OS build, and `scripts/v1_gate_extension_compare.py` moves
+     `v1` only when every mandatory scenario that failed also failed at `v1`
+     (#1506). The same run covers changed action steps that only
+     `suite: extensions` executes (`v1_gate_canary_scope.py --with-extensions`).
    - `hold`: the plan needs a lane neither can cover. That is an action-lane
      script the canary does not run (`scripts/assert_passed.py`: its action
      step skips the canary suite), a changed action step whose `if:` excludes

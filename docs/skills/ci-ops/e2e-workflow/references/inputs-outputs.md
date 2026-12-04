@@ -8,16 +8,16 @@ metadata:
 ---
 # Inputs Outputs
 
-## Flatpak cache pattern for Bluefin GUI suites
+## Flatpak cache pattern for Bluefin, Utah, and Dakota suites
 
-`e2e.yml` masks `flatpak-preinstall.service` in `KERNEL_ARGS`, so CI first boot never waits on the image's bulk Flathub pull. When a Bluefin-family GUI suite still needs specific Flatpaks (currently `org.mozilla.firefox` and `io.github.kolunmi.Bazaar`), cache a **user** Flatpak repo on the GHA runner and inject it over SSH after GNOME is up:
+`e2e.yml` masks `flatpak-preinstall.service` in `KERNEL_ARGS`, so CI first boot never waits on the image's bulk Flathub pull. For Bluefin, Utah, and Dakota suites (including `common`; skipped for `lifecycle` and `chairlift`), `e2e.yml` caches a **user** Flatpak repo of the apps listed in `flatpak-app-list.txt` on the GHA runner and injects it over SSH after the desktop session is up:
 
 1. Add the manifest file (currently `flatpak-app-list.txt`) to the sparse checkout, or both `hashFiles()` and SCP will miss it.
 2. Cache `${GITHUB_WORKSPACE}/.flatpak-cache-home/.local/share/flatpak` with `actions/cache`.
 3. On a miss, run `flatpak install --user --no-deploy ...` on the runner to download refs/runtimes without deploying them.
 4. Copy that repo into the VM, then deploy missing apps system-wide with `sudo flatpak install --system --sideload-repo=<copied repo> ...`, falling back to a normal pull only if the cache is incomplete.
 
-Do **not** preload these apps on non-Bluefin images: that mutates dakota/gnomeos coverage instead of testing what those images actually ship.
+Do **not** preload these apps on other image families (such as `gnomeos`) or in `lifecycle`/`chairlift`: that mutates coverage instead of testing what those images actually ship as booted.
 ## Screenshots and GHCR artifacts
 
 Every e2e run produces a desktop screenshot at end-of-run as visual proof of a working GNOME session.
@@ -73,7 +73,9 @@ setup failure writes it through `tests/shared/failed_setup.py`
 (`record_failed_setup()` sets `context.failed_setup` and writes the marker;
 `write_failed_setup_marker()` is for the call sites that must set the attribute
 themselves, such as smoke's qecore `SystemExit` path and KDE's
-`context.kde["failed_setup"]`). The marker lands in the resolved results dir
+`context.kde["failed_setup"]`, or must leave it unset, such as dx, whose
+`@plain_ssh` scenarios still run when the desktop does not start). The marker
+lands in the resolved results dir
 (`resolve_results_dir()` → `/tmp/results`), which `e2e.yml` bind-mounts or `scp`s
 back to the runner's `results/`.
 
@@ -108,15 +110,24 @@ The screenshot is:
 
 | Tag | Meaning |
 |-----|---------|
-| `ghcr.io/projectbluefin/testsuite/desktop-screenshot:<suite>-latest` | Most recent run for that suite, e.g. `:smoke-latest` |
-| `ghcr.io/projectbluefin/testsuite/desktop-screenshot:<slug>-<suite>-latest` | Per-image slug tag, e.g. `bluefin-testing-smoke-latest` — used by publish-to-pages |
-| `ghcr.io/projectbluefin/testsuite/desktop-screenshot:<short-sha>` | Immutable per-commit tag |
+| `ghcr.io/projectbluefin/testsuite/desktop-screenshot:<suite>-latest` | Shared by every image running the suite; last writer wins |
+| `ghcr.io/projectbluefin/testsuite/desktop-screenshot:<slug>-<suite>-latest` | Latest per-image and suite tag, e.g. `bluefin-testing-smoke-latest` — used by publish-to-pages |
+| `ghcr.io/projectbluefin/testsuite/desktop-screenshot:<short-sha>` | Shared by runs with the same caller commit, regardless of image or suite; last writer wins |
 
-**No `:latest` tag is pushed.** `latest` is not a tag used in this repo — do not add it.
+The short-SHA tag is **not immutable**: reruns and parallel image or suite jobs can
+overwrite it. In particular, the scheduled Dakota and Utah chairlift jobs share
+both the short-SHA and `chairlift-latest` tags. Use the per-image tag when the
+image matters; even that tag is last-writer-wins for concurrent runs or shards
+of the same image and suite. The workflow's job summary uses the same labels as
+this table — the per-image tag is preferred, and the suite and short-SHA tags are
+marked last-writer-wins — so never treat any job-summary tag as image-specific or
+historical.
+
+**No `:latest` tag is pushed.**
 
 Pull the latest screenshot locally:
 ```bash
-oras pull ghcr.io/projectbluefin/testsuite/desktop-screenshot:smoke-latest
+oras pull ghcr.io/projectbluefin/testsuite/desktop-screenshot:bluefin-testing-smoke-latest
 ```
 
 ### E2E summary heading
@@ -131,7 +142,7 @@ The summary heading omits the desktop and GNOME version entirely (`E2E Results (
 
 The working approach:
 
-1. **`e2e.yml` pushes a slug-specific GHCR tag per run** alongside the existing suite tag:
+1. **`e2e.yml` pushes a slug-specific GHCR tag per run**:
    ```
    ghcr.io/projectbluefin/testsuite/desktop-screenshot:<slug>-<suite>-latest
    ```
@@ -163,9 +174,10 @@ Add new slugs here when the fleet grows. **Do not add `dx`, `developer`, or `lif
 
 Never edit files on the `gh-pages` branch directly—always make edits inside the `dashboard/` directory on `main`.
 
-Stable URL format:
+Stable URL format uses the normalized screenshot suite name, so sharded runs
+such as `smoke-a` and `smoke-b` both link to the shared `smoke` screenshot:
 ```text
-https://projectbluefin.github.io/testsuite/screenshots/{slug}-{suite}-latest.png
+https://projectbluefin.github.io/testsuite/screenshots/{slug}-{screenshot_suite}-latest.png
 ```
 
 The historical runs are compiled and indexed natively at `https://projectbluefin.github.io/testsuite/`.

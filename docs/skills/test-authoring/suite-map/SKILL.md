@@ -86,7 +86,7 @@ Which suites run on which image. Any bootc/ostree GNOME image can run via the Gi
 | `nvidia` | — | — | ✅ | — | — | — | — | GPU driver validation; NVIDIA variant only |
 | `flatcar` | — | — | — | — | — | — | ✅ | Flatcar OS boot and lifecycle |
 | `kde-smoke` | — | — | — | — | — | — | — | KDE Plasma harness proof-of-concept; Aurora-only, all scenarios `@informational` |
-| `chairlift` | — | — | — | ✅ | — | — | — | Control Center (ChairLift) on a freshly booted image; advisory: gates nothing, runs daily on `dakota:testing` (`chairlift-scheduled.yml`), and `e2e.yml` prepares its guest alone (#1326) |
+| `chairlift` | — | — | — | ✅ | — | — | — | Control Center (ChairLift) on a freshly booted image: pages, preview actions, the setup flow and its completion, turning Docker on, running a container, and turning it off again, and one app collection (`fonts`) installed for real from the Apps page (#1455); advisory: gates nothing, runs daily on `dakota:testing` and `utah:testing` (`chairlift-scheduled.yml`), and `e2e.yml` prepares its guest alone (#1326) |
 
 **GitHub Action consumers**:
 ```yaml
@@ -107,7 +107,7 @@ Any bootc/ostree GNOME image can plug in `smoke` and `common` as a portable heal
 
 - All consumer repos should gate on the `smoke` suite only.
 - Nightly CI is gone; PR gates are now the only CI signal for promotion decisions.
-- The one scheduled `e2e.yml` run is the advisory `chairlift` suite (`chairlift-scheduled.yml`, daily on `dakota:testing`). It says nothing about promotion; a failure opens one alert issue.
+- The one scheduled `e2e.yml` run is the advisory `chairlift` suite (`chairlift-scheduled.yml`, daily on `dakota:testing` and `utah:testing`, one job each). It says nothing about promotion; a failure on either image opens one alert issue.
 - `e2e.yml` now caches OCI layers by image digest to speed repeated runs.
 - For workflow internals, cache behavior, and troubleshooting, see [`docs/skills/ci-ops/e2e-workflow/SKILL.md`](../../ci-ops/e2e-workflow/SKILL.md).
 
@@ -141,11 +141,10 @@ Set `image` (e.g. `ghcr.io/projectbluefin/dakota:latest`), `suites: lifecycle`, 
 | Tag | Meaning |
 |---|---|
 | `@smoke_suite` | Runs as part of the standard smoke suite |
-| `@bluefin` | Scenario runs on Bluefin-family image names (`bluefin`, `bazzite`, `utah`, `common`); smoke and common read `BASE_IMAGE` before `IMAGE`, so composed runs keep their family |
-| `@dakota_only` | Scenario runs only when the image name contains `dakota`; smoke and common read `BASE_IMAGE` before `IMAGE`. Only the image **name** is matched, so the `projectbluefin` org name cannot false-positive |
-| `@skip_utah` | Common scenario skips when the image name contains `utah`: it asserts content Bluefin's common pin still ships but Utah's newer pin does not. Remove it when the scenario is replaced (#1076) |
+| `@bluefin` | Scenario runs on Bluefin-family image names (`bluefin`, `bazzite`, `utah`, `common`); common also runs shared contract scenarios on Dakota, while smoke and common read `BASE_IMAGE` before `IMAGE`, so composed runs keep their family |
+| `@dakota_only` | Scenario runs only when the image name contains `dakota`; smoke, common and chairlift read `BASE_IMAGE` before `IMAGE`. Only the image **name** is matched, so the `projectbluefin` org name cannot false-positive. In chairlift it marks controls Control Center offers only where the image has a counterpart to switch to (the stable/testing switch, Game Mode); Utah publishes neither, and an unknown image runs the scenario rather than hide it |
 | `@dakota_family` | Smoke scenario runs only on Dakota-family image names (`dakota`, `utah`): images that follow Dakota's desktop defaults, such as its default-enabled extension set. Keep Dakota-specific UUIDs or content under `@dakota_only`; content Utah ships too, such as bling's `syncthing-toggle@projectbluefin.io` and its `start-stop-only` default, belongs under `@dakota_family` |
-| `@bluefin_classic` | Smoke scenario asserts Bluefin-classic desktop defaults (for example copyous or the Quick Settings extensions enabled by default) and skips on Dakota-family images. Utah is in both families, so a plain `@bluefin` scenario still runs there |
+| `@bluefin_classic` | Scenario asserts Bluefin-classic defaults or content and skips on Dakota-family images in smoke (Dakota and Utah) but only on Dakota in common, which does not skip on Utah. Utah is in both families, so a plain `@bluefin` scenario still runs there |
 | `@dx_only` / `@developer_suite` | DX variant only |
 | `@nvidia_only` | NVIDIA variant only |
 | `@flatcar_suite` | Flatcar OS only |
@@ -160,7 +159,10 @@ Set `image` (e.g. `ghcr.io/projectbluefin/dakota:latest`), `suites: lifecycle`, 
 | `@informational` | Bake-period tier; scenario runs and reports results but does not gate promotion until promoted to `@critical` |
 | `@requires_rpm_ostree` | Common scenario needs `rpm-ostree` on the device under test. It skips only on Dakota (not RPM-based) and Utah (bootc-only by design, utah#1329) when the binary is absent; on every other image a missing `rpm-ostree` is a defect and the scenario runs and fails |
 | `@chairlift_suite` | Feature tag of the `chairlift` suite (Control Center on a freshly booted image, #1326) |
+| `@docker_toggle` | Chairlift scenario that leaves preview mode and turns Docker on and off through the real password prompt. It is a GUI tag (sandbox hooks, password-agent cleanup), stops an in-flight `docker-enable` and restores Docker to off in `after_scenario`; the new `docker` group reaches a fresh SSH login without a reboot (#1454) |
+| `@app_install` | Chairlift scenario leaves preview mode and installs one app collection in the live window; gets the GUI sandbox hooks and stops the password agent afterwards (the `fonts` collection, #1455) |
 | `@requires_cached_image` | Scenario needs the OCI image named in its own steps to be pre-pulled on the DUT; `tests/shared/image_cache.py` probes `podman image exists` from `before_scenario` and skips while it is absent. A **runtime capability gate** like `@requires_brew`, not a non-runnable tag — never pair it with `@pending`/`@future`, which mask it (#501) |
+| `@first_run` | Chairlift scenario drives Control Center's setup with `--first-run`, which ChairLift opens only when asked, and without `--dry-run`, so finishing it is recorded. It gets the GUI sandbox hooks; no other chairlift scenario requests the setup (#1456) |
 
 ## Quarantine citations
 
@@ -206,15 +208,16 @@ that issue rather than file another, and close it when it no longer applies. Det
 
 <!-- coverage-snapshot:start -->
 
-552 scenarios across 81 feature files: 437 active, 0 quarantined, 115 `@future`/`@pending`/`@hardware_blocked`
+670 scenarios across 102 feature files: 562 active, 0 quarantined, 108 `@future`/`@pending`/`@hardware_blocked`
 
 | Suite | Scenarios | Active | Quarantined | Pending/Future | Notes |
 |---|---|---|---|---|---|
 | bazzite | 20 | 9 | 0 | 11 | Extension presence + shell behaviour; 11 'is enabled' scenarios `@pending` on an upstream image regression — all extensions report state=6/ERROR in bazzite-gnome:testing/stable since 2026-06-05 (#408); 'is installed' scenarios remain active |
-| common | 117 | 99 | 0 | 18 | Signing assertions `@future` pending the ublue-os→projectbluefin policy migration; flatpak model/state and dconf defaults `@pending` on CI infra (#838); Flatpak model + state; XDG portal health + integration; container runtime (podman); polkit rules; shell env + sourcing; system scripts; ujust recipes; GSettings/dconf defaults; immutable OS integrity; desktop entries; signing assertions; Dakota `ujust --choose` regression guard active (`@dakota_only`); `ujust report` is `@pending` on #706 until a Dakota lab run validates the mocked submit flow |
+| chairlift | 32 | 32 | 0 | 0 | Advisory, gates nothing; runs daily on `dakota:testing` and `utah:testing` (`chairlift-scheduled.yml`). Control Center (ChairLift) as the image ships it: Homebrew install at first login, preview-mode window, one admin action (Automatic Updates) through the real polkit password prompt, turning Docker on and running a container before turning it off from the Developer page, one app collection (`fonts`) installed for real from the Apps page (#1455), and the first-login `brew-preinstall.service` settling with result `success` (any bad end or missing unit fails the scenario with its journal tail; #1339) |
+| common | 174 | 156 | 0 | 18 | Signing assertions `@future` pending the ublue-os→projectbluefin policy migration; flatpak model/state and dconf defaults `@pending` on CI infra (#838); Flatpak model + state; XDG portal health + integration; container runtime (podman); polkit rules; shell env + sourcing; system scripts; ujust recipes; GSettings/dconf defaults; immutable OS integrity; desktop entries; signing assertions; Dakota `ujust --choose` regression guard active (`@dakota_only`); `ujust report` is `@pending` on #706 until a Dakota lab run validates the mocked submit flow |
 | developer | 19 | 7 | 0 | 12 | 6 brew + 6 ptyxis now `@pending`: `brew-setup.service` masked in CI (#487) and the ptyxis AT-SPI restart issue (#368) |
 | dx | 18 | 13 | 0 | 5 | distrobox create/install/export are active behind the `@requires_cached_image` runtime gate — they skip until `fedora-toolbox:latest` is pre-pulled on the VM (#501 / projectbluefin/lab#621) and activate without a feature-file edit; distrobox enter, JupyterLab, brew, mise remain `@pending` on infra gaps |
-| extensions | 22 | 22 | 0 | 0 | Four Hive extension lifecycle/rendering profiles (just-perfection, sjc-gold, shade-inactive-windows, stock-market); guest-only Behave in a disposable GNOME OS session; the GNOME OS guest lane (#908), exact-package staging (`.github/workflows/extension-validation.yml`) and the strict result gate (`scripts/extension_validation.py`) are live, but only Just Perfection has a green run so far; the network widgets (SJC Gold, Stock Market) still wait on the deterministic HTTPS fixtures from #909 |
+| extensions | 31 | 31 | 0 | 0 | Four Hive extension lifecycle/rendering profiles (just-perfection, sjc-gold, shade-inactive-windows, stock-market); guest-only Behave in a disposable GNOME OS session; the GNOME OS guest lane (#908), exact-package staging (`.github/workflows/extension-validation.yml`) and the strict result gate (`scripts/extension_validation.py`) are live, but only Just Perfection has a green run so far; the network widgets (SJC Gold, Stock Market) have deterministic HTTPS price fixtures (#1495) and fixture-driven scenarios (#1497) and are offered as workflow profiles (#1498), but have no green run yet |
 | flatcar | 13 | 12 | 0 | 1 | boot (7 active) + lifecycle (5 active); 1 `@future` (boot from installed target disk — needs KubeVirt boot-order support in `projectbluefin/lab`) |
 | gnomeos-canary | 1 | 1 | 0 | 0 | Dispatch-only native GNOME OS input/AT-SPI baseline; no candidate extensions; strict result + process gate |
 | hardware | 13 | 13 | 0 | 0 | udev rules syntax validation (ZSA, Apple SuperDrive, Framework 16, AMD s2idle, Wooting, VIIA); emulated peripherals driven by shared SSH steps |
@@ -223,7 +226,7 @@ that issue rather than file another, and close it when it no longer applies. Det
 | lifecycle | 24 | 22 | 0 | 2 | bootc upgrade / rollback / migration; switch is `@future` (needs a valid alternate image ref; pin activated with settled-deployment barrier) |
 | nvidia | 12 | 0 | 0 | 12 | `@future` / `@hardware_blocked` until GPU passthrough exists in the lab |
 | security | 7 | 7 | 0 | 0 | cosign verify: projectbluefin (bluefin, lts, dakota) + ublue-os (latest, LTS, DX, nvidia, GTS, DX-nvidia, negative) |
-| smoke | 220 | 174 | 0 | 46 | 39 `@pending` flatpak-permission audits blocked on CI never seeding system Flatpaks; MIME handler coverage (Firefox/Papers/Loupe/Text Editor/video); GNOME accessibility (AT-SPI daemon, high-contrast toggle, a11y panel); display fractional/integer scaling via Mutter DisplayConfig; Bluefin desktop identity (Wayland, hardware accel, Dash to Dock); GNOME regression guards in gnome_regression.feature; Dakota sudo-rs privilege and PAM checks |
+| smoke | 240 | 201 | 0 | 39 | 39 `@pending` flatpak-permission audits blocked on CI never seeding system Flatpaks; MIME handler coverage (Firefox/Papers/Loupe/Text Editor/video); GNOME accessibility (AT-SPI daemon, high-contrast toggle, a11y panel); display fractional/integer scaling via Mutter DisplayConfig; Bluefin desktop identity (Wayland, hardware accel, Dash to Dock); GNOME regression guards in gnome_regression.feature; Dakota/Utah sudo-rs privilege and PAM checks |
 | software | 35 | 27 | 0 | 8 | Bazaar GUI (`@bazaar_ui`: launch, view content per tab, typed search with a visible result, Ctrl+Q quit) + CLI presence/info/remote + config YAML parse (non-empty mappings; empty dir fails) active on images that carry Bazaar; CLI (Flathub remote + permissions DB) active on all images; Flatpak per-app permission management active on all images; FlatPark remote + Compass (`org.tunaos.compass`) system install/permission/export/uninstall lifecycle active (x86_64 only) and the shipped `compass@tunaos.org` default gated on the image enabling it (#1073); upstream GNOME Software scenarios are `@future` (#847) |
 | vanilla-gnome | 15 | 15 | 0 | 0 | Baseline GNOME Shell parity check; runs on any GNOME image; org.gnome.desktop.a11y.interface reduced-motion + keyboard-focus-visible-timeout gsettings round-trips (@requires_gnome_51, skip on GNOME <= 50 via runtime Shell version probe) |
 
@@ -265,6 +268,7 @@ tag precedence order: `@quarantine` > `@hardware_blocked` > `@future` > `@pendin
 |---|---|---|
 | Bazaar / Flatpak management GUI | High | Bazaar launch, per-tab view content, typed search and quit are active on images that carry Bazaar; install/remove through the UI, IDE install hooks, blocklist effect and curated banner rendering are uncovered |
 | Flatpak permission management | Low | Per-app permission management is active in software suite; system-wide install audits (×39) remain `@pending` in smoke suite pending CI Flatpak seeding (`flatpak-preinstall.service` masked in `e2e.yml`) |
+| Launch of Flatpak-delivered image apps | Low | Dakota moved Papers, Baobab and Sushi to Flathub preinstalls (projectbluefin/dakota#1914). `default_apps.feature` launches Papers and Disk Usage Analyzer as the harness-installed Flatpak only after the image's own defaults (`preinstall.d` or `system-flatpaks.Brewfile`) name the app; Sushi has no launch scenario, and the system-wide Flatpak audits cover presence once CI seeds Flatpaks. |
 | OOBE / first-boot | Low | True GDM → GIS flow is not covered; qecore assumes autologin. The [design spike](../../../archive/spikes/oobe-first-boot.md) recommends a bounded mock-mode accessibility probe and defers a fresh-disk QEMU input lane pending maintainer approval. |
 | `ujust toggle-updates` | Medium | Blocked upstream in `projectbluefin/common`. `update.just` declares `toggle-updates ACTION="prompt":` but never reads `ACTION`. On images with `bctl` the recipe `exec`s `bctl --screen updates`, a GUI panel; only without `bctl` does it fall back to a `gum choose` prompt, which blocks non-interactive runs. Neither branch offers a non-interactive entry point. Scenario stays `@pending @wip` in `common_ujust.feature`. Next step: `projectbluefin/common` must honour `ACTION`; tracked in `projectbluefin/testsuite#499`. |
 | `ujust toggle-devmode` group mutation | Medium | Non-interactive contract now exists: `bctl devmode --enable/--disable` (bluefinctl), which `toggle-devmode` execs to when `bctl` is present. Presence + idempotent state-check are covered in `common_devmode.feature`, gated `@requires_bctl` because bluefinctl is a Homebrew preinstall and `brew-setup.service` is masked in QEMU CI (#487). The actual group-mutating branch calls `pkexec usermod`, which requires an authentication agent bound to a real login session — unavailable over plain SSH. Scenario stays `@pending @wip`. Next step: a CI/lab-side non-interactive polkit or session-agent contract for `pkexec`; tracked in `projectbluefin/testsuite#500`. |

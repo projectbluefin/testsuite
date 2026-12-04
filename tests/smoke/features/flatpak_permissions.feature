@@ -34,10 +34,6 @@ Feature: OOTB Flatpak sandbox permission auditing
     * Flatpak "io.github.flattool.Ignition" is installed system-wide
 
   @permissions @pending
-  Scenario: io.github.flattool.Warehouse is installed system-wide
-    * Flatpak "io.github.flattool.Warehouse" is installed system-wide
-
-  @permissions @pending
   Scenario: io.github.kolunmi.Bazaar is installed system-wide
     * Flatpak "io.github.kolunmi.Bazaar" is installed system-wide
 
@@ -48,10 +44,6 @@ Feature: OOTB Flatpak sandbox permission auditing
   @permissions @pending
   Scenario: io.missioncenter.MissionCenter is installed system-wide
     * Flatpak "io.missioncenter.MissionCenter" is installed system-wide
-
-  @permissions @pending
-  Scenario: it.mijorus.smile is installed system-wide
-    * Flatpak "it.mijorus.smile" is installed system-wide
 
   @permissions @pending
   Scenario: org.gnome.Calculator is installed system-wide
