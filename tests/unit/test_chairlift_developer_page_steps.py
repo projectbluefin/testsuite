@@ -129,9 +129,9 @@ def test_capability_skip_matches_only_the_known_image_gaps():
 
 
 def test_row_text_lists_names_once():
-    row = Node("list item", "", [Node("label", "Enable Docker"), Node("label", "Homebrew formula"),
-                                  Node("label", "Enable Docker")])
-    assert m.row_text(row) == "Enable Docker | Homebrew formula"
+    row = Node("list item", "", [Node("label", "Docker"), Node("label", "Homebrew formula"),
+                                  Node("label", "Docker")])
+    assert m.row_text(row) == "Docker | Homebrew formula"
 
 
 def test_docker_switch_ready_requires_sensitivity_and_the_expected_state(monkeypatch):
@@ -203,6 +203,24 @@ def _journal(*records):
 def test_assert_docker_enable_proves_the_prompt_and_the_journal(monkeypatch):
     dispatches = [
         {"action": "docker-enable", "would_run": ["pkexec", base.HELPER, "docker-enable"], "suppressed": "no"},
+        {"action": "docker-enable", "outcome": "succeeded", "exit_code": 0, "executed": [["systemctl", "start"]]},
+        {"action": "dx-enable", "outcome": "succeeded"},
+    ]
+    monkeypatch.setattr(base, "read_journal", lambda context: dispatches)
+    monkeypatch.setattr(base, "agent_prompts", lambda context: 2)
+    monkeypatch.setattr(base, "run_ssh", lambda *a, **kw: (
+        "==== AUTHENTICATING FOR io.projectbluefin.chairlift.ublue.dx-enable ====", 0))
+    context = _context()
+    context.chairlift_docker_flips = [{"action": "docker-enable", "prompts_before": 1, "started": 0}]
+    context.chairlift_developer_was_off = True
+    m._assert_docker_action(context, "docker-enable", 0, "enable")
+
+
+def test_assert_docker_enable_proves_the_absolute_pkexec_path(monkeypatch):
+    # ChairLift journals the escalation as /usr/bin/pkexec (internal/pkexec);
+    # the docker step must accept it the same way it accepts the bare pkexec.
+    dispatches = [
+        {"action": "docker-enable", "would_run": ["/usr/bin/pkexec", base.HELPER, "docker-enable"], "suppressed": "no"},
         {"action": "docker-enable", "outcome": "succeeded", "exit_code": 0, "executed": [["systemctl", "start"]]},
         {"action": "dx-enable", "outcome": "succeeded"},
     ]

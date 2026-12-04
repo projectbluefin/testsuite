@@ -54,6 +54,21 @@ SWITCH_ACTIONS = ("click", "activate", "press", "toggle")
 SESSION = "source /tmp/session.env 2>/dev/null; "
 POLL_INTERVAL = 0.25
 
+
+def pkexec_first(would_run):
+    """Return ``would_run`` with its first command normalised.
+
+    ChairLift journals the escalation as the absolute path from
+    internal/pkexec (``/usr/bin/pkexec``) while the tests write the bare
+    ``pkexec``. Both are the same program, so the first element compares
+    equal when its basename is ``pkexec``; later argv elements (the helper,
+    the action) are left untouched so a wrong helper path still fails.
+    """
+    parts = list(would_run or [])
+    if parts and os.path.basename(parts[0]) == "pkexec":
+        parts[0] = "pkexec"
+    return parts
+
 # 20 minutes. Before the launcher exists, first boot unpacks the Homebrew
 # tarball (400-500 MiB) and brew-preinstall, at first login, clones
 # projectbluefin/tap, fetches Homebrew's formula index, then bundles
@@ -680,7 +695,7 @@ def _assert_flip_succeeded(context, index: int, label: str) -> None:
         flush=True,
     )
     assert outcome.get("outcome") == "succeeded", f"{action} did not succeed: {outcome}\n{auth_evidence(context)}"
-    assert asked and asked[-1].get("would_run") == ["pkexec", HELPER, action] and asked[-1].get("suppressed") == "no", (
+    assert asked and pkexec_first(asked[-1].get("would_run")) == ["pkexec", HELPER, action] and asked[-1].get("suppressed") == "no", (
         f"{action} was not journalled as a real pkexec run of {HELPER}: {asked}"
     )
     if index == 0:

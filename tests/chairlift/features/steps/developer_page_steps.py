@@ -1,7 +1,7 @@
 """Steps for chairlift_developer_docker.feature: turn Docker on and off from
 Control Center's Developer Mode page (projectbluefin/testsuite#1454).
 
-The switch is ChairLift's "Enable Docker" row (internal/views/developer_tools.go).
+The switch is ChairLift's "Docker" row (internal/views/developer_tools.go).
 Turning it on runs the privileged helper's docker-enable, which installs the
 daemon from verified Homebrew bottles when the image ships none, creates the
 docker group, grants this account, and starts the units
@@ -28,7 +28,7 @@ except ImportError:
 
 base = nav.base
 
-DOCKER_ROW = "Enable Docker"
+DOCKER_ROW = "Docker"
 DOCKER_DEVELOPER_ROW = "Developer Mode"
 DOCKER_SERVICE = "docker.service"
 DOCKER_SOCKET = "docker.socket"
@@ -282,12 +282,12 @@ def _flip_docker(context, want_on: bool) -> None:
     )
 
 
-@step('Turn on the "Enable Docker" switch')
+@step('Turn on the "Docker" switch')
 def turn_on_the_docker_switch(context) -> None:
     _flip_docker(context, want_on=True)
 
 
-@step('Turn off the "Enable Docker" switch')
+@step('Turn off the "Docker" switch')
 def turn_off_the_docker_switch(context) -> None:
     _flip_docker(context, want_on=False)
 
@@ -350,7 +350,7 @@ def _assert_docker_action(context, action: str, index: int, label: str) -> None:
         flush=True,
     )
     assert outcome.get("outcome") == "succeeded", f"{action} did not succeed: {outcome}\n{base.auth_evidence(context)}"
-    assert attempts and attempts[-1].get("would_run") == ["pkexec", base.HELPER, action] and \
+    assert attempts and base.pkexec_first(attempts[-1].get("would_run")) == ["pkexec", base.HELPER, action] and \
         attempts[-1].get("suppressed") == "no", (
         f"{action} was not journalled as a real pkexec run of {base.HELPER}: {attempts}"
     )

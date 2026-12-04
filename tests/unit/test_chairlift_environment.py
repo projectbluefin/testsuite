@@ -209,7 +209,7 @@ def test_the_homebrew_record_scenario_is_ssh_only(env, monkeypatch):
 
 def test_steps_module_resolves_outside_behave(env):
     assert env._steps().PROCESS == "chairlift"
-    assert env._developer_steps().DOCKER_ROW == "Enable Docker"
+    assert env._developer_steps().DOCKER_ROW == "Docker"
 
 
 def test_after_scenario_cleans_up_when_the_screenshot_or_timing_raises(env, monkeypatch, capsys):

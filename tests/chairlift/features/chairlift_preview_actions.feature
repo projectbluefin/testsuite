@@ -81,7 +81,7 @@ Feature: Controls pressed in preview mode only report what they would do
     * Control Center window is accessible
     * Control Center is running in preview mode
     * Show the "Apps" page
-    * Press the "Export" button in the "Export Package List" row
+    * Press the "Export" button in the "Export App List" row
     * Control Center shows the message "[DRY-RUN] Preview: your app list would be saved to your home folder — no changes made"
     * There is no Brewfile in the home folder
     * The action journal shows that nothing ran

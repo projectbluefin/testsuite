@@ -124,7 +124,7 @@ def press_the_button_in_the_row(context, button: str, row: str) -> None:
 def the_journal_previews(context, command: str) -> None:
     def previews():
         return [entry for entry in read_preview_journal(context)
-                if entry.get("suppressed") == "dry-run" and " ".join(entry.get("would_run") or []) == command]
+                if entry.get("suppressed") == "dry-run" and " ".join(base.pkexec_first(entry.get("would_run") or [])) == command]
 
     try:
         entry = base._poll(f"a dry-run journal entry for {command!r}", base.ACTION_TIMEOUT, previews)[-1]
