@@ -28,7 +28,11 @@ longer test the shipped `auth_admin_keep` default.
 - Prove the action through `CHAIRLIFT_ACTION_JOURNAL` (the one test hook in the
   released binary): `would_run` must be the real `pkexec` argv with
   `suppressed: no`, and `outcome` must be `succeeded`. Then check the system
-  state itself over SSH.
+  state itself over SSH. ChairLift journals the escalation as the absolute
+  `/usr/bin/pkexec` path (internal/pkexec), so the step accepts the first
+  `would_run` element when its basename is `pkexec` (both the bare and the
+  absolute form compare equal through `pkexec_first` in `steps.py`), while a
+  wrong helper path still fails.
 - Pick an action that changes nothing a later scenario depends on and undo it
   in the same scenario (the Automatic Updates switch flips `uupd.timer`), with
   a `sudo -n` restore in `after_scenario` in case the scenario stops half way.
@@ -72,7 +76,7 @@ route (`internal/navigation.DXModeRoute`), so the scenario still enters the
 same page a user enters, without inventing an action the window does not
 offer.
 
-The "Enable Docker" switch is the whole flow: `docker-enable` installs the
+The "Docker" switch is the whole flow: `docker-enable` installs the
 daemon from verified Homebrew bottles when the image ships none, creates the
 `docker` group, adds the invoking account, and starts the units. If Developer
 Mode is off the app first runs `dx-enable` and then `docker-enable`, so the

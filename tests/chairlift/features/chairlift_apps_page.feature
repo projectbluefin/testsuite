@@ -58,8 +58,8 @@ Feature: The Apps page shows the image's collections and what Homebrew installed
     * Launch Control Center in preview mode
     * Control Center window is accessible
     * Show the "Apps" page
-    * The "Backup" group lists the rows "Export Package List"
-    * The "Export Package List" row has a "Export" button
+    * The "Backup" group lists the rows "Export App List"
+    * The "Export App List" row has a "Export" button
     * Close Control Center
 
   # The only scenario here that changes the guest. Fonts is the image's

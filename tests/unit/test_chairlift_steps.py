@@ -528,6 +528,20 @@ def test_change_is_proved_by_the_journal_and_a_real_prompt(monkeypatch, capsys):
     assert "password prompts pkttyagent answered for it: 1" in out
 
 
+def test_change_is_proved_by_the_absolute_pkexec_path(monkeypatch, capsys):
+    # ChairLift journals the escalation as /usr/bin/pkexec (internal/pkexec);
+    # the test must accept it the same way it accepts the bare pkexec.
+    absolute = {**ASKED,
+                "would_run": ["/usr/bin/pkexec", "/usr/bin/chairlift-helper", "auto-updates-disable"]}
+    monkeypatch.setattr(m, "run_ssh", _ssh({
+        "cat /tmp/results/chairlift-action-journal.jsonl": (_journal(absolute, DONE), 0),
+        "agent.status": ("registered\nanswered 1", 0),
+        TRANSCRIPT: (BANNER, 0),
+    })[0])
+    m.journal_records_the_change(_flip_context())
+    assert "CHAIRLIFT admin: auto-updates-disable outcome=succeeded" in capsys.readouterr().out
+
+
 def test_undo_may_succeed_without_a_second_prompt(monkeypatch, capsys):
     enable = [{**ASKED, "action": "auto-updates-enable",
                "would_run": ["pkexec", "/usr/bin/chairlift-helper", "auto-updates-enable"]},

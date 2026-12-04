@@ -350,7 +350,7 @@ def _assert_docker_action(context, action: str, index: int, label: str) -> None:
         flush=True,
     )
     assert outcome.get("outcome") == "succeeded", f"{action} did not succeed: {outcome}\n{base.auth_evidence(context)}"
-    assert attempts and attempts[-1].get("would_run") == ["pkexec", base.HELPER, action] and \
+    assert attempts and base.pkexec_first(attempts[-1].get("would_run")) == ["pkexec", base.HELPER, action] and \
         attempts[-1].get("suppressed") == "no", (
         f"{action} was not journalled as a real pkexec run of {base.HELPER}: {attempts}"
     )
