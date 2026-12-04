@@ -21,7 +21,9 @@ from scripts.extension_baseline import (
     find_existing_issue,
     main,
     marker,
+    _edit_issue,
     merge_rerun_outcomes,
+    record_passing_builds,
     select_baseline,
 )
 
@@ -341,3 +343,66 @@ def test_create_issue_parses_issue_url(monkeypatch):
     number = _create_issue("tok", "sjc-gold", "body")
     assert number == 123
     assert "issue create" in " ".join(captured["cmd"])
+
+
+def test_bot_issues_lists_open_issues_only_and_fails_loudly(monkeypatch):
+    # A closed issue must not absorb a new failure (nobody would see the edit),
+    # and a failed listing must not look like "no issues" (that would open a
+    # duplicate every week).
+    import types
+    captured = {}
+
+    def fake_run(cmd, **kw):
+        captured["cmd"] = cmd
+        captured["kw"] = kw
+        return types.SimpleNamespace(stdout="[]")
+
+    monkeypatch.setattr("scripts.extension_baseline.subprocess.run", fake_run)
+    bot_issues("tok")
+    cmd = captured["cmd"]
+    assert cmd[cmd.index("--state") + 1] == "open"
+    assert captured["kw"].get("check") is True
+
+
+def test_issue_body_file_is_not_left_in_the_checkout(monkeypatch, tmp_path):
+    import types
+    monkeypatch.chdir(tmp_path)
+    seen = []
+
+    def fake_run(cmd, **kw):
+        body_file = Path(cmd[cmd.index("--body-file") + 1])
+        assert body_file.parent != tmp_path
+        seen.append(body_file.read_text())
+        return types.SimpleNamespace(stdout="https://github.com/o/r/issues/5\n",
+                                     stderr="", returncode=0)
+
+    monkeypatch.setattr("scripts.extension_baseline.subprocess.run", fake_run)
+    assert _create_issue("tok", "just-perfection", "created body") == 5
+    _edit_issue("tok", 5, "edited body")
+    assert seen == ["created body", "edited body"]
+    assert list(tmp_path.iterdir()) == []
+
+
+def _passing_build(profile, digest, passed=True):
+    return {"profile": profile, "passed": passed, "devel_digest": digest,
+            "base_digest": "sha256:bb", "os_release": "50", "shell_version": "50.1",
+            "run_url": "u", "date": "2026-12-07"}
+
+
+def test_record_passing_builds_skips_failures_and_known_digests():
+    store = {"p": [{"digest": "sha256:aa", "devel_digest": "sha256:aa"}]}
+    out = record_passing_builds(store, [
+        _passing_build("p", "sha256:aa"),           # already recorded by an earlier run
+        _passing_build("p", "sha256:cc"),           # new passing build
+        _passing_build("p", "sha256:cc"),           # same build twice in one run
+        _passing_build("p", "sha256:dd", passed=False),
+        _passing_build("q", None),                  # no digest, cannot be a baseline
+    ])
+    assert [b["devel_digest"] for b in out["p"]] == ["sha256:aa", "sha256:cc"]
+    assert "q" not in out
+
+
+def test_record_passing_builds_twice_changes_nothing():
+    first = record_passing_builds({}, [_passing_build("p", "sha256:cc")])
+    snapshot = json.loads(json.dumps(first))
+    assert record_passing_builds(first, [_passing_build("p", "sha256:cc")]) == snapshot

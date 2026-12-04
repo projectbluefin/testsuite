@@ -45,7 +45,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     strategy:
-      matrix: ${{ needs.profiles.outputs.matrix }}
+      matrix: ${{ fromJSON(needs.profiles.outputs.matrix) }}
       fail-fast: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -70,11 +70,10 @@ jobs:
         with:
           persist-credentials: true
       - name: Download every profile outcome
-        uses: actions/download-artifact@4bc1171bd881987a7af24aed9899bab0927737bd # v7
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: outcomes
           pattern: extension-validation-*
-          merge: true
       - name: Prepare the dedicated store branch (from remote, else main)
         run: |
           git config user.name "github-actions[bot]"
@@ -89,35 +88,19 @@ jobs:
       - name: Merge passing builds into the baseline store
         run: |
           python3 - <<'PY'
-          import json, os, glob
+          import json, os, glob, sys
           from pathlib import Path
+          sys.path.insert(0, os.getcwd())
+          from scripts.extension_baseline import record_passing_builds
           store = Path("extension-validation-baselines/baseline-builds.json")
           store.parent.mkdir(parents=True, exist_ok=True)
           data = json.loads(store.read_text()) if store.is_file() else {}
-          seen = {}
-          for path in sorted(glob.glob("outcomes/**/outcomes/*.json", recursive=True)):
-              o = json.loads(Path(path).read_text())
-              if not o.get("passed"):
-                  continue
-              p = o["profile"]
-              digest = o.get("devel_digest") or o.get("base_digest")
-              if not digest or digest in seen.setdefault(p, set()):
-                  continue
-              seen[p].add(digest)
-              data.setdefault(p, []).append({
-                  "digest": o.get("devel_digest"),
-                  "devel_digest": o.get("devel_digest"),
-                  "base_digest": o.get("base_digest"),
-                  "os_release": o.get("os_release"),
-                  "shell_version": o.get("shell_version"),
-                  "run_url": o.get("run_url"),
-                  "date": o.get("date"),
-              })
+          outcomes = [json.loads(Path(p).read_text())
+                      for p in sorted(glob.glob("outcomes/**/outcomes/*.json", recursive=True))]
+          record_passing_builds(data, outcomes)
           store.write_text(json.dumps(data, indent=2) + "\n")
           print("baseline store updated for", [p for p in data if data[p]])
           PY
-        env:
-          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
       - name: Commit the baseline store to its dedicated branch
         run: |
@@ -146,11 +129,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Download every profile outcome
-        uses: actions/download-artifact@4bc1171bd881987a7af24aed9899bab0927737bd # v7
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: outcomes
           pattern: extension-validation-*
-          merge: true
       - name: Fetch the baseline store from its dedicated branch
         run: |
           git fetch --quiet origin extension-validation-baselines || true
@@ -229,7 +211,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Download the matrix job's exact extension ZIP
-        uses: actions/download-artifact@4bc1171bd881987a7af24aed9899bab0927737bd # v7
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: extension-validation-${{ matrix.rerun.profile }}
           path: rerun-artifact
@@ -272,15 +254,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Download the attribution report
-        uses: actions/download-artifact@4bc1171bd881987a7af24aed9899bab0927737bd # v7
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: scheduled-outcomes
       - name: Download every rerun outcome
-        uses: actions/download-artifact@4bc1171bd881987a7af24aed9899bab0927737bd # v7
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: rerun-outcomes
           pattern: rerun-outcomes-*
-          merge: true
       - name: Merge rerun outcomes into the report
         run: |
           python3 - <<'PY'

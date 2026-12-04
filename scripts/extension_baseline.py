@@ -27,6 +27,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -78,6 +79,38 @@ def select_baseline(store: dict[str, list[dict[str, Any]]], profile: str) -> dic
         if build.get("passed", True):
             return build
     return None
+
+
+def record_passing_builds(store: dict[str, list[dict[str, Any]]],
+                          outcomes: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Append each passing outcome's GNOME OS build to the baseline store.
+
+    The store maps profile -> passing builds, oldest first. A build is keyed by
+    its devel digest: one already in the store (from this run or an earlier
+    one) is not added again, so a green week does not grow the store. Failed
+    outcomes and outcomes without a devel digest are never baselines.
+    """
+    for o in outcomes:
+        if not o.get("passed"):
+            continue
+        # The rerun rebuilds the harness from the devel digest; without one it
+        # would silently test the current nightly, so it is not a baseline.
+        digest = o.get("devel_digest")
+        if not digest:
+            continue
+        builds = store.setdefault(o["profile"], [])
+        if any(b.get("devel_digest") == digest for b in builds):
+            continue
+        builds.append({
+            "digest": o.get("devel_digest"),
+            "devel_digest": o.get("devel_digest"),
+            "base_digest": o.get("base_digest"),
+            "os_release": o.get("os_release"),
+            "shell_version": o.get("shell_version"),
+            "run_url": o.get("run_url"),
+            "date": o.get("date"),
+        })
+    return store
 
 
 def marker(profile: str) -> str:
@@ -215,10 +248,15 @@ def bot_issues(token: str) -> list[dict[str, Any]]:
     change in the author payload shape can no longer hide every issue. The
     workflow limits matching to ``github-actions[bot]`` (#1259) so the weekly
     run updates its own issues and never edits a maintainer's.
+
+    Only open issues are listed: once a maintainer closes a profile's issue, a
+    later failure opens a new one instead of editing the closed one unseen. A
+    failed listing raises rather than reading as "no issues", which would open
+    a duplicate on every run.
     """
-    out = subprocess.run(["gh", "issue", "list", "--state", "all", "--limit", "200",
+    out = subprocess.run(["gh", "issue", "list", "--state", "open", "--limit", "200",
                           "--json", "number,title,body,author"],
-                         capture_output=True, text=True)
+                         capture_output=True, text=True, check=True)
     raw = json.loads(out.stdout) if out.stdout.strip() else []
     issues = []
     for item in raw:
@@ -229,17 +267,22 @@ def bot_issues(token: str) -> list[dict[str, Any]]:
     return issues
 
 
+def _gh_with_body(args: list[str], body: str, **kw: Any) -> subprocess.CompletedProcess:
+    """Run ``gh`` with the body in a temporary file outside the checkout."""
+    with tempfile.TemporaryDirectory() as tmp:
+        body_file = Path(tmp) / "issue-body.md"
+        body_file.write_text(body)
+        return subprocess.run(["gh", *args, "--body-file", str(body_file)], **kw)
+
+
 def _edit_issue(token: str, number: int, body: str) -> None:
-    Path(".issue-body.md").write_text(body)
-    subprocess.run(["gh", "issue", "edit", str(number), "--body-file", ".issue-body.md"],
-                   check=True)
+    _gh_with_body(["issue", "edit", str(number)], body, check=True)
 
 
 def _create_issue(token: str, profile: str, body: str) -> int:
-    Path(".issue-body.md").write_text(body)
     title = f"[{profile}] GNOME OS extension validation failed"
-    proc = subprocess.run(["gh", "issue", "create", "--title", title, "--body-file", ".issue-body.md"],
-                          capture_output=True, text=True)
+    proc = _gh_with_body(["issue", "create", "--title", title], body,
+                         capture_output=True, text=True)
     for line in proc.stdout.splitlines():
         tail = line.rstrip("/").rsplit("/", 1)[-1]
         if tail.isdigit():
