@@ -62,7 +62,7 @@ jobs:
           persist-credentials: false
 
       - name: Free disk space
-        uses: projectbluefin/actions/bootc-build/setup-runner@77f7875f1b510aa8b1c8c9e1df3ed2fa4cb41153 # v1
+        uses: projectbluefin/actions/bootc-build/setup-runner@c2fbf14d383ff29cf59df824255956cb72279a15 # v1
         with:
           update-podman: "false"
           apt-packages: skopeo
