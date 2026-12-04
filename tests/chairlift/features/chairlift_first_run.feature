@@ -6,7 +6,9 @@ Feature: Control Center's setup flow on a fresh image
   then walks the visible Livery, Features, Apps and Agents destinations, and
   ends on a You Are Ready conclusion with Finish. Finishing records the
   user-scoped io.projectbluefin.chairlift.firstrun disposition as completed
-  (ChairLift internal/firstrun, v26.11.9; projectbluefin/testsuite#1456).
+  (ChairLift internal/firstrun, v26.11.9; projectbluefin/testsuite#1456) and
+  then quits ChairLift (v26.12.3), so the scenario waits for the process to
+  exit and relaunches it to prove the setup is not shown again.
 
   This is the suite's only launch with `--first-run`; no other chairlift
   scenario opens the setup. The flow is walked with the default choices. Next

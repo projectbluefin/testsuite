@@ -296,12 +296,14 @@ def press_until_the_setup_shows(context, label: str, page: str, title: str) -> N
 
 @step("The setup closes")
 def setup_closes(context) -> None:
+    # Finish records completion and then quits ChairLift (v26.12.3) rather
+    # than revealing the control panel, so "closed" means the process is gone.
     base._poll(
-        "the setup footer to close",
+        "Control Center to exit after Finish",
         SETUP_STEP_TIMEOUT,
-        lambda: not _setup_showing(base._window()),
+        lambda: base._closed(context),
     )
-    print("CHAIRLIFT first-run: the setup closed and left the Control Center window", flush=True)
+    print("CHAIRLIFT first-run: the setup closed and Control Center exited", flush=True)
 
 
 @step("The setup records that it was completed")
