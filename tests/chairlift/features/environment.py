@@ -48,9 +48,10 @@ except Exception as exc:  # noqa: BLE001
 
 
 SUITE_NAME = "chairlift"
-GUI_TAGS = {"preview_mode", "admin_action", "docker_toggle", "first_run", "app_install"}
+GUI_TAGS = {"preview_mode", "admin_action", "docker_toggle", "wsl_toggle", "first_run", "app_install"}
 ADMIN_TAG = "admin_action"
 DOCKER_TAG = "docker_toggle"
+WSL_TAG = "wsl_toggle"
 FIRST_RUN_TAG = "first_run"
 INSTALL_TAG = "app_install"
 
@@ -70,6 +71,15 @@ def _developer_steps():
         from steps import developer_page_steps as module
     except ImportError:
         from tests.chairlift.features.steps import developer_page_steps as module
+    return module
+
+
+def _wsl_steps():
+    """The WSL Mode steps, which own the managed nsl machine state and cleanup."""
+    try:
+        from steps import wsl_page_steps as module
+    except ImportError:
+        from tests.chairlift.features.steps import wsl_page_steps as module
     return module
 
 
@@ -156,13 +166,14 @@ def after_scenario(context, scenario) -> None:
     steps = _steps()
     label = (
         "docker" if DOCKER_TAG in tags
+        else "wsl" if WSL_TAG in tags
         else "install" if INSTALL_TAG in tags
         else "admin" if ADMIN_TAG in tags
         else "first_run" if FIRST_RUN_TAG in tags
         else "preview"
     )
     _cleanup("saving the accessibility tree", lambda: steps.dump_tree(context, label))
-    if ADMIN_TAG in tags or DOCKER_TAG in tags or INSTALL_TAG in tags:
+    if ADMIN_TAG in tags or DOCKER_TAG in tags or WSL_TAG in tags or INSTALL_TAG in tags:
         _cleanup("stopping the polkit agent", lambda: steps.stop_password_agent(context))
     if ADMIN_TAG in tags:
         _cleanup("restoring automatic updates", lambda: steps.restore_automatic_updates(context))
@@ -170,6 +181,12 @@ def after_scenario(context, scenario) -> None:
         developer = _developer_steps()
         _cleanup("restoring Docker", lambda: developer.restore_docker_state(context))
     _cleanup("stopping Control Center", lambda: steps.stop_app_instances(steps.PROCESS))
+    if WSL_TAG in tags:
+        wsl = _wsl_steps()
+        _cleanup(
+            "restoring WSL Mode",
+            lambda: wsl.restore_wsl_state(context, remove_on_failure=scenario.status.name == "failed"),
+        )
     _cleanup("sandbox.after_scenario", lambda: context.sandbox.after_scenario(context, scenario))
 
 

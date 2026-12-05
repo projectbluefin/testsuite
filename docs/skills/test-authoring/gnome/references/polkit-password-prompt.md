@@ -103,6 +103,33 @@ enable had already started them. The helper's kernel process name is cut to 15
 characters, `chairlift-helpe`, and the probe has to wait for that name to go:
 the app is stopped after this hook, so nothing else can end the install.
 
+## Turning WSL Mode on and off (chairlift suite)
+
+The "WSL Mode" switch on the Developer page (`chairlift_developer_wsl.feature`,
+tagged `@wsl_toggle`) uses the built-in `nsl` engine by default. Unlike Docker,
+installing and running `nsl` is unprivileged and does not write a WSL outcome to
+`CHAIRLIFT_ACTION_JOURNAL` — only privileged helper grants (`dx-enable` when
+Developer Mode starts off, and `kvm-enable` when `/dev/kvm` is not R/W or the
+user is not yet in the `kvm` group in the account database) are journalled.
+
+- Compute the expected grants from the pre-flip state (`dx-enable` if Developer
+  Mode started off; `kvm-enable` if `/dev/kvm` is not R/W or `getent group kvm`
+  does not match `id -G -- "$(id -un)"`), assert every expected grant succeeded
+  via real `pkexec` (`pkexec_first`) with `pkttyagent` answering a matching
+  banner, and do not hang waiting for a journal entry on a `@retry` when both
+  grants are already in place.
+- Prove startup and shutdown over fresh SSH logins with `nsl list` and
+  `nsl run -m ubuntu --cd / true` (`--cd /` avoids host-directory translation
+  failures, matching ChairLift's `devtools.nslProbe`). Never treat
+  `"Log out and back in"` or `"not ready yet"` as ready.
+- In `after_scenario`, stop Control Center before calling `restore_wsl_state`:
+  `nsl` runs as an unprivileged child of ChairLift, so stopping the app first
+  keeps an in-flight create/start from racing cleanup. Never run `nsl shutdown`;
+  stop only the ChairLift-managed machine (`nsl stop <machine>`), and on a
+  failed attempt remove it (`nsl remove <machine> --yes`) only when the initial
+  probe proved no managed machine existed before the scenario, so `@retry`
+  starts clean.
+
 ## Installing an app collection (chairlift suite)
 
 `chairlift_apps_page.feature` leaves preview mode for one scenario and

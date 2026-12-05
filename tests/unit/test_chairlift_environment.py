@@ -61,9 +61,13 @@ def test_before_scenario_gives_only_gui_scenarios_the_sandbox_hooks(env):
     env.before_scenario(context, docker)
     assert context.sandbox.before_scenario.call_count == 2
     context.sandbox.before_scenario.assert_called_with(context, docker)
+    wsl = _scenario("chairlift", "wsl_toggle")
+    env.before_scenario(context, wsl)
+    assert context.sandbox.before_scenario.call_count == 3
+    context.sandbox.before_scenario.assert_called_with(context, wsl)
     install = _scenario("chairlift", "app_install")
     env.before_scenario(context, install)
-    assert context.sandbox.before_scenario.call_count == 3
+    assert context.sandbox.before_scenario.call_count == 4
     context.sandbox.before_scenario.assert_called_with(context, install)
 
 
@@ -151,6 +155,36 @@ def test_after_scenario_cleans_up_a_docker_scenario(env, monkeypatch, capsys):
     assert "WARNING: restoring Docker failed: AssertionError: daemon will not stop" in capsys.readouterr().out
 
 
+def test_after_scenario_cleans_up_a_wsl_scenario_after_stopping_app(env, monkeypatch, capsys):
+    order = []
+    steps = MagicMock(PROCESS="chairlift")
+    steps.stop_app_instances.side_effect = lambda process: order.append(("stop_app", process))
+    wsl = MagicMock()
+
+    def fake_restore(context, remove_on_failure=False):
+        order.append(("restore_wsl", remove_on_failure))
+        if remove_on_failure:
+            raise AssertionError("machine would not stop")
+
+    wsl.restore_wsl_state.side_effect = fake_restore
+    monkeypatch.setattr(env, "_steps", lambda: steps)
+    monkeypatch.setattr(env, "_wsl_steps", lambda: wsl)
+    context = _context()
+    failed = _scenario("chairlift", "wsl_toggle", status="failed")
+    env.after_scenario(context, failed)
+    steps.dump_tree.assert_called_once_with(context, "wsl")
+    steps.stop_password_agent.assert_called_once_with(context)
+    steps.restore_automatic_updates.assert_not_called()
+    assert order == [("stop_app", "chairlift"), ("restore_wsl", True)]
+    context.sandbox.after_scenario.assert_called_once_with(context, failed)
+    assert "WARNING: restoring WSL Mode failed: AssertionError: machine would not stop" in capsys.readouterr().out
+
+    order.clear()
+    passed = _scenario("chairlift", "wsl_toggle", status="passed")
+    env.after_scenario(context, passed)
+    assert order == [("stop_app", "chairlift"), ("restore_wsl", False)]
+
+
 def test_after_scenario_labels_a_first_run_scenario_and_stops_the_app(env, monkeypatch):
     steps = MagicMock(PROCESS="chairlift")
     monkeypatch.setattr(env, "_steps", lambda: steps)
@@ -210,6 +244,7 @@ def test_the_homebrew_record_scenario_is_ssh_only(env, monkeypatch):
 def test_steps_module_resolves_outside_behave(env):
     assert env._steps().PROCESS == "chairlift"
     assert env._developer_steps().DOCKER_ROW == "Docker"
+    assert env._wsl_steps().WSL_ROW == "WSL Mode"
 
 
 def test_after_scenario_cleans_up_when_the_screenshot_or_timing_raises(env, monkeypatch, capsys):
