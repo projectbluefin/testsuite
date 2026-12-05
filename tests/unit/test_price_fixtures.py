@@ -207,6 +207,47 @@ def test_staging_trusts_only_a_ca_whose_key_never_reaches_the_guest(tmp_path):
     wants = root / "etc/systemd/system/multi-user.target.wants" / staging.UNIT_NAME
     assert os.readlink(wants) == f"/etc/systemd/system/{staging.UNIT_NAME}"
     assert (guest / "server.py").read_bytes() == Path(srv.__file__).read_bytes()
+    assert (root / "etc/systemd/resolved.conf.d/99-hive-price-fixtures.conf").read_text() == (
+        "[Resolve]\nReadEtcHosts=yes\n"
+    )
+    assert "server.py route-hosts" in (root / "etc/systemd/system" / staging.UNIT_NAME).read_text()
+
+
+@pytest.mark.parametrize("initial", [
+    "127.0.0.1 localhost\n",
+    "127.0.0.1 localhost",
+    f"127.0.0.1 localhost\n{srv.HOSTS_MARKER}\n{srv.HOSTS_ENTRY}\n",
+])
+def test_boot_routing_restores_missing_mapping_and_is_idempotent(tmp_path, initial):
+    hosts = tmp_path / "hosts"
+    hosts.write_text(initial)
+    srv.ensure_hosts(hosts)
+    srv.ensure_hosts(hosts)
+    assert hosts.read_text().splitlines().count(srv.HOSTS_ENTRY) == 1
+    assert hosts.read_text().splitlines()[0] == "127.0.0.1 localhost"
+
+
+@pytest.mark.parametrize("existing", [
+    "192.0.2.1 query1.finance.yahoo.com\n",
+    f"{srv.HOSTS_ENTRY}\n192.0.2.1 xaus.com\n",
+    f"{srv.HOSTS_ENTRY}\n{srv.HOSTS_ENTRY}\n",
+])
+def test_boot_routing_refuses_conflicting_mappings(tmp_path, existing):
+    hosts = tmp_path / "hosts"
+    hosts.write_text(existing)
+    with pytest.raises(ValueError, match="conflicting"):
+        srv.ensure_hosts(hosts)
+    assert hosts.read_text() == existing
+
+
+def test_boot_routing_refuses_symlink(tmp_path):
+    target = tmp_path / "target"
+    target.write_text("127.0.0.1 localhost\n")
+    hosts = tmp_path / "hosts"
+    hosts.symlink_to(target)
+    with pytest.raises(OSError):
+        srv.ensure_hosts(hosts)
+    assert target.read_text() == "127.0.0.1 localhost\n"
 
 
 def test_profiles_without_fixtures_leave_the_guest_untouched(tmp_path):
