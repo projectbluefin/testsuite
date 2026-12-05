@@ -30,6 +30,18 @@ pytestmark = pytest.mark.skipif(
 YAHOO = "https://query1.finance.yahoo.com"
 
 
+# curl honours the host's proxy variables, so on a machine that sets
+# HTTPS_PROXY the loopback request would go to the proxy instead of the
+# fixture. Point every proxy variable at a closed port: a call that forgets
+# --noproxy then fails here, not only on machines behind a proxy.
+@pytest.fixture(autouse=True)
+def dead_proxy(monkeypatch):
+    for name in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(name, "http://127.0.0.1:9")
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture(scope="module")
 def pems(tmp_path_factory):
     workdir = tmp_path_factory.mktemp("pki")
@@ -63,7 +75,7 @@ def ctl(server, pems):
 
 def _curl(server, pems, url, *args):
     proc = subprocess.run(
-        ["curl", "-sS", "--max-time", "10", "--cacert", str(pems / "staged-ca.pem"),
+        ["curl", "-sS", "--noproxy", "*", "--max-time", "10", "--cacert", str(pems / "staged-ca.pem"),
          "--connect-to", f"::127.0.0.1:{server.server_address[1]}", "-w", "\n%{http_code}", *args, url],
         capture_output=True, text=True, timeout=30, check=True,
     )
@@ -154,7 +166,7 @@ def test_client_hangup_during_a_delayed_answer_is_recorded(server, pems, ctl):
 def test_probe_accepts_only_the_fixtures_own_reply(server, pems, tmp_path):
     shim = tmp_path / "curl"
     shim.write_text(
-        f"#!/bin/sh\nexec curl --cacert {pems / 'staged-ca.pem'} "
+        f"#!/bin/sh\nexec curl --noproxy '*' --cacert {pems / 'staged-ca.pem'} "
         f"--connect-to ::127.0.0.1:{server.server_address[1]} \"$@\"\n"
     )
     shim.chmod(0o755)
