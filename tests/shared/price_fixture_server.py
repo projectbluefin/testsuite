@@ -536,6 +536,9 @@ def ensure_hosts(path: Path = Path("/etc/hosts")) -> None:
     """Restore the fixture mapping after boot, without hiding conflicting mappings."""
     fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o644)
     with os.fdopen(fd, "r+", encoding="utf-8") as hosts:
+        # systemd-resolved reads /etc/hosts as its own user and skips an
+        # unreadable file (#1530), so the file must be world-readable.
+        os.fchmod(fd, 0o644)
         existing = hosts.read()
         found = False
         for line in existing.splitlines():
