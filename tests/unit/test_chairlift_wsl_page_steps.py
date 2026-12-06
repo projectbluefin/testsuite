@@ -637,3 +637,24 @@ def test_restore_wsl_state_raises_if_helper_or_cli_survives(monkeypatch):
     monkeypatch.setattr(m, "stop_wsl_cli", lambda ctx: {"nsl_cli_running": "yes", "nsl_cli_left": "yes"})
     with pytest.raises(AssertionError, match="nsl CLI process survived"):
         m.restore_wsl_state(context)
+
+
+# --- Failure evidence includes Control Center's own error -------------------
+
+
+def test_wsl_diagnostics_capture_control_center_journal_and_nsl_processes():
+    text = m.WSL_DIAGNOSTICS
+    assert "journalctl --user --no-pager -u 'run-u*'" in text
+    journal_cmd = text[text.index("journalctl --user") :].split(";", 1)[0]
+    assert "grep" not in journal_cmd, "Control Center's stderr lines carry no app name; do not text-filter them"
+    assert 'pgrep -a -u "$(id -u)" nsl' in text
+    assert "nsl per-machine logs" in text
+    assert text.index("pgrep -a") < text.index("nsl doctor")
+
+
+def test_wsl_evidence_saves_diagnostics_artifact(monkeypatch, tmp_path):
+    monkeypatch.setattr(base, "run_ssh", lambda context, cmd, timeout=0: ("journal says boom", 0))
+    out = m.wsl_evidence(_context(tmp_path))
+    assert "journal says boom" in out
+    saved = tmp_path / "chairlift_wsl_diagnostics.txt"
+    assert "journal says boom" in saved.read_text(encoding="utf-8")
