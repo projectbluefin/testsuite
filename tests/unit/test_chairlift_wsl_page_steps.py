@@ -644,7 +644,9 @@ def test_restore_wsl_state_raises_if_helper_or_cli_survives(monkeypatch):
 
 def test_wsl_diagnostics_capture_control_center_journal_and_nsl_processes():
     text = m.WSL_DIAGNOSTICS
-    assert "journalctl --user" in text
+    assert "journalctl --user --no-pager -u 'run-u*'" in text
+    journal_cmd = text[text.index("journalctl --user") :].split(";", 1)[0]
+    assert "grep" not in journal_cmd, "Control Center's stderr lines carry no app name; do not text-filter them"
     assert 'pgrep -a -u "$(id -u)" nsl' in text
     assert "nsl per-machine logs" in text
     assert text.index("pgrep -a") < text.index("nsl doctor")
