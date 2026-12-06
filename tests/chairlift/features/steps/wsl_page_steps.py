@@ -22,6 +22,7 @@ Each step prints its evidence on a line that starts with "CHAIRLIFT wsl:".
 
 from __future__ import annotations
 
+import os
 import shlex
 import time
 
@@ -115,6 +116,14 @@ WSL_STATE_PROBE = (
 WSL_DIAGNOSTICS = (
     _BREW_PATH_EXPORT
     + "echo '== /dev/kvm and account groups'; ls -l /dev/kvm 2>&1; getent group kvm 2>&1; id 2>&1; "
+    "echo '== nsl processes (before the harness stops them)'; "
+    'pgrep -a -u "$(id -u)" nsl 2>&1 || true; '
+    "echo '== Control Center user journal (tail)'; "
+    "journalctl --user --no-pager -n 300 2>&1 | grep -iE 'chairlift|control.center|run-u' | tail -n 60; "
+    "echo '== nsl per-machine logs'; "
+    'for f in "$HOME"/.local/share/nsl/*.log "$HOME"/.local/share/nsl/*/*.log '
+    '"$HOME"/.local/state/nsl/*.log "$HOME"/.local/state/nsl/*/*.log; do '
+    '[ -f "$f" ] && { echo "-- $f"; tail -n 40 "$f" 2>&1; }; done; '
     "nsl_bin=$(command -v nsl 2>/dev/null || true); "
     "echo \"== nsl binary: ${nsl_bin:-not installed}\"; "
     'if [ -n "$nsl_bin" ]; then '
@@ -262,6 +271,14 @@ def wsl_system_state(context) -> dict[str, object]:
 def wsl_evidence(context) -> str:
     """KVM device, account groups, ``nsl doctor``, and ``nsl list``, for a failure message."""
     out, _ = base.run_ssh(context, WSL_DIAGNOSTICS, timeout=NSL_LIST_TIMEOUT + NSL_DOCTOR_TIMEOUT + 30)
+    try:
+        path = os.path.join(base.resolve_results_dir(context), "chairlift_wsl_diagnostics.txt")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(out + "\n")
+        print(f"CHAIRLIFT wsl: saved failure diagnostics to {path}", flush=True)
+    except Exception as exc:  # noqa: BLE001 - the failure message still carries the evidence
+        print(f"CHAIRLIFT wsl: could not save failure diagnostics: {exc}", flush=True)
     return out[-6000:]
 
 
