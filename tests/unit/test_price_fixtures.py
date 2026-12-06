@@ -239,6 +239,21 @@ def test_boot_routing_restores_missing_mapping_and_is_idempotent(tmp_path, initi
     assert hosts.read_text().splitlines()[0] == "127.0.0.1 localhost"
 
 
+def test_boot_routing_makes_hosts_readable_by_the_resolver(tmp_path):
+    hosts = tmp_path / "hosts"
+    hosts.write_text("127.0.0.1 localhost\n")
+    hosts.chmod(0o700)
+    srv.ensure_hosts(hosts)
+    assert hosts.stat().st_mode & 0o777 == 0o644
+
+
+def test_staging_makes_hosts_readable_by_the_resolver(tmp_path):
+    root = _guest(tmp_path)
+    (root / "etc/hosts").chmod(0o700)
+    staging.stage("stock-market", root)
+    assert (root / "etc/hosts").stat().st_mode & 0o777 == 0o644
+
+
 @pytest.mark.parametrize("existing", [
     "192.0.2.1 query1.finance.yahoo.com\n",
     f"{srv.HOSTS_ENTRY}\n192.0.2.1 xaus.com\n",

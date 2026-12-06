@@ -211,6 +211,9 @@ def stage(profile: str, root: Path, collection_path: Path = COLLECTION, catalog_
     os.symlink(f"/etc/systemd/system/{UNIT_NAME}", wants / UNIT_NAME)
     fd = os.open(hosts_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o644)
     with os.fdopen(fd, "a", encoding="utf-8") as out:
+        # systemd-resolved reads /etc/hosts as its own user; a 0700 file (seen on
+        # the GNOME OS guest, #1530) makes it skip the file and ask real DNS.
+        os.fchmod(fd, 0o644)
         out.write(hosts_text)
 
     ca_der = ssl.PEM_cert_to_DER_cert(pems["ca.pem"].decode("ascii"))

@@ -656,7 +656,7 @@ runs:
               > results/price-fixtures-probe.json || PROBE_RC=$?
             cat results/price-fixtures-probe.json
             if [[ ${PROBE_RC} -ne 0 ]]; then
-              $SSH 'for command in "ls -l /etc/hosts" "cat /etc/hosts" "cat /etc/nsswitch.conf" "getent ahosts price-fixture.test" "resolvectl query price-fixture.test" "systemd-analyze cat-config systemd/resolved.conf | grep -i ReadEtcHosts" "findmnt /etc"; do echo "=== $command ==="; sh -c "$command" || true; done' \
+              $SSH 'for command in "ls -l /etc/hosts" "sudo cat /etc/hosts" "cat /etc/nsswitch.conf" "getent ahosts price-fixture.test" "resolvectl query price-fixture.test" "systemd-analyze cat-config systemd/resolved.conf | grep -i ReadEtcHosts" "findmnt /etc"; do echo "=== $command ==="; sh -c "$command" || true; done' \
                 > results/price-fixtures-routing.txt 2>&1 || true
               cat results/price-fixtures-routing.txt
               echo "::error::guest clients do not reach the price fixtures through system trust (rc=${PROBE_RC}); see results/price-fixtures-probe.json"
