@@ -124,11 +124,13 @@ WSL_DIAGNOSTICS = (
     + "echo '== /dev/kvm and account groups'; ls -l /dev/kvm 2>&1; getent group kvm 2>&1; id 2>&1; "
     "echo '== nsl processes (before the harness stops them)'; "
     'pgrep -a -u "$(id -u)" nsl 2>&1 || true; '
-    # Control Center runs in a transient ``systemd-run --user`` unit (run-u*.service);
-    # its stderr lands in the journal under the identifier ``bash`` with no app name,
-    # so select by unit rather than grepping the message text.
-    "echo '== Control Center user journal (run-u* units, tail)'; "
-    "journalctl --user --no-pager -u 'run-u*' -n 120 2>&1; "
+    # Control Center runs in a transient ``systemd-run --user`` unit; its stderr
+    # lands in the journal under the identifier ``bash`` with no app name, so
+    # select by unit rather than grepping the message text. systemd 256+ names
+    # these units run-p<pid>-i<n>.service (older releases used run-u<n>), and
+    # journalctl fails only when no pattern matches, so pass both.
+    "echo '== Control Center user journal (run-p*/run-u* units, tail)'; "
+    "journalctl --user --no-pager -u 'run-p*' -u 'run-u*' -n 120 2>&1; "
     "echo '== nsl per-machine logs'; "
     'for f in "$HOME"/.local/share/nsl/*.log "$HOME"/.local/share/nsl/*/*.log '
     '"$HOME"/.local/state/nsl/*.log "$HOME"/.local/state/nsl/*/*.log; do '
