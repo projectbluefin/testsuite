@@ -20,7 +20,9 @@ FEATURE = REPO / "tests/common/features/common_desktop_entries.feature"
 def _run_check(root: Path, validator: str) -> subprocess.CompletedProcess:
     """Run the feature's shell command with a fake ``desktop-file-validate``."""
     line = next(
-        line for line in FEATURE.read_text().splitlines() if "desktop-file-validate" in line
+        line
+        for line in FEATURE.read_text().splitlines()
+        if line.lstrip().startswith("*") and "desktop-file-validate" in line
     )
     matched = Parser('Run SSH command: "{cmd}"').parse(line.split("*", 1)[1].strip())
     assert matched, f"step text does not match the SSH step: {line}"
