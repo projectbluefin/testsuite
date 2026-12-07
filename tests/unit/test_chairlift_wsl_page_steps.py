@@ -34,17 +34,37 @@ base = m.base
 
 
 class Node:
-    def __init__(self, role, name="", children=(), checked=False, sensitive=True):
+    def __init__(
+        self,
+        role,
+        name="",
+        children=(),
+        checked=False,
+        sensitive=True,
+        showing=True,
+        text="",
+        description="",
+        on_action=None,
+    ):
         self.roleName = role
         self.name = name
         self.children = list(children)
         self.checked = checked
         self.sensitive = sensitive
-        self.showing = True
+        self.showing = showing
+        self.text = text
+        self.description = description
         self.actions = {"click": object()}
+        self.done = []
+        self._on_action = on_action
         self.parent = None
         for child in self.children:
             child.parent = self
+
+    def do_action_named(self, action):
+        self.done.append(action)
+        if self._on_action is not None:
+            self._on_action(action)
 
     def findChildren(self, predicate):
         found = []
@@ -657,4 +677,135 @@ def test_wsl_evidence_saves_diagnostics_artifact(monkeypatch, tmp_path):
     out = m.wsl_evidence(_context(tmp_path))
     assert "journal says boom" in out
     saved = tmp_path / "chairlift_wsl_diagnostics.txt"
-    assert "journal says boom" in saved.read_text(encoding="utf-8")
+    content = saved.read_text(encoding="utf-8")
+    assert "journal says boom" in content
+    assert "== WSL Mode Details" in content
+    assert "could not open 'WSL Mode Details'" in content
+
+
+def test_wsl_evidence_reads_details_dialog_and_appends_to_artifact(monkeypatch, tmp_path):
+    monkeypatch.setattr(base, "run_ssh", lambda context, cmd, timeout=0: ("== nsl list\nNo machines", 0))
+    diagnostic = "nsl create ubuntu failed: exit status 1: image pull timed out"
+    close_btn = Node("push button", "Close", [Node("label", "Close")])
+    dialog = Node(
+        "alert",
+        "WSL Mode Details",
+        [
+            Node("label", "WSL Mode Details"),
+            Node("label", diagnostic),
+            close_btn,
+        ],
+        showing=False,
+        description=diagnostic,
+    )
+    toast = Node("alert", "", [Node("label", "Unrelated toast"), Node("push button", "Dismiss")])
+
+    def open_dialog(_action):
+        dialog.showing = True
+
+    def close_dialog(_action):
+        dialog.showing = False
+
+    close_btn._on_action = close_dialog
+    details_btn = Node("push button", "Details", on_action=open_dialog)
+    row = Node(
+        "list item",
+        "WSL Mode",
+        [
+            Node("label", "WSL Mode"),
+            Node("label", "Couldn't turn on WSL Mode. Try again."),
+            Node("push button", "Recheck"),
+            details_btn,
+        ],
+    )
+    window = Node("frame", "Control Center", [row, toast, dialog])
+    app = Node("application", "chairlift", [window])
+    monkeypatch.setattr(base, "_app", lambda: app)
+    monkeypatch.setattr(base, "_window", lambda: window)
+
+    out = m.wsl_evidence(_context(tmp_path))
+
+    assert details_btn.done == ["click"]
+    assert close_btn.done == ["click"]
+    assert dialog.showing is False
+    saved = (tmp_path / "chairlift_wsl_diagnostics.txt").read_text(encoding="utf-8")
+    assert "== nsl list" in saved
+    assert "== WSL Mode Details\n" + diagnostic in saved
+    assert "Unrelated toast" not in saved
+    assert "\nClose\n" not in saved
+    assert diagnostic in out
+    assert saved.index("== nsl list") < saved.index("== WSL Mode Details")
+
+
+def test_wsl_details_text_reads_unnamed_dialog_and_text_property(monkeypatch):
+    close_btn = Node("button", "Close")
+    dialog = Node(
+        "dialog",
+        "",
+        [
+            Node("label", "WSL Mode Details"),
+            Node("text", "", text="nsl run -m ubuntu --cd / true: timed out"),
+            Node("label", "hidden stale text", showing=False),
+            close_btn,
+        ],
+    )
+    details_btn = Node("push button", "Details")
+    row = Node("list item", "WSL Mode", [Node("label", "WSL Mode"), details_btn])
+    window = Node("frame", "Control Center", [row])
+    app = Node("application", "chairlift", [window, dialog])
+    monkeypatch.setattr(base, "_app", lambda: app)
+    monkeypatch.setattr(base, "_window", lambda: window)
+
+    text = m.wsl_details_text(timeout=0)
+
+    assert details_btn.done == ["click"]
+    assert close_btn.done == ["click"]
+    assert text == "nsl run -m ubuntu --cd / true: timed out"
+
+
+def test_wsl_evidence_records_when_details_button_is_missing_or_insensitive(monkeypatch, tmp_path):
+    monkeypatch.setattr(base, "run_ssh", lambda context, cmd, timeout=0: ("== nsl list\nNo machines", 0))
+    row = Node("list item", "WSL Mode", [Node("label", "WSL Mode"), Node("push button", "Recheck")])
+    window = Node("frame", "Control Center", [row])
+    monkeypatch.setattr(base, "_window", lambda: window)
+
+    out = m.wsl_evidence(_context(tmp_path))
+
+    saved = (tmp_path / "chairlift_wsl_diagnostics.txt").read_text(encoding="utf-8")
+    assert "== WSL Mode Details" in saved
+    assert "could not open 'WSL Mode Details'" in saved
+    assert "Details" in saved
+    assert "could not open 'WSL Mode Details'" in out
+
+    insensitive_btn = Node("push button", "Details", sensitive=False)
+    row.children.append(insensitive_btn)
+    insensitive_btn.parent = row
+    note = m.wsl_details_text(timeout=0)
+    assert insensitive_btn.done == []
+    assert "insensitive" in note
+
+
+def test_wsl_evidence_records_when_details_dialog_does_not_open_or_is_empty(monkeypatch, tmp_path):
+    monkeypatch.setattr(base, "run_ssh", lambda context, cmd, timeout=0: ("== nsl doctor\nOK", 0))
+    monkeypatch.setattr(m, "WSL_DETAILS_TIMEOUT", 0)
+    details_btn = Node("push button", "Details")
+    row = Node("list item", "WSL Mode", [Node("label", "WSL Mode"), details_btn])
+    window = Node("frame", "Control Center", [row])
+    app = Node("application", "chairlift", [window])
+    monkeypatch.setattr(base, "_app", lambda: app)
+    monkeypatch.setattr(base, "_window", lambda: window)
+
+    out = m.wsl_evidence(_context(tmp_path))
+
+    assert details_btn.done == ["click"]
+    saved = (tmp_path / "chairlift_wsl_diagnostics.txt").read_text(encoding="utf-8")
+    assert "== WSL Mode Details" in saved
+    assert "could not open 'WSL Mode Details'" in saved
+    assert "could not open 'WSL Mode Details'" in out
+
+    close_btn = Node("push button", "Close")
+    empty_dialog = Node("alert", "WSL Mode Details", [Node("label", "WSL Mode Details"), close_btn])
+    app.children.append(empty_dialog)
+    empty_note = m.wsl_details_text(timeout=0)
+    assert "showed no body text" in empty_note
+    assert close_btn.done == ["click"]

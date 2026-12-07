@@ -129,6 +129,15 @@ user is not yet in the `kvm` group in the account database) are journalled.
   failed attempt remove it (`nsl remove <machine> --yes`) only when the initial
   probe proved no managed machine existed before the scenario, so `@retry`
   starts clean.
+- On a WSL Mode failure, `wsl_evidence()` saves `chairlift_wsl_diagnostics.txt`
+  with `/dev/kvm`, leftover `nsl` processes, the `run-u*` transient user
+  journal (where Control Center's stderr lands), `nsl` logs/`doctor`/`list`,
+  and the text behind the row's `Details` button. ChairLift shows that text in
+  an `AdwAlertDialog` titled `"WSL Mode Details"` (`alert`/`dialog` role under
+  the app); activate `Details` with the AT-SPI helpers, read non-button body
+  text, close `"Close"` best-effort so `after_scenario`'s screenshot and tree
+  dump still see the page, and record a note instead of raising if the dialog
+  cannot be opened.
 
 ## Installing an app collection (chairlift suite)
 
