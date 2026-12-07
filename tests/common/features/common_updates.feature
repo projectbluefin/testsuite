@@ -1,6 +1,6 @@
 @common @bluefin
 Feature: Bluefin automatic-update setup
-  Dakota and Utah update through uupd, started by a daily timer. These
+  Dakota and Utah update through uupd, started by a timer. These
   scenarios read the timer, the service, its config, the polkit action
   Control Center uses to stage an update, and the countme timer. None of
   them starts, stops or changes a unit.
@@ -14,9 +14,12 @@ Feature: Bluefin automatic-update setup
   Background:
     * Bluefin VM is booted and reachable over SSH
 
+  # Dakota ships Common's uupd.timer since projectbluefin/dakota#2002, which
+  # fires four times a day (00,06,12,18:00, projectbluefin/testsuite#1551).
+  # Utah still installs upstream's daily 04:00 timer over Common's.
   @skip_common_composed
-  Scenario: uupd.timer is enabled, active and fires once a day at 04:00
-    * Run SSH command: ". /etc/os-release; set -f; case $IMAGE_ID in dakota*|utah) cal=$(systemctl show uupd.timer -p TimersCalendar --value | grep -o 'OnCalendar=[^;]*' | sed 's/ *$//' | paste -sd, -); test $(systemctl is-enabled uupd.timer) = enabled && test $(systemctl is-active uupd.timer) = active && [ x${cal// /_} = x'OnCalendar=*-*-*_04:00:00' ] ;; *) true ;; esac"
+  Scenario: uupd.timer is enabled, active and fires on the distro's schedule
+    * Run SSH command: ". /etc/os-release; set -f; want=; case $IMAGE_ID in dakota*) want='OnCalendar=*-*-*_00,06,12,18:00:00' ;; utah) want='OnCalendar=*-*-*_04:00:00' ;; esac; [ -z "$want" ] || { cal=$(systemctl show uupd.timer -p TimersCalendar --value | grep -o 'OnCalendar=[^;]*' | sed 's/ *$//' | paste -sd, -); test $(systemctl is-enabled uupd.timer) = enabled && test $(systemctl is-active uupd.timer) = active && [ x${cal// /_} = x$want ]; }"
     * SSH command return code is "0"
 
   Scenario: uupd skips distrobox and only runs on mains power

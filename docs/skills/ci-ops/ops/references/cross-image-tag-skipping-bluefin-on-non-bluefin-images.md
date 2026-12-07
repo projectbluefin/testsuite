@@ -34,8 +34,9 @@ Bluefin-only MIME handler or ujust recipe.
 A composed candidate is not the shipped image, even though `/etc/os-release`
 still reports the base image's `IMAGE_ID`. Common's PR and post-merge E2E copy
 Common's own `system_files` over `dakota:testing`, so Common's versions of the
-files win: for example its `uupd.timer` fires at `00,06,12,18:00` while Dakota
-ships a 04:00 timer (projectbluefin/testsuite#1404).
+files win: for example its `uupd.timer` fires at `00,06,12,18:00` while Utah
+ships a 04:00 timer (projectbluefin/testsuite#1404). Dakota ships Common's
+timer since projectbluefin/dakota#2002 (projectbluefin/testsuite#1551).
 
 Scenarios that assert the distro's own files carry `@skip_common_composed`.
 `is_composed_common_image()` in `tests/shared/image_family.py` matches the image
