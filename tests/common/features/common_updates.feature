@@ -7,9 +7,9 @@ Feature: Bluefin automatic-update setup
 
   # Each command asserts only on Dakota (IMAGE_ID dakota*) and Utah
   # (IMAGE_ID utah). Other images that run this suite take the true arm.
-  # The timer and config scenarios read files the distro ships; Common's
-  # composed candidate image replaces them with Common's own, so they carry
-  # @skip_common_composed and the environment skips them there (#1404).
+  # The timer scenario reads a file the distro ships; Common's composed
+  # candidate image replaces it with Common's own, so it carries
+  # @skip_common_composed and the environment skips it there (#1404).
 
   Background:
     * Bluefin VM is booted and reachable over SSH
@@ -23,9 +23,14 @@ Feature: Bluefin automatic-update setup
     * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) systemctl show uupd.service -p ExecStart --value | grep -q -- --disable-module-distrobox && systemctl cat uupd.service | grep -qx ConditionACPower=true ;; *) true ;; esac"
     * SSH command return code is "0"
 
-  @skip_common_composed
+  # uupd reads /etc/uupd/config.json only as an override: a key it leaves
+  # out keeps uupd's built-in default, and checks.hardware.enable defaults to
+  # true. Dakota now ships Common's config, which has no checks key (#1550),
+  # so ask uupd for the setting it applies instead of reading the file, and
+  # make sure the timer's service does not switch the checks off on its
+  # command line. Common ships the same config, so no composed-image skip.
   Scenario: uupd's config turns the hardware checks on
-    * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) jq -e '.checks.hardware.enable == true' /etc/uupd/config.json >/dev/null ;; *) true ;; esac"
+    * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) uupd config-dump | jq -e '.checks.hardware.enable == true' >/dev/null && ! systemctl show uupd.service -p ExecStart --value | grep -q -- --hw-check=false ;; *) true ;; esac"
     * SSH command return code is "0"
 
   Scenario: Control Center's bootc staging action asks for an administrator
