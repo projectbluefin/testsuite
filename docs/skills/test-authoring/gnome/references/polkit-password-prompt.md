@@ -130,7 +130,7 @@ user is not yet in the `kvm` group in the account database) are journalled.
   probe proved no managed machine existed before the scenario, so `@retry`
   starts clean.
 - On a WSL Mode failure, `wsl_evidence()` saves `chairlift_wsl_diagnostics.txt`
-  with `/dev/kvm`, leftover `nsl` processes, the `run-u*` transient user
+  with `/dev/kvm`, leftover `nsl` processes, the `run-p*`/`run-u*` transient user
   journal (where Control Center's stderr lands), `nsl` logs/`doctor`/`list`,
   and the text behind the row's `Details` button. ChairLift shows that text in
   an `AdwAlertDialog` titled `"WSL Mode Details"` (`alert`/`dialog` role under
