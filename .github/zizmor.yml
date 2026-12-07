@@ -17,7 +17,7 @@ rules:
       # If you move one of these lines, update its line number here.
       - action.yml:145
       - e2e.yml:364
-      - extension-validation.yml:53
+      - extension-validation.yml:65
       - first-login-probe.yml:71
       - gnomeos-canary.yml:49
       - startup-qualification.yml:87

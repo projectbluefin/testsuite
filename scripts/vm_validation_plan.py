@@ -99,6 +99,7 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Justfile", ()),
     ("plans/*", ()),
     (".github/workflows/pr-validate.yml", ()),
+    (".github/zizmor.yml", ()),
     (".github/workflows/unit-tests.yml", ()),
     (".github/workflows/docs-validate.yml", ()),
     (".github/workflows/publish-to-pages.yml", ()),

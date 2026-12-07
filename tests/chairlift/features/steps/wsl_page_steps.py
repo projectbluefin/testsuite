@@ -37,6 +37,12 @@ nav = dev.nav
 base = dev.base
 
 WSL_ROW = "WSL Mode"
+# ChairLift's WSL Mode Details button and AdwAlertDialog (internal/views/developer_tools.go).
+WSL_DETAILS_BUTTON = "Details"
+WSL_DETAILS_DIALOG = "WSL Mode Details"
+WSL_DETAILS_CLOSE = "Close"
+WSL_DETAILS_DIALOG_ROLES = {"alert", "dialog"}
+WSL_DETAILS_TIMEOUT = 10
 # ChairLift's managed machine preference order (internal/devtools/devtools.go).
 MANAGED_MACHINES = ("ubuntu", "debian")
 NEW_MANAGED_MACHINE = "ubuntu"
@@ -271,18 +277,106 @@ def wsl_system_state(context) -> dict[str, object]:
     return parse_wsl_state_probe(out)
 
 
+def _node_attr_text(node, attr: str) -> str:
+    try:
+        value = getattr(node, attr, "")
+    except Exception:  # noqa: BLE001 - not every AT-SPI role exposes every text property
+        return ""
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _details_dialog(app):
+    """The showing 'WSL Mode Details' dialog under ``app``, or None."""
+    named = nav._showing_named(app, WSL_DETAILS_DIALOG_ROLES, WSL_DETAILS_DIALOG)
+    if named:
+        return named[0]
+    for node in app.findChildren(lambda n: n.roleName in WSL_DETAILS_DIALOG_ROLES and n.showing):
+        if node.findChildren(lambda c: c.showing and base._name(c) == WSL_DETAILS_DIALOG):
+            return node
+    framed = nav._showing_named(app, base.FRAME_ROLES | {"window"}, WSL_DETAILS_DIALOG)
+    return framed[0] if framed else None
+
+
+def _dialog_text(dialog) -> str:
+    """Readable body text inside the Details dialog, excluding its response buttons."""
+    parts: list[str] = []
+
+    def add(value: str) -> None:
+        if value and value not in parts:
+            parts.append(value)
+
+    def walk(node) -> None:
+        if node is not dialog and not getattr(node, "showing", True):
+            return
+        if node.roleName in nav.BUTTON_ROLES:
+            return
+        add(base._name(node))
+        add(_node_attr_text(node, "text"))
+        add(_node_attr_text(node, "description"))
+        for child in getattr(node, "children", ()):
+            walk(child)
+
+    walk(dialog)
+    body = [part for part in parts if part != WSL_DETAILS_DIALOG]
+    return "\n".join(body)
+
+
+def _close_details_dialog(dialog) -> None:
+    """Best-effort close so after_scenario's screenshot and tree dump still see the page."""
+    try:
+        for button in nav._showing_named(dialog, nav.BUTTON_ROLES, WSL_DETAILS_CLOSE):
+            if getattr(button, "sensitive", True) and nav.action_names(button):
+                base.activate(button)
+                return
+    except Exception:  # noqa: BLE001 - closing must never mask the captured text
+        return
+
+
+def wsl_details_text(timeout: float | None = None) -> str:
+    """Activate the WSL Mode row's Details button over AT-SPI and return its dialog text.
+
+    Never raises: a missing window, missing or insensitive Details button, or
+    unopened dialog is recorded as text so failure diagnostics still complete.
+    """
+    wait = WSL_DETAILS_TIMEOUT if timeout is None else timeout
+    try:
+        window = base._window()
+        button = nav.row_button(window, WSL_ROW, WSL_DETAILS_BUTTON)
+        if not getattr(button, "sensitive", True):
+            return (
+                f"(could not open {WSL_DETAILS_DIALOG!r}: "
+                f"{WSL_DETAILS_BUTTON!r} button in {WSL_ROW!r} row is insensitive)"
+            )
+        used = base.activate(button)
+        dialog = base._poll(
+            f"{WSL_DETAILS_DIALOG!r} dialog after activating {WSL_DETAILS_BUTTON!r} ({used})",
+            wait,
+            lambda: _details_dialog(base._app()),
+        )
+        try:
+            text = _dialog_text(dialog)
+        finally:
+            _close_details_dialog(dialog)
+        return text or f"({WSL_DETAILS_DIALOG!r} dialog opened, but showed no body text)"
+    except Exception as exc:  # noqa: BLE001 - diagnostics must never fail the step
+        return f"(could not open {WSL_DETAILS_DIALOG!r}: {type(exc).__name__}: {exc})"
+
+
 def wsl_evidence(context) -> str:
-    """KVM device, account groups, ``nsl doctor``, and ``nsl list``, for a failure message."""
+    """KVM device, account groups, logs, ``nsl doctor``, ``nsl list``, and Details dialog text."""
     out, _ = base.run_ssh(context, WSL_DIAGNOSTICS, timeout=NSL_LIST_TIMEOUT + NSL_DOCTOR_TIMEOUT + 30)
+    details = wsl_details_text()
+    sections = [section for section in (out.rstrip(), f"== {WSL_DETAILS_DIALOG}\n{details}") if section]
+    combined = "\n".join(sections) + "\n"
     try:
         path = os.path.join(base.resolve_results_dir(context), "chairlift_wsl_diagnostics.txt")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as handle:
-            handle.write(out + "\n")
+            handle.write(combined)
         print(f"CHAIRLIFT wsl: saved failure diagnostics to {path}", flush=True)
     except Exception as exc:  # noqa: BLE001 - the failure message still carries the evidence
         print(f"CHAIRLIFT wsl: could not save failure diagnostics: {exc}", flush=True)
-    return out[-6000:]
+    return combined[-6000:]
 
 
 def wsl_capability_skip(text: str) -> str:
