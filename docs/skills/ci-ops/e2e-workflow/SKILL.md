@@ -170,6 +170,26 @@ copy raises `SyntaxError` or anything else, and this reporting-only step must ex
 
 **Gate extension-validation run** follows `Summarise results` for `suite: extensions`: it loads the sibling results helper by file path and requires at least one passing scenario with no errors, while emitting a JSON report for either verdict. Earlier, before boot, the install step runs `scripts/guest_preflight.py` over the mounted deployment: it writes `results/guest-provenance.json` (image ref, resolved digest, guest `os-release`) and fails closed when a prerequisite such as `gnome-ponytail-daemon` is missing.
 
+## Scheduled extension validation and the baseline store
+
+`extension-validation-scheduled.yml` runs weekly (Mondays 06:00 UTC) and re-tests every extension
+profile from the canonical collection on the newest GNOME OS build. When a profile fails, the
+`baseline-store` job appends each passing build to `extension-validation-baselines/baseline-builds.json`
+on the dedicated `extension-validation-baselines` branch (deduped by devel digest), and the
+`attribution` job reruns the identical extension ZIP on the most recent passing build per profile to
+tell extension failures from GNOME OS regressions. `scripts/extension_baseline.py` holds the pure
+logic (`classify`, `select_baseline`, `record_passing_builds`, issue find-or-update); the workflow
+imports it from the checked-out ref, never from the store branch's frozen copy.
+
+Two escape hatches matter when operating this lane:
+
+- **`GNOMEOS_BASE_DIGEST` / `GNOMEOS_DEVEL_DIGEST`** (`scripts/build-gnomeos-harness.sh`): pin the
+  harness build to exact GNOME OS digests instead of resolving the newest ones, so a rerun can
+  reproduce a known-good build byte-for-byte.
+- **Issue marker**: filed issues carry a hidden `<!-- extension-validation: <profile> -->` body
+  marker; `file_issues` matches on it so a still-broken profile updates its existing issue instead
+  of opening a duplicate every week.
+
 ## Sparse checkout is non-cone — every script must be listed explicitly
 
 The testsuite checkout in `e2e.yml` sets `sparse-checkout-cone-mode: false`. Per the

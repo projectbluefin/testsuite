@@ -18,6 +18,7 @@ Usage:
   extension_baseline.py select-baseline --store STORE.json PROFILE
   extension_baseline.py find-issue --issues ISSUES.jsonl PROFILE
   extension_baseline.py body --profile PROFILE --candidate CAND.json --baseline BASE.json
+  extension_baseline.py file-issues --report REPORT.json   # needs GH_TOKEN in the environment
 """
 from __future__ import annotations
 

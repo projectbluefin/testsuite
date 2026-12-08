@@ -111,19 +111,32 @@ runs:
         from scripts.extension_baseline import classify
         results, outdir = Path(sys.argv[1]), Path(sys.argv[2])
         outdir.mkdir(parents=True, exist_ok=True)
-        prov = json.loads((results / "harness-provenance.json").read_text())
+        prov_file = results / "harness-provenance.json"
+        prov = json.loads(prov_file.read_text()) if prov_file.is_file() else {}
         results_json = results / "results.json"
         from scripts.extension_validation import gate_report
-        gate = gate_report(results_json)
-        passed = gate["passed"]
+        # Same gate the e2e lane publishes: the profile's mandatory tag must
+        # pass, and the e2e step itself must have succeeded, or the run is
+        # recorded as failed instead of a known-good baseline.
+        tag = os.environ.get("GNOME_E2E_EXTENSION_TAG") or None
+        gate = gate_report(results_json, require_tag=tag)
+        e2e_ok = os.environ.get("E2E_OUTCOME") == "success"
+        passed = bool(gate["passed"]) and e2e_ok
         reason = gate["reason"]
+        if not e2e_ok:
+            outcome = os.environ.get("E2E_OUTCOME", "unknown")
+            suffix = f"e2e step outcome: {outcome}"
+            reason = f"{reason}; {suffix}" if reason else suffix
+        # Gate passed but the e2e step still failed (post-gate step, cancel):
+        # infra, not something to attribute to the extension.
+        infra = bool(gate["passed"]) and not e2e_ok
         scenarios = []
         if results_json.is_file():
             report = json.loads(results_json.read_text())
             scenarios = [s.get("name", "") for f in report if isinstance(f, dict)
                          for s in f.get("scenarios", []) if isinstance(s, dict)]
         profile = os.environ["PROFILE"]
-        classification = classify({"passed": passed, "reason": reason})
+        classification = classify({"passed": passed, "reason": reason, "infra": infra})
         outcome = {
             "profile": profile,
             "classification": classification,
@@ -147,6 +160,7 @@ runs:
         EXTENSION_ZIP: ${{ inputs.extension-zip || steps.build.outputs.zip }}
         EXTENSION_SHA256: ${{ inputs.extension-sha256 || steps.build.outputs.sha256 }}
         GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        E2E_OUTCOME: ${{ steps.e2e.outcome }}
 
     - name: Collect guest journal and stop VM
       if: always()

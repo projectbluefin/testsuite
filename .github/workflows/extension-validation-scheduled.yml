@@ -79,12 +79,15 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch --quiet origin extension-validation-baselines || true
-          # Build the local branch on top of the remote store branch when it
-          # exists so commits stay linear (fast-forward push); fall back to main
-          # on the first run before the branch is created.
-          git checkout -f -B extension-validation-baselines \
+          # Check the store branch out into its own worktree instead of over
+          # the working tree: the merge step must import scripts/ from this
+          # job's checkout (the workflow ref), not from the store branch's
+          # frozen snapshot. Build on top of the remote store branch when it
+          # exists so commits stay linear (fast-forward push); fall back to
+          # main on the first run before the branch is created.
+          git worktree add -B extension-validation-baselines store \
             origin/extension-validation-baselines 2>/dev/null \
-            || git checkout -f -B extension-validation-baselines origin/main
+            || git worktree add -B extension-validation-baselines store origin/main
       - name: Merge passing builds into the baseline store
         run: |
           python3 - <<'PY'
@@ -92,7 +95,7 @@ jobs:
           from pathlib import Path
           sys.path.insert(0, os.getcwd())
           from scripts.extension_baseline import record_passing_builds
-          store = Path("extension-validation-baselines/baseline-builds.json")
+          store = Path("store/extension-validation-baselines/baseline-builds.json")
           store.parent.mkdir(parents=True, exist_ok=True)
           data = json.loads(store.read_text()) if store.is_file() else {}
           outcomes = [json.loads(Path(p).read_text())
@@ -104,13 +107,13 @@ jobs:
 
       - name: Commit the baseline store to its dedicated branch
         run: |
-          git add extension-validation-baselines/baseline-builds.json
-          if git diff --cached --quiet; then
+          git -C store add extension-validation-baselines/baseline-builds.json
+          if git -C store diff --cached --quiet; then
             echo "no baseline changes this run"
             exit 0
           fi
-          git commit -q -m "chore: record GNOME OS extension baseline builds [skip ci]"
-          git push -q origin extension-validation-baselines
+          git -C store commit -q -m "chore: record GNOME OS extension baseline builds [skip ci]"
+          git -C store push -q origin extension-validation-baselines
 
   # When any profile failed, select the last passing GNOME OS build per failed
   # profile from the baseline store and record a combined report: the base run
@@ -160,9 +163,10 @@ jobs:
               o = json.loads(Path(path).read_text())
               if o.get("passed"):
                   continue
-              base = {k: o[k] for k in ("profile", "classification", "reason", "scenarios",
+              base = {k: o.get(k) for k in ("profile", "classification", "reason", "scenarios",
                                         "digest", "base_digest", "devel_digest", "os_release",
-                                        "shell_version", "run_url", "date")}
+                                        "shell_version", "run_url", "date",
+                                        "extension_zip", "extension_sha256")}
               baseline = select_baseline(store, o["profile"])
               base["baseline"] = baseline
               profiles[o["profile"]] = base
