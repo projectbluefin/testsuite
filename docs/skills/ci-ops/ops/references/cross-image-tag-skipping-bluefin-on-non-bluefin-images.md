@@ -36,16 +36,20 @@ still reports the base image's `IMAGE_ID`. Common's PR and post-merge E2E copy
 Common's own `system_files` over `dakota:testing`, so Common's versions of the
 files win: for example its `uupd.timer` fires at `00,06,12,18:00` while Utah
 ships a 04:00 timer (projectbluefin/testsuite#1404). Dakota ships Common's
-timer since projectbluefin/dakota#2002 (projectbluefin/testsuite#1551).
+timer since projectbluefin/dakota#2002 (projectbluefin/testsuite#1551,
+projectbluefin/testsuite#1557).
 
 Scenarios that assert the distro's own files carry `@skip_common_composed`.
 `is_composed_common_image()` in `tests/shared/image_family.py` matches the image
-name `common`, the exact name `dakota-e2e`, or any `*-common` name, so the
-`uupd.timer` check still runs on `dakota:testing` and `utah:testing` but skips on
-`dakota-e2e:e2e-*` and `dakota-common:e2e-*`. The match is exact rather than
-`*-e2e` because `testsuite-e2e:run-*` is testsuite's own composed ref. Use it for
-file assertions the candidate overlay owns; do not widen it to behaviour that
-Common also ships, such as `uupd.service`'s distrobox module check.
+name `common`, the exact name `dakota-e2e`, or any `*-common` name, so both
+`uupd.timer` schedule checks (`tests/common/features/common_updates.feature`
+and `tests/smoke/features/system_health.feature`) still run on `dakota:testing`
+and `utah:testing` but skip on `dakota-e2e:e2e-*` and `dakota-common:e2e-*`. Update
+both files together whenever a distro's `uupd.timer` schedule changes. The match
+is exact rather than `*-e2e` because `testsuite-e2e:run-*` is testsuite's own
+composed ref. Use it for file assertions the candidate overlay owns; do not
+widen it to behaviour that Common also ships, such as `uupd.service`'s
+distrobox module check.
 
 Assert a uupd setting through `uupd config-dump` (uupd 1.4.0 and later, no root
 needed), not by reading `/etc/uupd/config.json`. The file only overrides: a key
