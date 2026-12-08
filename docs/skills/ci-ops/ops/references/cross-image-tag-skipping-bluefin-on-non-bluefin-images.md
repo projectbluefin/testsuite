@@ -34,22 +34,35 @@ Bluefin-only MIME handler or ujust recipe.
 A composed candidate is not the shipped image, even though `/etc/os-release`
 still reports the base image's `IMAGE_ID`. Common's PR and post-merge E2E copy
 Common's own `system_files` over `dakota:testing`, so Common's versions of the
-files win: for example its `uupd.timer` fires at `00,06,12,18:00` and its
-`/etc/uupd/config.json` has no `checks` key, while Dakota ships a 04:00 timer
-and `checks.hardware.enable == true` (projectbluefin/testsuite#1404).
+files win: for example its `uupd.timer` fires at `00,06,12,18:00` while Utah
+ships a 04:00 timer (projectbluefin/testsuite#1404). Dakota ships Common's
+timer since projectbluefin/dakota#2002 (projectbluefin/testsuite#1551,
+projectbluefin/testsuite#1557).
 
 Scenarios that assert the distro's own files carry `@skip_common_composed`.
 `is_composed_common_image()` in `tests/shared/image_family.py` matches the image
-name `common`, the exact name `dakota-e2e`, or any `*-common` name, so the two
-`uupd` checks still run on `dakota:testing` and `utah:testing` but skip on
-`dakota-e2e:e2e-*` and `dakota-common:e2e-*`. The match is exact rather than
-`*-e2e` because `testsuite-e2e:run-*` is testsuite's own composed ref. Use it for
-file assertions the candidate overlay owns; do not widen it to behaviour that
-Common also ships, such as `uupd.service`'s distrobox module check.
+name `common`, the exact name `dakota-e2e`, or any `*-common` name, so both
+`uupd.timer` schedule checks (`tests/common/features/common_updates.feature`
+and `tests/smoke/features/system_health.feature`) still run on `dakota:testing`
+and `utah:testing` but skip on `dakota-e2e:e2e-*` and `dakota-common:e2e-*`. Update
+both files together whenever a distro's `uupd.timer` schedule changes. The match
+is exact rather than `*-e2e` because `testsuite-e2e:run-*` is testsuite's own
+composed ref. Use it for file assertions the candidate overlay owns; do not
+widen it to behaviour that Common also ships, such as `uupd.service`'s
+distrobox module check.
+
+Assert a uupd setting through `uupd config-dump` (uupd 1.4.0 and later, no root
+needed), not by reading `/etc/uupd/config.json`. The file only overrides: a key
+it omits keeps uupd's built-in default, and `checks.hardware.enable` defaults to
+`true`. Common's config has no `checks` key, and Dakota ships Common's config
+since projectbluefin/dakota#2002, so a file read reports the hardware checks
+off while uupd runs them (projectbluefin/testsuite#1550). The effective value is
+the same on the composed candidate, so that scenario needs no
+`@skip_common_composed`.
 
 Desktop defaults split differently from the common layer. The Dakota family
 (`dakota`, `utah`; `is_dakota_family_image()`) follows Dakota's desktop
-defaults, including its eleven default-enabled GNOME Shell extensions
+defaults, including its ten default-enabled GNOME Shell extensions
 (projectbluefin/utah#1252). In the smoke suite, `@dakota_family` selects those
 scenarios (the default-enabled half of `dakota_extensions.feature`), and
 `@bluefin_classic` skips scenarios that assert Bluefin-classic defaults, such as

@@ -28,7 +28,11 @@ longer test the shipped `auth_admin_keep` default.
 - Prove the action through `CHAIRLIFT_ACTION_JOURNAL` (the one test hook in the
   released binary): `would_run` must be the real `pkexec` argv with
   `suppressed: no`, and `outcome` must be `succeeded`. Then check the system
-  state itself over SSH.
+  state itself over SSH. ChairLift journals the escalation as the absolute
+  `/usr/bin/pkexec` path (internal/pkexec), so the step accepts the first
+  `would_run` element when its basename is `pkexec` (both the bare and the
+  absolute form compare equal through `pkexec_first` in `steps.py`), while a
+  wrong helper path still fails.
 - Pick an action that changes nothing a later scenario depends on and undo it
   in the same scenario (the Automatic Updates switch flips `uupd.timer`), with
   a `sudo -n` restore in `after_scenario` in case the scenario stops half way.
@@ -72,7 +76,7 @@ route (`internal/navigation.DXModeRoute`), so the scenario still enters the
 same page a user enters, without inventing an action the window does not
 offer.
 
-The "Enable Docker" switch is the whole flow: `docker-enable` installs the
+The "Docker" switch is the whole flow: `docker-enable` installs the
 daemon from verified Homebrew bottles when the image ships none, creates the
 `docker` group, adds the invoking account, and starts the units. If Developer
 Mode is off the app first runs `dx-enable` and then `docker-enable`, so the
@@ -98,6 +102,42 @@ first, as root because the helper is root, and only then read the units and
 enable had already started them. The helper's kernel process name is cut to 15
 characters, `chairlift-helpe`, and the probe has to wait for that name to go:
 the app is stopped after this hook, so nothing else can end the install.
+
+## Turning WSL Mode on and off (chairlift suite)
+
+The "WSL Mode" switch on the Developer page (`chairlift_developer_wsl.feature`,
+tagged `@wsl_toggle`) uses the built-in `nsl` engine by default. Unlike Docker,
+installing and running `nsl` is unprivileged and does not write a WSL outcome to
+`CHAIRLIFT_ACTION_JOURNAL` — only privileged helper grants (`dx-enable` when
+Developer Mode starts off, and `kvm-enable` when `/dev/kvm` is not R/W or the
+user is not yet in the `kvm` group in the account database) are journalled.
+
+- Compute the expected grants from the pre-flip state (`dx-enable` if Developer
+  Mode started off; `kvm-enable` if `/dev/kvm` is not R/W or `getent group kvm`
+  does not match `id -G -- "$(id -un)"`), assert every expected grant succeeded
+  via real `pkexec` (`pkexec_first`) with `pkttyagent` answering a matching
+  banner, and do not hang waiting for a journal entry on a `@retry` when both
+  grants are already in place.
+- Prove startup and shutdown over fresh SSH logins with `nsl list` and
+  `nsl run -m ubuntu --cd / true` (`--cd /` avoids host-directory translation
+  failures, matching ChairLift's `devtools.nslProbe`). Never treat
+  `"Log out and back in"` or `"not ready yet"` as ready.
+- In `after_scenario`, stop Control Center before calling `restore_wsl_state`:
+  `nsl` runs as an unprivileged child of ChairLift, so stopping the app first
+  keeps an in-flight create/start from racing cleanup. Never run `nsl shutdown`;
+  stop only the ChairLift-managed machine (`nsl stop <machine>`), and on a
+  failed attempt remove it (`nsl remove <machine> --yes`) only when the initial
+  probe proved no managed machine existed before the scenario, so `@retry`
+  starts clean.
+- On a WSL Mode failure, `wsl_evidence()` saves `chairlift_wsl_diagnostics.txt`
+  with `/dev/kvm`, leftover `nsl` processes, the `run-p*`/`run-u*` transient user
+  journal (where Control Center's stderr lands), `nsl` logs/`doctor`/`list`,
+  and the text behind the row's `Details` button. ChairLift shows that text in
+  an `AdwAlertDialog` titled `"WSL Mode Details"` (`alert`/`dialog` role under
+  the app); activate `Details` with the AT-SPI helpers, read non-button body
+  text, close `"Close"` best-effort so `after_scenario`'s screenshot and tree
+  dump still see the page, and record a note instead of raising if the dialog
+  cannot be opened.
 
 ## Installing an app collection (chairlift suite)
 

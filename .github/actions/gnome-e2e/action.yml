@@ -142,7 +142,7 @@ runs:
     # asked; setup-runner skips both freeing steps for any storage backend
     # other than btrfs or remove-software.
     - name: Free disk space and install QEMU
-      uses: projectbluefin/actions/bootc-build/setup-runner@77f7875f1b510aa8b1c8c9e1df3ed2fa4cb41153 # v1
+      uses: projectbluefin/actions/bootc-build/setup-runner@14ec598c245fa5039dbc453b3dbd9a2b027ac3fe # v1
       with:
         update-podman: "false"
         storage-backend: ${{ inputs.free-disk-space == 'true' && 'btrfs' || 'none' }}
@@ -656,6 +656,9 @@ runs:
               > results/price-fixtures-probe.json || PROBE_RC=$?
             cat results/price-fixtures-probe.json
             if [[ ${PROBE_RC} -ne 0 ]]; then
+              $SSH 'for command in "ls -l /etc/hosts" "sudo cat /etc/hosts" "cat /etc/nsswitch.conf" "getent ahosts price-fixture.test" "resolvectl query price-fixture.test" "systemd-analyze cat-config systemd/resolved.conf | grep -i ReadEtcHosts" "findmnt /etc"; do echo "=== $command ==="; sh -c "$command" || true; done' \
+                > results/price-fixtures-routing.txt 2>&1 || true
+              cat results/price-fixtures-routing.txt
               echo "::error::guest clients do not reach the price fixtures through system trust (rc=${PROBE_RC}); see results/price-fixtures-probe.json"
               exit 1
             fi

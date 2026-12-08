@@ -63,6 +63,8 @@ PROVIDER_HOSTS = (
     "query1.finance.yahoo.com",
 )
 FIXTURE_HOSTS = PROVIDER_HOSTS + (CONTROL_HOST,)
+HOSTS_MARKER = "# hive price fixtures (#1495): disposable test guest only"
+HOSTS_ENTRY = "127.0.0.1 " + " ".join(FIXTURE_HOSTS)
 PROBE_PATH = "/.well-known/hive-price-fixture"
 MARKER_HEADER = "X-Hive-Price-Fixture"
 MAX_DELAY_SECONDS = 600
@@ -530,6 +532,26 @@ def probe(args: argparse.Namespace) -> int:
     return 0 if report["ok"] else 1
 
 
+def ensure_hosts(path: Path = Path("/etc/hosts")) -> None:
+    """Restore the fixture mapping after boot, without hiding conflicting mappings."""
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "r+", encoding="utf-8") as hosts:
+        # systemd-resolved reads /etc/hosts as its own user and skips an
+        # unreadable file (#1530), so the file must be world-readable.
+        os.fchmod(fd, 0o644)
+        existing = hosts.read()
+        found = False
+        for line in existing.splitlines():
+            fields = line.split("#", 1)[0].split()
+            if set(fields[1:]) & set(FIXTURE_HOSTS):
+                if line.strip() != HOSTS_ENTRY or found:
+                    raise ValueError(f"conflicting fixture host mapping: {line!r}")
+                found = True
+        if not found:
+            separator = "" if not existing or existing.endswith("\n") else "\n"
+            hosts.write(f"{separator}{HOSTS_MARKER}\n{HOSTS_ENTRY}\n")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -543,7 +565,11 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--port", type=int, default=443)
     check = sub.add_parser("probe", help="prove the guest's clients reach the fixtures through system trust")
     check.add_argument("--curl", default="/usr/bin/curl")
+    sub.add_parser("route-hosts", help="restore the loopback mapping in the booted guest")
     args = parser.parse_args(argv)
+    if args.command == "route-hosts":
+        ensure_hosts()
+        return 0
     return serve(args) if args.command == "serve" else probe(args)
 
 

@@ -1,6 +1,6 @@
 @chairlift_suite
 Feature: Turning Docker on and off from Control Center
-  Control Center's Developer Mode page carries an "Enable Docker" switch. On
+  Control Center's Developer Mode page carries a "Docker" switch. On
   a freshly booted image Docker is not installed: turning the switch on
   installs the daemon from Homebrew's signed packages through the privileged
   helper, grants this account access, and starts it. Turning it off stops the
@@ -26,12 +26,12 @@ Feature: Turning Docker on and off from Control Center
     * Control Center window is accessible
     * Control Center is on the Developer page
     * Start the password agent for Control Center
-    * Turn on the "Enable Docker" switch
+    * Turn on the "Docker" switch
     * The action journal records Docker enable as succeeded
     * Control Center shows Docker turned on
     * Docker is active on the system
     * The test user can run a Docker container
-    * Turn off the "Enable Docker" switch
+    * Turn off the "Docker" switch
     * The action journal records Docker disable as succeeded
     * Control Center shows Docker turned off
     * Docker is off again on the system

@@ -30,6 +30,18 @@ pytestmark = pytest.mark.skipif(
 YAHOO = "https://query1.finance.yahoo.com"
 
 
+# curl honours the host's proxy variables, so on a machine that sets
+# HTTPS_PROXY the loopback request would go to the proxy instead of the
+# fixture. Point every proxy variable at a closed port: a call that forgets
+# --noproxy then fails here, not only on machines behind a proxy.
+@pytest.fixture(autouse=True)
+def dead_proxy(monkeypatch):
+    for name in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(name, "http://127.0.0.1:9")
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture(scope="module")
 def pems(tmp_path_factory):
     workdir = tmp_path_factory.mktemp("pki")
@@ -63,7 +75,7 @@ def ctl(server, pems):
 
 def _curl(server, pems, url, *args):
     proc = subprocess.run(
-        ["curl", "-sS", "--max-time", "10", "--cacert", str(pems / "staged-ca.pem"),
+        ["curl", "-sS", "--noproxy", "*", "--max-time", "10", "--cacert", str(pems / "staged-ca.pem"),
          "--connect-to", f"::127.0.0.1:{server.server_address[1]}", "-w", "\n%{http_code}", *args, url],
         capture_output=True, text=True, timeout=30, check=True,
     )
@@ -154,7 +166,7 @@ def test_client_hangup_during_a_delayed_answer_is_recorded(server, pems, ctl):
 def test_probe_accepts_only_the_fixtures_own_reply(server, pems, tmp_path):
     shim = tmp_path / "curl"
     shim.write_text(
-        f"#!/bin/sh\nexec curl --cacert {pems / 'staged-ca.pem'} "
+        f"#!/bin/sh\nexec curl --noproxy '*' --cacert {pems / 'staged-ca.pem'} "
         f"--connect-to ::127.0.0.1:{server.server_address[1]} \"$@\"\n"
     )
     shim.chmod(0o755)
@@ -207,6 +219,62 @@ def test_staging_trusts_only_a_ca_whose_key_never_reaches_the_guest(tmp_path):
     wants = root / "etc/systemd/system/multi-user.target.wants" / staging.UNIT_NAME
     assert os.readlink(wants) == f"/etc/systemd/system/{staging.UNIT_NAME}"
     assert (guest / "server.py").read_bytes() == Path(srv.__file__).read_bytes()
+    assert (root / "etc/systemd/resolved.conf.d/99-hive-price-fixtures.conf").read_text() == (
+        "[Resolve]\nReadEtcHosts=yes\n"
+    )
+    assert "server.py route-hosts" in (root / "etc/systemd/system" / staging.UNIT_NAME).read_text()
+
+
+@pytest.mark.parametrize("initial", [
+    "127.0.0.1 localhost\n",
+    "127.0.0.1 localhost",
+    f"127.0.0.1 localhost\n{srv.HOSTS_MARKER}\n{srv.HOSTS_ENTRY}\n",
+])
+def test_boot_routing_restores_missing_mapping_and_is_idempotent(tmp_path, initial):
+    hosts = tmp_path / "hosts"
+    hosts.write_text(initial)
+    srv.ensure_hosts(hosts)
+    srv.ensure_hosts(hosts)
+    assert hosts.read_text().splitlines().count(srv.HOSTS_ENTRY) == 1
+    assert hosts.read_text().splitlines()[0] == "127.0.0.1 localhost"
+
+
+def test_boot_routing_makes_hosts_readable_by_the_resolver(tmp_path):
+    hosts = tmp_path / "hosts"
+    hosts.write_text("127.0.0.1 localhost\n")
+    hosts.chmod(0o700)
+    srv.ensure_hosts(hosts)
+    assert hosts.stat().st_mode & 0o777 == 0o644
+
+
+def test_staging_makes_hosts_readable_by_the_resolver(tmp_path):
+    root = _guest(tmp_path)
+    (root / "etc/hosts").chmod(0o700)
+    staging.stage("stock-market", root)
+    assert (root / "etc/hosts").stat().st_mode & 0o777 == 0o644
+
+
+@pytest.mark.parametrize("existing", [
+    "192.0.2.1 query1.finance.yahoo.com\n",
+    f"{srv.HOSTS_ENTRY}\n192.0.2.1 xaus.com\n",
+    f"{srv.HOSTS_ENTRY}\n{srv.HOSTS_ENTRY}\n",
+])
+def test_boot_routing_refuses_conflicting_mappings(tmp_path, existing):
+    hosts = tmp_path / "hosts"
+    hosts.write_text(existing)
+    with pytest.raises(ValueError, match="conflicting"):
+        srv.ensure_hosts(hosts)
+    assert hosts.read_text() == existing
+
+
+def test_boot_routing_refuses_symlink(tmp_path):
+    target = tmp_path / "target"
+    target.write_text("127.0.0.1 localhost\n")
+    hosts = tmp_path / "hosts"
+    hosts.symlink_to(target)
+    with pytest.raises(OSError):
+        srv.ensure_hosts(hosts)
+    assert target.read_text() == "127.0.0.1 localhost\n"
 
 
 def test_profiles_without_fixtures_leave_the_guest_untouched(tmp_path):

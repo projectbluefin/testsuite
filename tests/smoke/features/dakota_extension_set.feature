@@ -1,6 +1,6 @@
 @smoke_suite @dakota_family
 Feature: Dakota-family GNOME Shell extension set and settings
-  Dakota and Utah enable the same eleven extensions by default and ship
+  Dakota and Utah enable the same ten extensions by default and ship
   more that users turn on themselves. These scenarios check the exact
   default list, that the optional extensions are off, and the extension
   settings that shape the desktop.
@@ -12,8 +12,8 @@ Feature: Dakota-family GNOME Shell extension set and settings
   # Dakota's dock is not checked: Dakota moves Dash to Dock's schema into the
   # extension folder, so the shared dock defaults do not reach it there.
 
-  Scenario: Only the eleven shipped extensions are enabled by default
-    * Run command on VM: "v=$(gsettings get org.gnome.shell enabled-extensions | tr -d '[] \047' | tr ',' '\n' | grep -vx unsafe-mode@bluefin-test | LC_ALL=C sort | paste -sd, -); test x$v = xBudsLink-Companion@maniacx.github.com,appindicatorsupport@rgcjonas.gmail.com,bazaar-integration@kolunmi.github.io,blur-my-shell@aunetx,caffeine@patapon.info,custom-command-list@storageb.github.com,dash-to-dock@micxgx.gmail.com,fuzzy-application-search@mkhl.codeberg.page,gradia-integration@alexandervanhee.github.io,gsconnect@andyholmes.github.io,tilingshell@ferrarodomenico.com"
+  Scenario: Only the ten shipped extensions are enabled by default
+    * Run command on VM: "v=$(gsettings get org.gnome.shell enabled-extensions | tr -d '[] \047' | tr ',' '\n' | grep -vx unsafe-mode@bluefin-test | LC_ALL=C sort | paste -sd, -); test x$v = xappindicatorsupport@rgcjonas.gmail.com,bazaar-integration@kolunmi.github.io,blur-my-shell@aunetx,caffeine@patapon.info,custom-command-list@storageb.github.com,dash-to-dock@micxgx.gmail.com,fuzzy-application-search@mkhl.codeberg.page,gradia-integration@alexandervanhee.github.io,gsconnect@andyholmes.github.io,tilingshell@ferrarodomenico.com"
     * VM command return code is "0"
 
   Scenario: Optional extensions are installed but not enabled by default

@@ -402,10 +402,19 @@ def test_press_until_the_setup_shows_fails_when_the_page_never_advances(monkeypa
         m.press_until_the_setup_shows(_context(), "Next", "Features", "Apps")
 
 
-def test_setup_closes_waits_for_the_footer_to_go(monkeypatch, capsys):
-    monkeypatch.setattr(m.base, "_window", lambda: _window(Node("label", "Updates")))
+def test_setup_closes_waits_for_control_center_to_exit(monkeypatch, capsys):
+    fake, _ = _ssh({"pgrep": [("1234", 0), ("", 1)]})
+    monkeypatch.setattr(m.base, "run_ssh", fake)
     m.setup_closes(_context())
-    assert "the setup closed" in capsys.readouterr().out
+    assert "Control Center exited" in capsys.readouterr().out
+
+
+def test_setup_closes_fails_while_control_center_keeps_running(monkeypatch):
+    fake, _ = _ssh({"pgrep": [("1234", 0)]})
+    monkeypatch.setattr(m.base, "run_ssh", fake)
+    monkeypatch.setattr(m, "SETUP_STEP_TIMEOUT", 0)
+    with pytest.raises(AssertionError, match="Control Center to exit after Finish"):
+        m.setup_closes(_context())
 
 
 # ---------------------------------------------------------------- completion

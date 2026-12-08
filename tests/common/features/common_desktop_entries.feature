@@ -5,9 +5,14 @@ Feature: Bluefin common desktop entry validation
   Background:
     * Bluefin VM is booted and reachable over SSH
 
+  # gnome-control-center's gnome-wifi-panel.desktop ships a Keywords[sr@latin]
+  # translation with an empty keyword, which desktop-file-validate reports as
+  # an error on dakota:testing; the image ships GNOME's file unchanged.
+  # quarantine: projectbluefin/testsuite#1542 upstream sr@latin translation in gnome-wifi-panel.desktop fails desktop-file-validate
+  @quarantine
   Scenario: Sample of installed desktop files passes validation
-    * Run SSH command: "find /usr/share/applications -name '*.desktop' | head -20 | xargs desktop-file-validate 2>&1 | grep -i '^[^:]*: error:' | wc -l | tr -d '[:space:]'"
-    * SSH command output "is" "0"
+    * Run SSH command: "errors=$(find /usr/share/applications -name '*.desktop' | head -20 | xargs desktop-file-validate 2>&1 | grep -i '^[^:]*: error:'); [ -z "$errors" ] || { echo "$errors"; false; }"
+    * SSH command return code is "0"
 
   Scenario: Bluefin-specific desktop entries are present
     * Run SSH command: "test -f /usr/share/applications/bluefin-help.desktop && xdg-terminal-exec --print-id"

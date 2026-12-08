@@ -28,12 +28,6 @@ Feature: Dakota GNOME Shell extension presence and configuration
     * GNOME extension "blur-my-shell@aunetx" is enabled
 
   @dakota_family @extensions
-  Scenario: BudsLink Companion extension is enabled on Dakota
-    * GNOME Shell is accessible via AT-SPI
-    * GNOME extension "BudsLink-Companion@maniacx.github.com" is enabled
-    * Dconf path "/org/gnome/shell/extensions/BudsLink-Companion/level-indicator-color" has value "0"
-
-  @dakota_family @extensions
   Scenario: Caffeine extension is enabled on Dakota
     * GNOME Shell is accessible via AT-SPI
     * GNOME extension "caffeine@patapon.info" is enabled

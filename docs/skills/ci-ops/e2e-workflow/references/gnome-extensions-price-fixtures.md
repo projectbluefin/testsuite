@@ -33,11 +33,14 @@ Only for a collection profile with `"price_fixtures": true`
 | `/etc/hosts` | One marked line: the five provider hosts and `price-fixture.test` → `127.0.0.1` |
 | `/etc/systemd/system/hive-price-fixtures.service` | Enabled in `multi-user.target` |
 
-The unit runs `update-ca-trust extract` as root (`ExecStartPre=+`), then the server as a
-`DynamicUser` with only `CAP_NET_BIND_SERVICE`, on `127.0.0.1:443`. The key reaches it as a
-systemd credential. Every refusal (missing `update-ca-trust`/`trust`/`curl`/`python3`,
-symlinked `/etc/hosts`, a fixture host already mapped, a non-fresh guest) happens before
-the first write, and fails the install step.
+The unit restores the mapping in the booted `/etc/hosts` and runs `update-ca-trust extract`
+as root (`ExecStartPre=+`), then starts the server as a `DynamicUser` with only
+`CAP_NET_BIND_SERVICE`, on `127.0.0.1:443`. Restoring the mapping is idempotent and
+refuses conflicting host entries and leaves `/etc/hosts` mode `0644` so
+`systemd-resolved` can read it. A staged `resolved.conf.d` drop-in enables
+`ReadEtcHosts` even if the image disables it. The key reaches the server as a systemd
+credential. Staging refuses missing guest programs, symlinked `/etc/hosts`, existing
+fixture mappings and non-fresh guests before the first write.
 
 ## Why each client trusts it
 
@@ -72,6 +75,15 @@ Output: `results/price-fixtures-probe.json`. It requires, for every fixture host
   failing.
 
 Any failure fails the step before behave starts.
+On probe failure, `results/price-fixtures-routing.txt` records the guest's hosts file,
+NSS configuration, resolver queries, `ReadEtcHosts` configuration and `/etc` mount.
+Run 47487524691 showed all provider names resolving outside loopback, but did not
+capture enough information to distinguish a replaced hosts file from resolver settings.
+Run 47545184841 (after the boot-time routing fix) did: the guest `/etc/hosts` was mode
+`0700` root-only, so `systemd-resolved` logged `Failed to open /etc/hosts: Permission
+denied` and sent every name to real DNS, and `price-fixture.test` was not found. Staging
+and the boot-time `route-hosts` step now set `/etc/hosts` to `0644`; a mapping line in a
+file the resolver cannot read does nothing, so check the mode before the contents.
 
 ## Control API and catalog
 

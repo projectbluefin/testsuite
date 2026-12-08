@@ -55,5 +55,5 @@ Feature: The Help and Maintenance pages show what this system offers
     * Launch Control Center in preview mode
     * Control Center window is accessible
     * Show the "Maintenance" page
-    * The "Powerwash" row says "Nothing to roll back to or reset on this system right now."
+    * The "Powerwash" row says "Nothing to roll back or reset right now."
     * Close Control Center

@@ -48,7 +48,7 @@ SERVER = Path(fixture.__file__)
 GUEST_DIR = "/etc/hive-price-fixtures"
 UNIT_NAME = "hive-price-fixtures.service"
 ANCHOR = "etc/pki/ca-trust/source/anchors/hive-price-fixture-ca.pem"
-HOSTS_MARKER = "# hive price fixtures (#1495): disposable test guest only"
+HOSTS_MARKER = fixture.HOSTS_MARKER
 # Guest programs the fixtures rely on: present in the pinned GNOME OS runtime
 # (freedesktop-sdk ca-certificates, curl, python3), checked before writing.
 GUEST_PROGRAMS = ("usr/bin/update-ca-trust", "usr/bin/trust", "usr/bin/curl", "usr/bin/python3")
@@ -63,6 +63,7 @@ Before=display-manager.service
 Type=notify
 # "+": refresh the system trust bundle with the staged anchor as root,
 # outside the sandbox below.
+ExecStartPre=+/usr/bin/python3 {GUEST_DIR}/server.py route-hosts
 ExecStartPre=+/usr/bin/update-ca-trust extract
 ExecStart=/usr/bin/python3 {GUEST_DIR}/server.py serve --catalog {GUEST_DIR}/scenarios.json --cert {GUEST_DIR}/server.pem --key-credential tls-key --bind 127.0.0.1 --port 443
 LoadCredential=tls-key:{GUEST_DIR}/server.key
@@ -185,6 +186,12 @@ def stage(profile: str, root: Path, collection_path: Path = COLLECTION, catalog_
     wants = systemd / "multi-user.target.wants"
     if wants.is_symlink() or (wants.exists() and not wants.is_dir()):
         raise StagingError(f"{wants} is not a plain directory")
+    resolved = _real_dir(root, "etc/systemd") / "resolved.conf.d"
+    if resolved.is_symlink() or (resolved.exists() and not resolved.is_dir()):
+        raise StagingError(f"{resolved} is not a plain directory")
+    resolved_dropin = resolved / "99-hive-price-fixtures.conf"
+    if resolved_dropin.exists() or resolved_dropin.is_symlink():
+        raise StagingError(f"{resolved_dropin} already exists; the guest is not fresh")
     hosts_path, hosts_text = _hosts_addition(root)
 
     # Every refusal above happens before the guest is written to.
@@ -197,11 +204,16 @@ def stage(profile: str, root: Path, collection_path: Path = COLLECTION, catalog_
     _write(guest_dir / "scenarios.json", catalog_raw, 0o644)
     _write(guest_dir / "server.pem", pems["server.pem"], 0o644)
     _write(guest_dir / "server.key", pems["server.key"], 0o600)
+    resolved.mkdir(mode=0o755, exist_ok=True)
+    _write(resolved_dropin, b"[Resolve]\nReadEtcHosts=yes\n", 0o644)
     _write(systemd / UNIT_NAME, UNIT.encode(), 0o644)
     wants.mkdir(mode=0o755, exist_ok=True)
     os.symlink(f"/etc/systemd/system/{UNIT_NAME}", wants / UNIT_NAME)
     fd = os.open(hosts_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o644)
     with os.fdopen(fd, "a", encoding="utf-8") as out:
+        # systemd-resolved reads /etc/hosts as its own user; a 0700 file (seen on
+        # the GNOME OS guest, #1530) makes it skip the file and ask real DNS.
+        os.fchmod(fd, 0o644)
         out.write(hosts_text)
 
     ca_der = ssl.PEM_cert_to_DER_cert(pems["ca.pem"].decode("ascii"))

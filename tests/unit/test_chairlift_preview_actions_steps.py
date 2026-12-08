@@ -193,6 +193,20 @@ def test_journal_previews_the_exact_command(monkeypatch, tmp_path, capsys):
         m.the_journal_previews(context, "pkexec /usr/bin/chairlift-helper channel-switch testing --dry-run")
 
 
+def test_journal_previews_the_absolute_pkexec_path(monkeypatch, tmp_path, capsys):
+    # ChairLift journals /usr/bin/pkexec; the feature text keeps bare pkexec,
+    # so the step must normalise the journal's first element before comparing.
+    absolute = {**DRY, "would_run": ["/usr/bin/pkexec", "/usr/bin/chairlift-helper",
+                                     "channel-switch", "stable", "--dry-run"]}
+    _ssh(monkeypatch, {"cat ": _journal(absolute)})
+    context = _context(tmp_path)
+    m.the_journal_previews(context, "pkexec /usr/bin/chairlift-helper channel-switch stable --dry-run")
+    # Compared against the bare-pkexec feature text and passed, so it printed
+    # the journal's own absolute path without raising.
+    assert "channel-switch would run '/usr/bin/pkexec /usr/bin/chairlift-helper channel-switch stable --dry-run'" in \
+        capsys.readouterr().out
+
+
 @pytest.mark.parametrize("entry", [
     {**DRY, "suppressed": "no", "would_run": DRY["would_run"][:-1]},
     {"seq": 2, "action": "channel-switch", "outcome": "succeeded", "exit_code": 0},
