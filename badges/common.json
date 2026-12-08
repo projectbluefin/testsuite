@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "label": "common",
-  "message": "156 active / 0 quarantined",
-  "color": "green"
+  "message": "155 active / 1 quarantined",
+  "color": "yellow"
 }
