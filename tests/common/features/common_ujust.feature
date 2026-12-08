@@ -20,12 +20,10 @@ Feature: Bluefin common ujust recipes
     * SSH command return code is "0"
     * SSH command output contains "Manufacturer"
 
-  # ujust toggle-updates prompts interactively (gum choose) by default and
-  # cannot be driven from an SSH step in that mode. The recipe
-  # now honors a non-interactive ACTION argument (projectbluefin/common):
-  # `ujust toggle-updates enable|disable|cancel` skips all prompts. The
-  # @requires_toggle_action gate probes for that contract and skips on images
-  # that have not shipped it yet. See
+  # projectbluefin/common#1753 removed ujust toggle-updates (ChairLift owns
+  # the update controls now). Older images shipped a non-interactive
+  # `ujust toggle-updates enable|disable|cancel`; the @requires_toggle_action
+  # gate probes for it and skips on every image without it. See
   # docs/skills/test-authoring/behave/references/ujust-noninteractive.md.
   @pending @requires_toggle_action
   Scenario: ujust toggle-updates enables and disables the update timer non-interactively
