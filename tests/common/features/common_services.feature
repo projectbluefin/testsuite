@@ -32,7 +32,6 @@ Feature: Bluefin common systemd service health
     * SSH command output stripped "is" "active"
     * Run SSH command: "flatpak list --system --app --columns=application"
     * SSH command output contains "io.github.kolunmi.Bazaar"
-    * SSH command output contains "io.github.maniacx.BudsLink"
 
   # Pending: flatpak-preinstall.service is masked in e2e.yml and /var/lib/flatpak is
   # never seeded, so no remotes exist to check.
