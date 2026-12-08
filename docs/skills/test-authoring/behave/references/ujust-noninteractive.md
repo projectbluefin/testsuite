@@ -8,35 +8,26 @@ metadata:
 ---
 # Ujust Noninteractive
 
-## `toggle-updates` — non-interactive via `ACTION` (verified 2026-08)
+## `toggle-updates` was removed with the ChairLift migration (2026-12-06)
 
-`system_files/shared/usr/share/ublue-os/just/update.just` in
-`projectbluefin/common` declares the recipe as `toggle-updates ACTION="prompt":`
-and now reads the parameter through just's `{{ ACTION }}` interpolation (shebang
-recipe bodies receive parameters only via interpolation, never as positional
-arguments):
+`projectbluefin/common#1753` deleted `toggle-updates` (and `powerwash`) from
+`system_files/shared/usr/share/ublue-os/just/update.just`; ChairLift owns the
+update controls now. Images built from common after that commit do not ship
+the recipe, so the shared-recipe scenario in
+`tests/smoke/features/ujust_recipes.feature` no longer lists it.
 
-- `ujust toggle-updates enable` / `disable` / `cancel` (case-insensitive)
-  select the action directly and skip the `gum choose` prompt. This is the
-  non-interactive entry point tracked in `projectbluefin/testsuite#499`.
-- Any other value — including the default `ACTION="prompt"` — keeps the
-  interactive behavior and blocks on `gum choose`.
+Until the removal the recipe was `toggle-updates ACTION="prompt":` and read
+`ACTION` through `{{ ACTION }}` interpolation (shebang recipe bodies receive
+parameters only via interpolation, never as positional arguments), so
+`ujust toggle-updates enable` / `disable` / `cancel` skipped the `gum choose`
+prompt. That entry point was tracked in `projectbluefin/testsuite#499`.
 
-Asserting the timer state directly (`systemctl enable/disable uupd.timer`)
-would test systemd, not the recipe, so it does not close the coverage gap.
-
-Coverage lives in `tests/common/features/common_ujust.feature` behind a
-`@requires_toggle_action` tag: the environment probes the recipe definition
-with `ujust --show toggle-updates 2>/dev/null | grep -q 'ACTION_VALUE'`
-rather than running `ujust toggle-updates cancel`. Running without a TTY
-caused older unpatched recipes to fail in `gum choose` and set `SELECTED_OPTION=""`,
-which hit `[[ "${SELECTED_OPTION}" == "Cancel" || "${SELECTED_OPTION}" == "" ]] && exit 0`,
-falsely passing on unpatched images. Probing the recipe body for `ACTION_VALUE`
-reliably skips the scenario on images that have not shipped the contract yet.
-The scenario flips the update timer through the recipe itself (detecting
-`uupd.timer`, falling back to `rpm-ostreed-automatic.timer`, matching the
-recipe's own logic), asserts the state changed and the recipe's confirmation
-output, then restores the original state so the scenario is repeatable.
+Coverage stays in `tests/common/features/common_ujust.feature` behind
+`@requires_toggle_action`: the environment probes for `ACTION_VALUE` in
+`ujust --show toggle-updates` and skips when it is absent, which is every
+current image. Keep the guard for older images; the probe also avoids a false
+pass through the recipe's unpatched `gum choose` branch. Do not add an
+unguarded scenario for a recipe the image no longer ships.
 
 ## Utah Secure Boot recipes
 
@@ -66,6 +57,7 @@ presence-probe skip tag in `tests/common/features/environment.py`, and the
 
 `toggle-devmode` therefore sits in the same bucket as any other gum-gated
 recipe: do not land a scenario for it until the recipe itself grows a
-non-interactive argument, the way `toggle-updates` did above. Re-opening
-`projectbluefin/testsuite#500` against `projectbluefin/common` is the correct
-next step — the gap is a recipe interface gap, not a CI harness gap.
+non-interactive argument, as `toggle-updates` did before upstream removed it.
+Re-opening `projectbluefin/testsuite#500` against `projectbluefin/common` is
+the correct next step — the gap is a recipe interface gap, not a CI harness
+gap.

@@ -9,8 +9,11 @@ Feature: ujust recipes per Bluefin variant
   # ujust --show NAME prints a recipe without running it, and exits 0 only
   # when a recipe or alias with exactly that name exists.
 
+  # toggle-updates and powerwash left this list with projectbluefin/common#1753
+  # (2026-12-06): both actions now belong to ChairLift, so neither variant
+  # ships a ujust recipe for them any more.
   Scenario: Both variants ship the shared recipe set
-    * Run command on VM: "for r in bios-info clean-system logs-this-boot logs-last-boot install-system-flatpaks setup-virtualization rebase-helper kargs update toggle-updates changelogs report powerwash toggle-tpm2; do ujust --show $r >/dev/null 2>&1 || { echo missing recipe $r; exit 1; }; done"
+    * Run command on VM: "for r in bios-info clean-system logs-this-boot logs-last-boot install-system-flatpaks setup-virtualization rebase-helper kargs update changelogs report toggle-tpm2; do ujust --show $r >/dev/null 2>&1 || { echo missing recipe $r; exit 1; }; done"
     * VM command return code is "0"
 
   @dakota_only
