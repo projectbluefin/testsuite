@@ -18,11 +18,13 @@ extension package gets into that guest and how its run is judged.
 > choice (#1498); no green run exists yet for Shade, SJC Gold or Stock Market. The network
 > widgets get HTTPS price fixtures ([price fixtures](gnome-extensions-price-fixtures.md), #1495)
 > and fixture-driven scenarios (#1497). SJC Gold needs the upstream `formatDecimal` fix
-> (see the price fixtures page) before its success scenarios can pass.
+> (see the price fixtures page) before its success scenarios can pass; SJC Gold waits on
+> the upstream fix (gnome-extensions-hive/sjc-gold-binhnguyensoft.com#29). Stock Market's
+> failure ("exactly one Stock Market card is mapped on the desktop") is tracked in #1561.
 >
 > The post-merge v1 gate (`.github/workflows/update-v1-tag.yml`) runs only profiles with a
 > green run, so today it boots Just Perfection alone. SJC Gold and Stock Market remain
-> dispatchable by hand but stay out of the gate until their runs pass (#1512).
+> dispatchable by hand but stay out of the gate until their runs pass (tracker: #1519).
 
 ## Flow (`.github/workflows/extension-validation.yml`, manual only)
 
