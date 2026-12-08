@@ -58,7 +58,7 @@ the same on the composed candidate, so that scenario needs no
 
 Desktop defaults split differently from the common layer. The Dakota family
 (`dakota`, `utah`; `is_dakota_family_image()`) follows Dakota's desktop
-defaults, including its eleven default-enabled GNOME Shell extensions
+defaults, including its ten default-enabled GNOME Shell extensions
 (projectbluefin/utah#1252). In the smoke suite, `@dakota_family` selects those
 scenarios (the default-enabled half of `dakota_extensions.feature`), and
 `@bluefin_classic` skips scenarios that assert Bluefin-classic defaults, such as
