@@ -218,3 +218,119 @@ class TestGraphicalTarget:
         ]), patch.object(system_health_steps.time, "monotonic", side_effect=[0, 60]), \
              pytest.raises(AssertionError, match="waiting.service"):
             system_health_steps.graphical_target_is_active(None)
+
+
+class TestUupdSmokeCheck:
+    """#1557: Dakota uses Common's 4x/day uupd.timer; Utah uses daily 04:00."""
+
+    @staticmethod
+    def _run_feature_timer_command(tmp_path, os_release: str, is_active: str, calendar: str):
+        import os
+        import subprocess
+        from pathlib import Path
+        from parse import Parser
+
+        feature = Path(__file__).parents[2] / "tests/smoke/features/system_health.feature"
+        line = next(
+            raw
+            for raw in feature.read_text().splitlines()
+            if raw.lstrip().startswith("*") and "TimersCalendar" in raw
+        )
+        matched = Parser('Run command on VM: "{command}"').parse(line.split("*", 1)[1].strip())
+        assert matched, f"step text does not match Run command on VM: {line}"
+
+        os_release_file = tmp_path / "os-release"
+        os_release_file.write_text(os_release)
+        shim = tmp_path / "bin/systemctl"
+        shim.parent.mkdir()
+        shim.write_text(
+            "#!/bin/sh\n"
+            'case "$*" in\n'
+            f'  "is-active uupd.timer") printf "%s\\n" "{is_active}" ;;\n'
+            f'  "show uupd.timer -p TimersCalendar --value") printf "%s\\n" "{calendar}" ;;\n'
+            '  *) echo "unexpected systemctl args: $*" >&2; exit 2 ;;\n'
+            "esac\n"
+        )
+        shim.chmod(0o755)
+        env = dict(os.environ, PATH=f"{shim.parent}:{os.environ.get('PATH', '/usr/bin:/bin')}")
+        cmd = matched.named["command"].replace("/etc/os-release", str(os_release_file))
+        return subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, env=env)
+
+    def test_dakota_accepts_four_times_daily_schedule(self, tmp_path):
+        result = self._run_feature_timer_command(
+            tmp_path,
+            "IMAGE_ID=dakota\n",
+            "active",
+            "{ OnCalendar=*-*-* 00,06,12,18:00:00 ; next_elapse=Tue 2026-12-08 06:00:00 UTC }",
+        )
+        assert result.returncode == 0, result.stderr
+
+    def test_dakota_variant_suffix_accepts_four_times_daily_schedule(self, tmp_path):
+        result = self._run_feature_timer_command(
+            tmp_path,
+            "IMAGE_ID=dakota-nvidia\n",
+            "active",
+            "{ OnCalendar=*-*-* 00,06,12,18:00:00 ; next_elapse=Tue 2026-12-08 06:00:00 UTC }",
+        )
+        assert result.returncode == 0, result.stderr
+
+    def test_dakota_rejects_old_daily_0400_schedule_with_stderr_diagnostic(self, tmp_path):
+        result = self._run_feature_timer_command(
+            tmp_path,
+            "IMAGE_ID=dakota\n",
+            "active",
+            "{ OnCalendar=*-*-* 04:00:00 ; next_elapse=Tue 2026-12-08 04:00:00 UTC }",
+        )
+        assert result.returncode == 1
+        assert "cal=OnCalendar=*-*-*_04:00:00" in result.stderr
+        assert "want=OnCalendar=*-*-*_00,06,12,18:00:00" in result.stderr
+
+    def test_utah_keeps_daily_0400_schedule(self, tmp_path):
+        result = self._run_feature_timer_command(
+            tmp_path,
+            "IMAGE_ID=utah\n",
+            "active",
+            "{ OnCalendar=*-*-* 04:00:00 ; next_elapse=Tue 2026-12-08 04:00:00 UTC }",
+        )
+        assert result.returncode == 0, result.stderr
+
+    def test_inactive_timer_fails_with_stderr_diagnostic(self, tmp_path):
+        result = self._run_feature_timer_command(
+            tmp_path,
+            "IMAGE_ID=dakota\n",
+            "inactive",
+            "{ OnCalendar=*-*-* 00,06,12,18:00:00 ; next_elapse=n/a }",
+        )
+        assert result.returncode == 1
+        assert "active=inactive" in result.stderr
+
+    def test_non_bluefin_image_skips_timer_schedule_assertion(self, tmp_path):
+        result = self._run_feature_timer_command(
+            tmp_path,
+            "ID=org.gnome.os\n",
+            "inactive",
+            "",
+        )
+        assert result.returncode == 0, result.stderr
+
+    def test_step_passes_when_uupd_installed_and_timer_enabled(self):
+        with patch.object(
+            system_health_steps,
+            "_run_host",
+            side_effect=[("Usage: uupd", 0, ""), ("enabled", 0, "")],
+        ):
+            system_health_steps.uupd_auto_updater_is_installed_and_configured(None)
+
+    def test_step_skips_when_uupd_binary_missing(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        scenario = MagicMock()
+        ctx = SimpleNamespace(scenario=scenario)
+        with patch.object(
+            system_health_steps,
+            "_run_host",
+            return_value=("", 127, "bash: uupd: command not found"),
+        ):
+            system_health_steps.uupd_auto_updater_is_installed_and_configured(ctx)
+        scenario.skip.assert_called_once()

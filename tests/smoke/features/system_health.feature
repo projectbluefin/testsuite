@@ -69,10 +69,13 @@ Feature: System health smoke checks
   Scenario: tailscale is installed and daemon is running
     * tailscale is installed and daemon is running
 
+  # Dakota ships Common's uupd.timer since projectbluefin/dakota#2002, which
+  # fires four times a day (00,06,12,18:00, projectbluefin/testsuite#1557).
+  # Utah still installs upstream's daily 04:00 timer over Common's.
   @health @uupd @sla_10s @skip_common_composed
   Scenario: uupd auto-updater is installed and configured
     * uupd auto-updater is installed and configured
-    * Run command on VM: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) systemctl is-active --quiet uupd.timer && systemctl show uupd.timer -p TimersCalendar --value | grep -qF 'OnCalendar=*-*-* 04:00:00 ;' ;; esac"
+    * Run command on VM: ". /etc/os-release; set -f; case $IMAGE_ID in dakota*) want='OnCalendar=*-*-*_00,06,12,18:00:00' ;; utah) want='OnCalendar=*-*-*_04:00:00' ;; *) exit 0 ;; esac; active=$(systemctl is-active uupd.timer | paste -sd, - | tr ' ' '_'); cal=$(systemctl show uupd.timer -p TimersCalendar --value | grep -o 'OnCalendar=[^;]*' | sed 's/ *$//' | paste -sd, - | tr ' ' '_'); [ x$active = xactive ] && [ x$cal = x$want ] || { echo uupd.timer active=$active cal=$cal want=$want >&2; exit 1; }"
     * VM command return code is "0"
 
   @health @fastfetch @sla_10s
