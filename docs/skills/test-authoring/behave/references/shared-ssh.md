@@ -25,7 +25,8 @@ metadata:
 For Bluefin desktop-model assertions, keep SSH-only Flatpak checks in the
 `common` suite (remote configuration, bundled app IDs, `/usr/share/applications`
 scans). GUI Flatpak-management coverage (Bazaar, Flatseal, per-app permissions)
-belongs in the `software` suite.
+belongs in the `software` suite. Desktop-entry validation rules (sort the
+sample, validate Common's files by name): [desktop-entry-validation.md](desktop-entry-validation.md).
 
 When asserting Bluefin's bundled terminal app over SSH, accept either
 `org.gnome.Ptyxis` or `com.raggesilver.BlackBox`. Images may ship either app ID

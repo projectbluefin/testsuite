@@ -7,11 +7,21 @@ Feature: Bluefin common desktop entry validation
 
   # gnome-control-center's gnome-wifi-panel.desktop ships a Keywords[sr@latin]
   # translation with an empty keyword, which desktop-file-validate reports as
-  # an error on dakota:testing; the image ships GNOME's file unchanged.
-  # quarantine: projectbluefin/testsuite#1542 upstream sr@latin translation in gnome-wifi-panel.desktop fails desktop-file-validate
+  # an error on dakota:testing; the image ships GNOME's file unchanged. Sort
+  # the sample so two runs on the same image digest check the same files.
+  # quarantine: projectbluefin/testsuite#1564 upstream sr@latin translation in gnome-wifi-panel.desktop fails desktop-file-validate
   @quarantine
   Scenario: Sample of installed desktop files passes validation
-    * Run SSH command: "errors=$(find /usr/share/applications -name '*.desktop' | head -20 | xargs desktop-file-validate 2>&1 | grep -i '^[^:]*: error:'); [ -z "$errors" ] || { echo "$errors"; false; }"
+    * Run SSH command: "errors=$(find /usr/share/applications -name '*.desktop' | sort | head -20 | xargs desktop-file-validate 2>&1 | grep -i '^[^:]*: error:'); [ -z "$errors" ] || { echo "$errors"; false; }"
+    * SSH command return code is "0"
+
+  # The sample above is quarantined on an upstream GNOME translation bug, so it
+  # cannot catch a broken launcher that Common ships. Validate every desktop
+  # entry from projectbluefin/common's system_files/{shared,bluefin}/usr/share/
+  # applications by name, independent of the base image and of directory order.
+  # Add the file name here when Common adds a desktop entry.
+  Scenario: Every desktop entry Common ships passes validation
+    * Run SSH command: "files='/usr/share/applications/bluefin-help.desktop /usr/share/applications/discourse.desktop /usr/share/applications/documentation.desktop /usr/share/applications/noop.desktop /usr/share/applications/system-update.desktop /usr/share/applications/io.projectbluefin.Report.desktop /usr/share/applications/io.projectbluefin.chairlift.desktop'; missing=''; for f in $files; do [ -f "$f" ] || missing="$missing $f"; done; [ -z "$missing" ] || { echo "missing:$missing"; exit 1; }; errors=$(desktop-file-validate $files 2>&1 | grep -i '^[^:]*: error:'); [ -z "$errors" ] || { echo "$errors"; false; }"
     * SSH command return code is "0"
 
   Scenario: Bluefin-specific desktop entries are present
