@@ -827,3 +827,171 @@ class TestUjustReportMocks:
         assert result.returncode == 0
         assert "gist.github.com" in result.stdout
         assert "MOCK_GH_GIST_OK=1" in log.read_text()
+
+
+# ---------------------------------------------------------------------------
+# Bluefin GSettings wallpaper check (common_gsettings_defaults.feature)
+# ---------------------------------------------------------------------------
+
+
+def _wallpaper_ssh_command() -> str:
+    """Extract the Run SSH command string for the wallpaper scenario."""
+    import re  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    feature = (
+        Path(__file__).resolve().parents[1]
+        / "common"
+        / "features"
+        / "common_gsettings_defaults.feature"
+    )
+    lines = feature.read_text().splitlines()
+    for idx, line in enumerate(lines):
+        if "Scenario: The wallpaper is a Bluefin monthly wallpaper that exists on disk" in line:
+            for step_line in lines[idx + 1:]:
+                match = re.match(r'^\s*\*\s+Run SSH command:\s+"(.*)"$', step_line)
+                if match:
+                    return match.group(1)
+            break
+    raise AssertionError("Wallpaper scenario SSH command not found")
+
+
+def _run_wallpaper_check(tmp_path, *, image_id: str, picture_uri: str):
+    """Run the feature file's wallpaper shell command against a tmp_path root."""
+    import subprocess  # noqa: PLC0415
+
+    root = str(tmp_path.resolve())
+    etc_dir = tmp_path / "etc"
+    etc_dir.mkdir(parents=True, exist_ok=True)
+    (etc_dir / "os-release").write_text(f"IMAGE_ID={image_id}\n")
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    fake_gsettings = bin_dir / "gsettings"
+    fake_gsettings.write_text(f"#!/bin/sh\nprintf \"%s\\n\" \"'{picture_uri}'\"\n")
+    fake_gsettings.chmod(0o755)
+
+    cmd = _wallpaper_ssh_command()
+    # Relocate the three absolute system paths into tmp_path so the exact shell
+    # command from the feature file runs without root privileges.
+    for prefix in (
+        "/etc/os-release",
+        "/usr/share/backgrounds/bluefin",
+        "/var/lib/bluefin/backgrounds",
+    ):
+        cmd = cmd.replace(prefix, f"{root}{prefix}")
+
+    return subprocess.run(
+        ["bash", "-c", cmd],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+    )
+
+
+class TestCommonGsettingsWallpaper:
+    def test_command_has_no_escaped_double_quotes(self):
+        assert '\\"' not in _wallpaper_ssh_command()
+
+    @pytest.mark.parametrize("image_id,month", [("dakota", "12"), ("dakota-dx", "06")])
+    def test_accepts_dakota_monthly_symlink_to_existing_xml(self, tmp_path, image_id, month):
+        root = str(tmp_path.resolve())
+        xml = tmp_path / "usr/share/backgrounds/bluefin" / f"{month}-bluefin.xml"
+        xml.parent.mkdir(parents=True)
+        xml.write_text("<background/>\n")
+
+        link = tmp_path / "var/lib/bluefin/backgrounds/current-bluefin.xml"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(xml)
+
+        result = _run_wallpaper_check(
+            tmp_path,
+            image_id=image_id,
+            picture_uri=f"file://{root}/var/lib/bluefin/backgrounds/current-bluefin.xml",
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+
+    def test_accepts_utah_direct_monthly_xml(self, tmp_path):
+        root = str(tmp_path.resolve())
+        xml = tmp_path / "usr/share/backgrounds/bluefin/06-bluefin.xml"
+        xml.parent.mkdir(parents=True)
+        xml.write_text("<background/>\n")
+
+        result = _run_wallpaper_check(
+            tmp_path,
+            image_id="utah",
+            picture_uri=f"file://{root}/usr/share/backgrounds/bluefin/06-bluefin.xml",
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+
+    def test_rejects_missing_dakota_symlink(self, tmp_path):
+        root = str(tmp_path.resolve())
+        result = _run_wallpaper_check(
+            tmp_path,
+            image_id="dakota",
+            picture_uri=f"file://{root}/var/lib/bluefin/backgrounds/current-bluefin.xml",
+        )
+        assert result.returncode != 0
+
+    def test_rejects_dangling_dakota_symlink(self, tmp_path):
+        root = str(tmp_path.resolve())
+        link = tmp_path / "var/lib/bluefin/backgrounds/current-bluefin.xml"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(tmp_path / "usr/share/backgrounds/bluefin/12-bluefin.xml")
+
+        result = _run_wallpaper_check(
+            tmp_path,
+            image_id="dakota",
+            picture_uri=f"file://{root}/var/lib/bluefin/backgrounds/current-bluefin.xml",
+        )
+        assert result.returncode != 0
+
+    def test_rejects_empty_target_xml(self, tmp_path):
+        root = str(tmp_path.resolve())
+        xml = tmp_path / "usr/share/backgrounds/bluefin/12-bluefin.xml"
+        xml.parent.mkdir(parents=True)
+        xml.write_text("")
+
+        link = tmp_path / "var/lib/bluefin/backgrounds/current-bluefin.xml"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(xml)
+
+        result = _run_wallpaper_check(
+            tmp_path,
+            image_id="dakota",
+            picture_uri=f"file://{root}/var/lib/bluefin/backgrounds/current-bluefin.xml",
+        )
+        assert result.returncode != 0
+
+    def test_rejects_symlink_pointing_outside_bluefin_wallpapers(self, tmp_path):
+        root = str(tmp_path.resolve())
+        other = tmp_path / "usr/share/backgrounds/gnome/adwaita-l.xml"
+        other.parent.mkdir(parents=True)
+        other.write_text("<background/>\n")
+
+        link = tmp_path / "var/lib/bluefin/backgrounds/current-bluefin.xml"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(other)
+
+        result = _run_wallpaper_check(
+            tmp_path,
+            image_id="dakota",
+            picture_uri=f"file://{root}/var/lib/bluefin/backgrounds/current-bluefin.xml",
+        )
+        assert result.returncode != 0
+
+    def test_rejects_non_bluefin_wallpaper_uri(self, tmp_path):
+        result = _run_wallpaper_check(
+            tmp_path,
+            image_id="dakota",
+            picture_uri="file:///usr/share/backgrounds/gnome/adwaita-l.jxl",
+        )
+        assert result.returncode != 0
+
+    def test_skips_other_images(self, tmp_path):
+        result = _run_wallpaper_check(
+            tmp_path,
+            image_id="bluefin",
+            picture_uri="file:///usr/share/backgrounds/gnome/adwaita-l.jxl",
+        )
+        assert result.returncode == 0
