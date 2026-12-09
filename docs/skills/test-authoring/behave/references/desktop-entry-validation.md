@@ -19,7 +19,10 @@ sample for a reason Common cannot fix: GNOME's `gnome-wifi-panel.desktop` ships 
 
 - The base-image sample sorts before `head -20`, so the checked set is
   deterministic. Its `@quarantine` must cite an open tracker, never a closed
-  umbrella issue.
+  umbrella issue. Reference that tracker with `Refs #N` in the PR body: a
+  closing keyword would close the quarantine cause, and
+  `quarantine-followup.yml` would then open a lift issue before the upstream
+  fix landed.
 - A separate active scenario passes the names from projectbluefin/common's
   `system_files/{shared,bluefin}/usr/share/applications` to
   `desktop-file-validate`, so a broken Common launcher still fails while the
