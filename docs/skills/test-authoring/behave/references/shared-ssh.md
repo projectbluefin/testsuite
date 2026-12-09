@@ -195,3 +195,6 @@ A `case` with no matching arm exits 0, so a check that only adds to Dakota and
 Utah may leave the `*)` arm out. Keep these commands free of inner double
 quotes and backslashes (Quoting above shows what a `\"` does): write
 `test $(cmd) = value`, not `[ "$x" = … ]`.
+
+Example: Dakota's wallpaper `picture-uri` is a symlink (`projectbluefin/dakota#2028`),
+Utah's the file itself; accept both, then `readlink -f` and `test -s` the target.
