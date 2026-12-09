@@ -3,7 +3,8 @@
 The base-image sample used to hash from an unsorted ``find``, so two runs on the
 same image digest could validate different files. It is also quarantined on an
 upstream GNOME translation bug, so a second scenario validates the launchers
-Common ships by name and keeps that coverage running.
+Common ships by name and keeps that coverage running. That scenario requires
+only the entries each image ships: Dakota and Utah drop three Bluefin launchers.
 """
 
 from __future__ import annotations
@@ -29,6 +30,14 @@ COMMON_FILES = (
     "system-update.desktop",
     "io.projectbluefin.Report.desktop",
     "io.projectbluefin.chairlift.desktop",
+)
+
+# Dakota (elements/bluefin/common.bst) and Utah (scripts/configure-services.sh)
+# drop the System Update, Community and Documentation launchers because
+# Control Center duplicates them.
+SHORT_FILES = tuple(
+    name for name in COMMON_FILES
+    if name not in {"discourse.desktop", "documentation.desktop", "system-update.desktop"}
 )
 
 BROKEN_VALIDATOR = """\
@@ -70,8 +79,11 @@ def _run(
     validator: str,
     files: tuple[str, ...] = ("broken.desktop",),
     contents: dict[str, str] | None = None,
+    image_id: str = "bluefin",
 ) -> subprocess.CompletedProcess:
     """Run a scenario's shell command with a fake ``desktop-file-validate``."""
+    os_release = root / "os-release"
+    os_release.write_text(f"ID={image_id}\nIMAGE_ID={image_id}\n")
     apps = root / "applications"
     apps.mkdir()
     for name in files:
@@ -84,7 +96,11 @@ def _run(
         os.environ,
         PATH=f"{shim.parent}:{os.environ.get('PATH', '/usr/bin:/bin')}",
     )
-    command = _command(scenario).replace("/usr/share/applications", str(apps))
+    command = (
+        _command(scenario)
+        .replace("/usr/share/applications", str(apps))
+        .replace("/etc/os-release", str(os_release))
+    )
     return subprocess.run(["bash", "-c", command], capture_output=True, text=True, env=env)
 
 
@@ -119,8 +135,13 @@ def test_sample_validates_the_same_sorted_files_on_every_run(tmp_path):
     assert validated == sorted(names)[:20]
 
 
-def test_common_entries_pass_when_clean(tmp_path):
-    result = _run(tmp_path, COMMON, "exit 0", files=COMMON_FILES)
+@pytest.mark.parametrize(
+    "image_id, files",
+    [("bluefin", COMMON_FILES), ("dakota", SHORT_FILES), ("utah", SHORT_FILES)],
+    ids=["bluefin", "dakota", "utah"],
+)
+def test_common_entries_pass_when_clean(image_id, files, tmp_path):
+    result = _run(tmp_path, COMMON, "exit 0", files=files, image_id=image_id)
     assert result.returncode == 0, result.stdout + result.stderr
 
 
@@ -136,11 +157,32 @@ def test_common_entries_fail_and_name_a_broken_launcher(tmp_path):
     assert "discourse.desktop: error: broken desktop entry" in result.stdout
 
 
-def test_common_entries_fail_when_one_is_missing(tmp_path):
-    files = tuple(name for name in COMMON_FILES if name != "io.projectbluefin.chairlift.desktop")
-    result = _run(tmp_path, COMMON, "exit 0", files=files)
+@pytest.mark.parametrize(
+    "image_id, files",
+    [
+        ("bluefin", tuple(n for n in COMMON_FILES if n != "io.projectbluefin.chairlift.desktop")),
+        ("dakota", tuple(n for n in SHORT_FILES if n != "io.projectbluefin.chairlift.desktop")),
+        ("utah", tuple(n for n in SHORT_FILES if n != "io.projectbluefin.chairlift.desktop")),
+    ],
+    ids=["bluefin", "dakota", "utah"],
+)
+def test_common_entries_fail_when_a_shipped_entry_is_missing(image_id, files, tmp_path):
+    result = _run(tmp_path, COMMON, "exit 0", files=files, image_id=image_id)
     assert result.returncode != 0
     assert "io.projectbluefin.chairlift.desktop" in result.stdout
+
+
+def test_common_entries_fail_when_a_trimmed_entry_is_broken(tmp_path):
+    result = _run(
+        tmp_path,
+        COMMON,
+        BROKEN_VALIDATOR,
+        files=SHORT_FILES,
+        contents={"bluefin-help.desktop": "BROKEN\n"},
+        image_id="dakota",
+    )
+    assert result.returncode != 0
+    assert "bluefin-help.desktop: error: broken desktop entry" in result.stdout
 
 
 def test_common_entries_ignore_a_broken_base_image_file(tmp_path):

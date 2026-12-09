@@ -23,7 +23,11 @@ sample for a reason Common cannot fix: GNOME's `gnome-wifi-panel.desktop` ships 
 - A separate active scenario passes the names from projectbluefin/common's
   `system_files/{shared,bluefin}/usr/share/applications` to
   `desktop-file-validate`, so a broken Common launcher still fails while the
-  sample is quarantined. Add the file name there when Common adds an entry.
+  sample is quarantined. Every entry the booted image should ship must exist;
+  Dakota and Utah drop the System Update, Community and Documentation launchers
+  (`elements/bluefin/common.bst`, `scripts/configure-services.sh`), so their
+  expected set is shorter. Add the file name to the expected list when Common
+  adds an entry.
 
 Report errors with the file name (`grep -i '^[^:]*: error:'`), never a bare
 count: a red run must say which launcher is broken.

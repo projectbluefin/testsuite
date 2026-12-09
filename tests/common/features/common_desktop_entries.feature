@@ -19,9 +19,13 @@ Feature: Bluefin common desktop entry validation
   # cannot catch a broken launcher that Common ships. Validate every desktop
   # entry from projectbluefin/common's system_files/{shared,bluefin}/usr/share/
   # applications by name, independent of the base image and of directory order.
-  # Add the file name here when Common adds a desktop entry.
+  # Dakota and Utah drop the System Update, Community and Documentation
+  # launchers that duplicate Control Center (projectbluefin/dakota
+  # elements/bluefin/common.bst, projectbluefin/utah configure-services.sh), so
+  # require exactly the set the booted image is meant to ship. Add the file name
+  # to the expected list when Common adds a desktop entry.
   Scenario: Every desktop entry Common ships passes validation
-    * Run SSH command: "files='/usr/share/applications/bluefin-help.desktop /usr/share/applications/discourse.desktop /usr/share/applications/documentation.desktop /usr/share/applications/noop.desktop /usr/share/applications/system-update.desktop /usr/share/applications/io.projectbluefin.Report.desktop /usr/share/applications/io.projectbluefin.chairlift.desktop'; missing=''; for f in $files; do [ -f "$f" ] || missing="$missing $f"; done; [ -z "$missing" ] || { echo "missing:$missing"; exit 1; }; errors=$(desktop-file-validate $files 2>&1 | grep -i '^[^:]*: error:'); [ -z "$errors" ] || { echo "$errors"; false; }"
+    * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) set -- bluefin-help.desktop noop.desktop io.projectbluefin.Report.desktop io.projectbluefin.chairlift.desktop ;; *) set -- bluefin-help.desktop discourse.desktop documentation.desktop noop.desktop system-update.desktop io.projectbluefin.Report.desktop io.projectbluefin.chairlift.desktop ;; esac; rc=0; for name do f=/usr/share/applications/$name; if [ ! -f $f ]; then echo missing:$f; rc=1; continue; fi; desktop-file-validate $f 2>&1 | grep -i '^[^:]*: error:' && rc=1; done; exit $rc"
     * SSH command return code is "0"
 
   Scenario: Bluefin-specific desktop entries are present
