@@ -60,8 +60,12 @@ Feature: Bluefin GSettings defaults
     * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) gsettings get org.gtk.Settings.FileChooser sort-directories-first ;; *) echo other-image ;; esac"
     * SSH command output stripped is "true" or "other-image"
 
+  # Dakota points picture-uri at /var/lib/bluefin/backgrounds/current-bluefin.xml
+  # (maintained by bluefin-wallpaper-month.service since projectbluefin/dakota#2028);
+  # Utah uses the direct /usr/share/backgrounds/bluefin/NN-bluefin.xml URI.
+  # Either URI must resolve via readlink -f to a non-empty Bluefin monthly XML file.
   Scenario: The wallpaper is a Bluefin monthly wallpaper that exists on disk
-    * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) u=$(gsettings get org.gnome.desktop.background picture-uri | tr -d '\047'); case $u in file:///usr/share/backgrounds/bluefin/[0-9][0-9]-bluefin.xml) test -s ${u#file://} ;; *) false ;; esac ;; *) true ;; esac"
+    * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) u=$(gsettings get org.gnome.desktop.background picture-uri | tr -d '\047'); case $u in file:///usr/share/backgrounds/bluefin/[0-9][0-9]-bluefin.xml|file:///var/lib/bluefin/backgrounds/current-bluefin.xml) p=$(readlink -f ${u#file://}); echo picture-uri=$u target=$p; case $p in /usr/share/backgrounds/bluefin/[0-9][0-9]-bluefin.xml) test -s $p ;; *) false ;; esac ;; *) echo picture-uri=$u; false ;; esac ;; *) true ;; esac"
     * SSH command return code is "0"
 
   Scenario: Dock favourites and search providers
