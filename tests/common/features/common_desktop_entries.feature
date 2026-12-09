@@ -8,10 +8,18 @@ Feature: Bluefin common desktop entry validation
   # gnome-control-center's gnome-wifi-panel.desktop ships a Keywords[sr@latin]
   # translation with an empty keyword, which desktop-file-validate reports as
   # an error on dakota:testing; the image ships GNOME's file unchanged.
-  # quarantine: projectbluefin/testsuite#1542 upstream sr@latin translation in gnome-wifi-panel.desktop fails desktop-file-validate
+  # quarantine: projectbluefin/testsuite#1564 upstream sr@latin translation in gnome-wifi-panel.desktop fails desktop-file-validate
   @quarantine
   Scenario: Sample of installed desktop files passes validation
-    * Run SSH command: "errors=$(find /usr/share/applications -name '*.desktop' | head -20 | xargs desktop-file-validate 2>&1 | grep -i '^[^:]*: error:'); [ -z "$errors" ] || { echo "$errors"; false; }"
+    * Run SSH command: "errors=$(find /usr/share/applications -name '*.desktop' | sort | head -20 | xargs desktop-file-validate 2>&1 | grep -i '^[^:]*: error:'); [ -z "$errors" ] || { echo "$errors"; false; }"
+    * SSH command return code is "0"
+
+  # Not quarantined: validates the launchers projectbluefin/common ships, so a
+  # broken Common launcher fails even while the base-image sample above is
+  # quarantined. Files absent from a given image variant are skipped, but at
+  # least one must be present.
+  Scenario: Launchers shipped by Common pass validation
+    * Run SSH command: "found=0; bad=0; for n in bluefin-help discourse documentation noop system-update io.projectbluefin.Report io.projectbluefin.chairlift; do f=/usr/share/applications/$n.desktop; [ -f $f ] || continue; found=$((found+1)); desktop-file-validate $f 2>&1 | grep -i '^[^:]*: error:' && bad=1; done; [ $found -ge 1 ] && [ $bad = 0 ]"
     * SSH command return code is "0"
 
   Scenario: Bluefin-specific desktop entries are present
