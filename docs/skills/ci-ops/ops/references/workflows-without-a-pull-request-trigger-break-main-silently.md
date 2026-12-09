@@ -138,13 +138,14 @@ step runs only for a cancelled run and opens an alert only when no newer `push` 
 `schedule` run of that workflow has started on `main`; the runner-build workflows
 do not cancel, so that step is skipped for them and their behaviour is unchanged.
 
-Both the lookup (`projectbluefin/actions/actions/find-alert-issue@v1`, which also
-requires creator `github-actions[bot]` so an outsider issue with the same title
-cannot shadow or block the alert) and the create step (`WORKFLOW_NAME` via `env:`)
-build `[CI] <workflow name> failed on main` from `github.event.workflow_run.name`,
-so the runner builds and the publish workflow never share or close each other's
-alert. If you rename any of these workflows' `name:`, update the `workflows:` list
-in `ci-alert.yml` in the same PR, or the alert stops firing.
+Both the lookup (`projectbluefin/actions/actions/find-alert-issue`, SHA-pinned to
+`v1`, which also requires creator `github-actions[bot]` so an outsider issue with
+the same title cannot shadow or block the alert) and the create step
+(`WORKFLOW_NAME` via `env:`) build `[CI] <workflow name> failed on main` from
+`github.event.workflow_run.name`, so the runner builds and the publish workflow
+never share or close each other's alert. If you rename any of these workflows'
+`name:`, update the `workflows:` list in `ci-alert.yml` in the same PR, or the
+alert stops firing.
 
 ## Status
 

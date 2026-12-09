@@ -16,6 +16,7 @@ rules:
       # keeps them current; the mismatch is expected and harmless.
       # If you move one of these lines, update its line number here.
       - action.yml:145
+      - ci-alert.yml:87
       - e2e.yml:364
       - extension-validation.yml:65
       - first-login-probe.yml:71
