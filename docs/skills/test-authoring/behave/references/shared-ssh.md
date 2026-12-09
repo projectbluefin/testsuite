@@ -183,6 +183,18 @@ left waiting for a password).
 
 ## Branching on the image variant in `common`
 
-`common` has no tag for "Utah only", and `@bluefin` runs on both Dakota and Utah. When the right value differs by image, branch inside the command on `IMAGE_ID` from `/etc/os-release` and assert the return code: `. /etc/os-release; case $IMAGE_ID in dakota*) … ;; utah) … ;; *) <old check> ;; esac`. Dakota writes `IMAGE_ID=dakota` (or `dakota-<flavor>`); Utah writes `IMAGE_ID=utah` on every flavor. Do not use `ID`: on Utah it is the base system's. Keep a `*)` arm with the old check, because other images (for example `bluefin:lts-testing` in `projectbluefin/common`) run this suite too. A `case` with no matching arm exits 0, so a check that only adds to Dakota and Utah may leave the `*)` arm out. Keep these commands free of inner double quotes and backslashes (Quoting above shows what a `\"` does): write `test $(cmd) = value`, not `[ "$x" = … ]`.
+`common` has no tag for "Utah only", and `@bluefin` runs on both Dakota and
+Utah. When the right value differs by image, branch inside the command on
+`IMAGE_ID` from `/etc/os-release` and assert the return code:
+`. /etc/os-release; case $IMAGE_ID in dakota*) … ;; utah) … ;; *) <old check> ;; esac`.
+Dakota writes `IMAGE_ID=dakota` (or `dakota-<flavor>`); Utah writes
+`IMAGE_ID=utah` on every flavor. Do not use `ID`: on Utah it is the base
+system's. Keep a `*)` arm with the old check, because other images (for
+example `bluefin:lts-testing` in `projectbluefin/common`) run this suite too.
+A `case` with no matching arm exits 0, so a check that only adds to Dakota and
+Utah may leave the `*)` arm out. Keep these commands free of inner double
+quotes and backslashes (Quoting above shows what a `\"` does): write
+`test $(cmd) = value`, not `[ "$x" = … ]`.
 
-For Bluefin monthly wallpaper checks, Dakota points `org.gnome.desktop.background` `picture-uri` (and `picture-uri-dark`) at `/var/lib/bluefin/backgrounds/current-bluefin.xml` (a symlink maintained by `bluefin-wallpaper-month.service` since `projectbluefin/dakota#2028`), whereas Utah sets `/usr/share/backgrounds/bluefin/[0-9][0-9]-bluefin.xml` directly. Accept either URI shape and resolve it with `readlink -f` to verify the target is a non-empty `/usr/share/backgrounds/bluefin/[0-9][0-9]-bluefin.xml` file.
+Example: Dakota's wallpaper `picture-uri` is a symlink (`projectbluefin/dakota#2028`),
+Utah's the file itself; accept both, then `readlink -f` and `test -s` the target.
