@@ -7,11 +7,25 @@ Feature: Bluefin common desktop entry validation
 
   # gnome-control-center's gnome-wifi-panel.desktop ships a Keywords[sr@latin]
   # translation with an empty keyword, which desktop-file-validate reports as
-  # an error on dakota:testing; the image ships GNOME's file unchanged.
-  # quarantine: projectbluefin/testsuite#1542 upstream sr@latin translation in gnome-wifi-panel.desktop fails desktop-file-validate
+  # an error on dakota:testing; the image ships GNOME's file unchanged. Sort
+  # the sample so two runs on the same image digest check the same files.
+  # quarantine: projectbluefin/testsuite#1564 upstream sr@latin translation in gnome-wifi-panel.desktop fails desktop-file-validate
   @quarantine
   Scenario: Sample of installed desktop files passes validation
-    * Run SSH command: "errors=$(find /usr/share/applications -name '*.desktop' | head -20 | xargs desktop-file-validate 2>&1 | grep -i '^[^:]*: error:'); [ -z "$errors" ] || { echo "$errors"; false; }"
+    * Run SSH command: "errors=$(find /usr/share/applications -name '*.desktop' | sort | head -20 | xargs desktop-file-validate 2>&1 | grep -i '^[^:]*: error:'); [ -z "$errors" ] || { echo "$errors"; false; }"
+    * SSH command return code is "0"
+
+  # The sample above is quarantined on an upstream GNOME translation bug, so it
+  # cannot catch a broken launcher that Common ships. Validate every desktop
+  # entry from projectbluefin/common's system_files/{shared,bluefin}/usr/share/
+  # applications by name, independent of the base image and of directory order.
+  # Dakota and Utah drop the System Update, Community and Documentation
+  # launchers that duplicate Control Center (projectbluefin/dakota
+  # elements/bluefin/common.bst, projectbluefin/utah configure-services.sh), so
+  # require exactly the set the booted image is meant to ship. Add the file name
+  # to the expected list when Common adds a desktop entry.
+  Scenario: Every desktop entry Common ships passes validation
+    * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) set -- bluefin-help.desktop noop.desktop io.projectbluefin.Report.desktop io.projectbluefin.chairlift.desktop ;; *) set -- bluefin-help.desktop discourse.desktop documentation.desktop noop.desktop system-update.desktop io.projectbluefin.Report.desktop io.projectbluefin.chairlift.desktop ;; esac; rc=0; for name do f=/usr/share/applications/$name; if [ ! -f $f ]; then echo missing:$f; rc=1; continue; fi; desktop-file-validate $f 2>&1 | grep -i '^[^:]*: error:' && rc=1; done; exit $rc"
     * SSH command return code is "0"
 
   Scenario: Bluefin-specific desktop entries are present
