@@ -131,6 +131,10 @@ WSL_DIAGNOSTICS = (
     # journalctl fails only when no pattern matches, so pass both.
     "echo '== Control Center user journal (run-p*/run-u* units, tail)'; "
     "journalctl --user --no-pager -u 'run-p*' -u 'run-u*' -n 120 2>&1; "
+    # nsl runs each machine as a user unit (nsl-<uid>-vm-<id>.service) and
+    # its readiness errors say to read that unit's journal, so save it.
+    "echo '== nsl VM unit journal (nsl-* units, tail)'; "
+    "journalctl --user --no-pager -u 'nsl-*' -n 200 2>&1; "
     "echo '== nsl per-machine logs'; "
     'for f in "$HOME"/.local/share/nsl/*.log "$HOME"/.local/share/nsl/*/*.log '
     '"$HOME"/.local/state/nsl/*.log "$HOME"/.local/state/nsl/*/*.log; do '

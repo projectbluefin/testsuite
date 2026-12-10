@@ -670,6 +670,8 @@ def test_wsl_diagnostics_capture_control_center_journal_and_nsl_processes():
     assert 'pgrep -a -u "$(id -u)" nsl' in text
     assert "nsl per-machine logs" in text
     assert text.index("pgrep -a") < text.index("nsl doctor")
+    assert "journalctl --user --no-pager -u 'nsl-*'" in text
+    assert text.index("-u 'nsl-*'") < text.index("nsl doctor")
 
 
 def test_wsl_evidence_saves_diagnostics_artifact(monkeypatch, tmp_path):
