@@ -3,8 +3,8 @@
 The base-image sample used to hash from an unsorted ``find``, so two runs on the
 same image digest could validate different files. It is also quarantined on an
 upstream GNOME translation bug, so a second scenario validates the launchers
-Common ships by name and keeps that coverage running. That scenario requires
-only the entries each image ships: Dakota and Utah drop three Bluefin launchers.
+Common ships by name and keeps that coverage running. Since
+projectbluefin/common#1858 every image ships the same four launchers.
 """
 
 from __future__ import annotations
@@ -24,21 +24,14 @@ COMMON = "Every desktop entry Common ships passes validation"
 
 COMMON_FILES = (
     "bluefin-help.desktop",
-    "discourse.desktop",
-    "documentation.desktop",
     "noop.desktop",
-    "system-update.desktop",
     "io.projectbluefin.Report.desktop",
     "io.projectbluefin.chairlift.desktop",
 )
 
-# Dakota (elements/bluefin/common.bst) and Utah (scripts/configure-services.sh)
-# drop the System Update, Community and Documentation launchers because
-# Control Center duplicates them.
-SHORT_FILES = tuple(
-    name for name in COMMON_FILES
-    if name not in {"discourse.desktop", "documentation.desktop", "system-update.desktop"}
-)
+# Launchers Common deleted in projectbluefin/common#1858. A stale image may
+# still carry them; the scenario must neither require nor validate them.
+DELETED_FILES = ("discourse.desktop", "documentation.desktop", "system-update.desktop")
 
 BROKEN_VALIDATOR = """\
 rc=0
@@ -135,13 +128,20 @@ def test_sample_validates_the_same_sorted_files_on_every_run(tmp_path):
     assert validated == sorted(names)[:20]
 
 
-@pytest.mark.parametrize(
-    "image_id, files",
-    [("bluefin", COMMON_FILES), ("dakota", SHORT_FILES), ("utah", SHORT_FILES)],
-    ids=["bluefin", "dakota", "utah"],
-)
-def test_common_entries_pass_when_clean(image_id, files, tmp_path):
-    result = _run(tmp_path, COMMON, "exit 0", files=files, image_id=image_id)
+@pytest.mark.parametrize("image_id", ["bluefin", "dakota", "utah"])
+def test_common_entries_pass_when_clean(image_id, tmp_path):
+    result = _run(tmp_path, COMMON, "exit 0", files=COMMON_FILES, image_id=image_id)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_common_entries_ignore_the_deleted_launchers(tmp_path):
+    result = _run(
+        tmp_path,
+        COMMON,
+        BROKEN_VALIDATOR,
+        files=COMMON_FILES + DELETED_FILES,
+        contents={name: "BROKEN\n" for name in DELETED_FILES},
+    )
     assert result.returncode == 0, result.stdout + result.stderr
 
 
@@ -151,22 +151,15 @@ def test_common_entries_fail_and_name_a_broken_launcher(tmp_path):
         COMMON,
         BROKEN_VALIDATOR,
         files=COMMON_FILES,
-        contents={"discourse.desktop": "BROKEN\n"},
+        contents={"noop.desktop": "BROKEN\n"},
     )
     assert result.returncode != 0
-    assert "discourse.desktop: error: broken desktop entry" in result.stdout
+    assert "noop.desktop: error: broken desktop entry" in result.stdout
 
 
-@pytest.mark.parametrize(
-    "image_id, files",
-    [
-        ("bluefin", tuple(n for n in COMMON_FILES if n != "io.projectbluefin.chairlift.desktop")),
-        ("dakota", tuple(n for n in SHORT_FILES if n != "io.projectbluefin.chairlift.desktop")),
-        ("utah", tuple(n for n in SHORT_FILES if n != "io.projectbluefin.chairlift.desktop")),
-    ],
-    ids=["bluefin", "dakota", "utah"],
-)
-def test_common_entries_fail_when_a_shipped_entry_is_missing(image_id, files, tmp_path):
+@pytest.mark.parametrize("image_id", ["bluefin", "dakota", "utah"])
+def test_common_entries_fail_when_a_shipped_entry_is_missing(image_id, tmp_path):
+    files = tuple(n for n in COMMON_FILES if n != "io.projectbluefin.chairlift.desktop")
     result = _run(tmp_path, COMMON, "exit 0", files=files, image_id=image_id)
     assert result.returncode != 0
     assert "io.projectbluefin.chairlift.desktop" in result.stdout
@@ -177,7 +170,7 @@ def test_common_entries_fail_when_a_trimmed_entry_is_broken(tmp_path):
         tmp_path,
         COMMON,
         BROKEN_VALIDATOR,
-        files=SHORT_FILES,
+        files=COMMON_FILES,
         contents={"bluefin-help.desktop": "BROKEN\n"},
         image_id="dakota",
     )
