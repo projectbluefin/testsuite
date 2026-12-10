@@ -37,7 +37,7 @@ cat docs/qa-review.md                  # current coverage baseline
 - [ ] PR description includes Evidence section (what ran, what passed)
 
 ### Commit hygiene
-- [ ] AI-authored commits have exactly ONE `Assisted-by:` trailer, ZERO `Co-authored-by:`
+- [ ] No `Co-authored-by:` trailer names an AI tool (an `Assisted-by:` line is optional, never required; do not hold a PR for a missing one)
 - [ ] Branch name follows `feat/<area>/`, `fix/<area>/`, `docs/<area>/` convention
 
 ## Merge Process

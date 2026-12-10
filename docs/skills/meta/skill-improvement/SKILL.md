@@ -112,10 +112,7 @@ git add tests/smoke/features/steps/gnome_files_steps.py docs/skills/test-authori
 git commit -m "feat(smoke): add Nautilus sidebar navigation steps
 
 Update gnome.md: document GNOME 50 sidebar item role change
-(list item → button) and URI fallback pattern for AT-SPI action failures.
-
-Assisted-by: Claude Sonnet 4.6 via GitHub Copilot
-Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+(list item → button) and URI fallback pattern for AT-SPI action failures."
 ```
 
 Nothing in CI will catch a missing skill update — reviewers will. Reviewers enforce this gate before enqueuing for any PR that introduces or alters a pattern, workaround, or contract (pure refactoring, helper deduplication, and added coverage without new conventions are exempt). The path mapping above is the full contract.
