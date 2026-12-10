@@ -104,6 +104,7 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (".github/workflows/docs-validate.yml", ()),
     (".github/workflows/publish-to-pages.yml", ()),
     (".github/workflows/update-v1-tag.yml", ()),
+    (".github/workflows/ci-alert.yml", ()),
     ("scripts/validate_docs.py", ()),
     ("scripts/generate_skill_index.py", ()),
     ("scripts/update_coverage_snapshot.py", ()),

@@ -37,6 +37,7 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "vm_validation_plan.py"
         ".github/zizmor.yml",
         ".github/workflows/unit-tests.yml",
         ".github/workflows/update-v1-tag.yml",
+        ".github/workflows/ci-alert.yml",
         "scripts/validate_docs.py",
         "scripts/v1_gate.py",
         "scripts/v1_gate_compare.py",
