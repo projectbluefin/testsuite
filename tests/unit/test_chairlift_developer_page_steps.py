@@ -204,12 +204,11 @@ def test_assert_docker_enable_proves_the_prompt_and_the_journal(monkeypatch):
     dispatches = [
         {"action": "docker-enable", "would_run": ["pkexec", base.HELPER, "docker-enable"], "suppressed": "no"},
         {"action": "docker-enable", "outcome": "succeeded", "exit_code": 0, "executed": [["systemctl", "start"]]},
-        {"action": "dx-enable", "outcome": "succeeded"},
     ]
     monkeypatch.setattr(base, "read_journal", lambda context: dispatches)
     monkeypatch.setattr(base, "agent_prompts", lambda context: 2)
     monkeypatch.setattr(base, "run_ssh", lambda *a, **kw: (
-        "==== AUTHENTICATING FOR io.projectbluefin.chairlift.ublue.dx-enable ====", 0))
+        "==== AUTHENTICATING FOR io.projectbluefin.chairlift.ublue.docker-enable ====", 0))
     context = _context()
     context.chairlift_docker_flips = [{"action": "docker-enable", "prompts_before": 1, "started": 0}]
     context.chairlift_developer_was_off = True
@@ -222,16 +221,49 @@ def test_assert_docker_enable_proves_the_absolute_pkexec_path(monkeypatch):
     dispatches = [
         {"action": "docker-enable", "would_run": ["/usr/bin/pkexec", base.HELPER, "docker-enable"], "suppressed": "no"},
         {"action": "docker-enable", "outcome": "succeeded", "exit_code": 0, "executed": [["systemctl", "start"]]},
+    ]
+    monkeypatch.setattr(base, "read_journal", lambda context: dispatches)
+    monkeypatch.setattr(base, "agent_prompts", lambda context: 2)
+    monkeypatch.setattr(base, "run_ssh", lambda *a, **kw: (
+        "==== AUTHENTICATING FOR io.projectbluefin.chairlift.ublue.docker-enable ====", 0))
+    context = _context()
+    context.chairlift_docker_flips = [{"action": "docker-enable", "prompts_before": 1, "started": 0}]
+    context.chairlift_developer_was_off = True
+    m._assert_docker_action(context, "docker-enable", 0, "enable")
+
+
+def test_assert_docker_enable_rejects_a_developer_mode_promotion(monkeypatch):
+    dispatches = [
+        {"action": "docker-enable", "would_run": ["pkexec", base.HELPER, "docker-enable"], "suppressed": "no"},
+        {"action": "docker-enable", "outcome": "succeeded", "exit_code": 0, "executed": [["systemctl", "start"]]},
         {"action": "dx-enable", "outcome": "succeeded"},
     ]
     monkeypatch.setattr(base, "read_journal", lambda context: dispatches)
     monkeypatch.setattr(base, "agent_prompts", lambda context: 2)
     monkeypatch.setattr(base, "run_ssh", lambda *a, **kw: (
-        "==== AUTHENTICATING FOR io.projectbluefin.chairlift.ublue.dx-enable ====", 0))
+        "==== AUTHENTICATING FOR io.projectbluefin.chairlift.ublue.docker-enable ====", 0))
     context = _context()
     context.chairlift_docker_flips = [{"action": "docker-enable", "prompts_before": 1, "started": 0}]
     context.chairlift_developer_was_off = True
-    m._assert_docker_action(context, "docker-enable", 0, "enable")
+    with pytest.raises(AssertionError, match="must not turn on Developer Mode"):
+        m._assert_docker_action(context, "docker-enable", 0, "enable")
+
+
+def test_assert_docker_enable_rejects_a_developer_mode_only_prompt(monkeypatch):
+    dispatches = [
+        {"action": "docker-enable", "would_run": ["pkexec", base.HELPER, "docker-enable"], "suppressed": "no"},
+        {"action": "docker-enable", "outcome": "succeeded", "exit_code": 0, "executed": [["systemctl", "start"]]},
+    ]
+    monkeypatch.setattr(base, "read_journal", lambda context: dispatches)
+    monkeypatch.setattr(base, "agent_prompts", lambda context: 2)
+    monkeypatch.setattr(base, "run_ssh", lambda *a, **kw: (
+        "==== AUTHENTICATING FOR io.projectbluefin.chairlift.ublue.dx-enable ====", 0))
+    monkeypatch.setattr(base, "auth_evidence", lambda context: "evidence")
+    context = _context()
+    context.chairlift_docker_flips = [{"action": "docker-enable", "prompts_before": 1, "started": 0}]
+    context.chairlift_developer_was_off = True
+    with pytest.raises(AssertionError, match="not the one for Docker"):
+        m._assert_docker_action(context, "docker-enable", 0, "enable")
 
 
 def test_assert_docker_enable_rejects_a_failed_outcome(monkeypatch):
@@ -272,7 +304,7 @@ def test_assert_docker_enable_rejects_an_answer_from_another_action(monkeypatch)
     monkeypatch.setattr(base, "auth_evidence", lambda context: "evidence")
     context = _context()
     context.chairlift_docker_flips = [{"action": "docker-enable", "prompts_before": 1, "started": 0}]
-    with pytest.raises(AssertionError, match="not one for Docker"):
+    with pytest.raises(AssertionError, match="not the one for Docker"):
         m._assert_docker_action(context, "docker-enable", 0, "enable")
 
 
