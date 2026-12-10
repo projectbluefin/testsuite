@@ -151,12 +151,7 @@ files there. Never write to `ublue-os/*` or any KDE property at all.
 - [ ] A matching skill file in `docs/skills/` is updated in the same PR if you changed `tests/**`, `.github/workflows/**`, `.github/actions/**`, or `scripts/**` AND the change introduces or alters a pattern, workaround, or contract (pure refactoring, helper deduplication, and added coverage without new conventions are exempt). If no existing skill file covers the area, update the closest matching skill or create one under `docs/skills/<area>/SKILL.md`.
 - [ ] If this PR adds, removes or retags scenarios, do **not** regenerate the suite-map coverage snapshot or edit the recount line in `docs/qa-review.md`. Both are refreshed in a separate PR that changes nothing else: run `python3 scripts/update_coverage_snapshot.py` and copy its totals into that recount line. **Never hand-edit the count numbers.** Only hand-edit per-suite Notes prose in the script's `SUITE_NOTES`.
 - [ ] PR title follows Conventional Commits (`feat`, `fix`, `docs`, `ci`, `refactor`, `test`, `build`, `chore`).
-- [ ] Every AI-authored commit includes both attribution trailers:
-
-```text
-Assisted-by: <Model> via <runtime>
-Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
-```
+- [ ] No commit carries a `Co-authored-by:` trailer that names an AI tool. An `Assisted-by: <Model> via <runtime>` line is optional and never required. Hive-authored commits carry no AI-credit trailer; the PR body's `— hive:` line names the agent and model.
 
 ## Human decision gates
 
