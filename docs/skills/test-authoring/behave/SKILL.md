@@ -129,16 +129,16 @@ If a recipe is gated by `gum choose`, `pkexec`, or package-install side effects,
 prefer a non-interactive entry point in the recipe itself. Where the image has
 not shipped one yet, land the coverage behind a `@requires_*` skip tag so it
 activates when the contract lands, instead of leaving the scenario `@pending`
-forever. `ujust toggle-updates` flips `uupd.timer` or
-`rpm-ostreed-automatic.timer` (not `ublue-update.timer`) and is covered via its
-non-interactive `ACTION=enable|disable|cancel` argument (see the reference
-below).
+forever. `projectbluefin/common#1753` removed `toggle-updates` and
+`powerwash` (ChairLift owns both actions now), so the guarded
+`@requires_toggle_action` scenario in `common_ujust.feature` skips on images
+built after that change; keep the guard for older images.
 
 Two recipes are worked out in detail in
 [`references/ujust-noninteractive.md`](references/ujust-noninteractive.md):
-`toggle-updates` gained a non-interactive `ACTION` entry point in
-`projectbluefin/common` and is covered by a `@requires_toggle_action` scenario
-(`projectbluefin/testsuite#499`), while `toggle-devmode` still has none and is
+`toggle-updates` had a non-interactive `ACTION` entry point until
+`projectbluefin/common#1753` removed the recipe
+(`projectbluefin/testsuite#499`), while `toggle-devmode` has none and is
 deliberately uncovered (`projectbluefin/testsuite#500`).
 
 Image-content contracts use the same gate: `@requires_custom_command_list` skips

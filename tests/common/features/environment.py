@@ -82,17 +82,19 @@ def _has_rpm_ostree(context) -> bool:
 
 
 def _has_toggle_action(context) -> bool:
-    """Return True when the image's toggle-updates recipe honors ACTION.
+    """Return True when the image ships a non-interactive toggle-updates recipe.
 
-    ``ujust toggle-updates`` gained non-interactive ``ACTION=enable|disable|
-    cancel`` support in projectbluefin/common (see projectbluefin/testsuite#499).
-    Probe the recipe body for ``ACTION_VALUE``: the new recipe interpolates
-    ``ACTION`` into ``ACTION_VALUE``, while the old recipe declares
-    ``ACTION="prompt":`` but ignores it in the body and falls through to gum.
-    Without a TTY, the old gum prompt fails and exits 0 on empty selection,
-    so running ``ujust toggle-updates cancel`` falsely passes on old images.
-    Scenarios tagged ``@requires_toggle_action`` skip until the image ships
-    the contract, then activate automatically.
+    ``projectbluefin/common#1753`` removed ``ujust toggle-updates`` (ChairLift
+    owns the update controls), so current images have no recipe to probe and
+    this returns False; scenarios tagged ``@requires_toggle_action`` skip on
+    every image without it. Images older than the removal shipped
+    ``ACTION=enable|disable|cancel`` support (projectbluefin/testsuite#499),
+    and the probe keeps that scenario checkable there: it looks for
+    ``ACTION_VALUE`` in ``ujust --show toggle-updates``, which the
+    non-interactive recipe interpolated from ``ACTION``. The interactive
+    recipe declared ``ACTION="prompt":`` but fell through to ``gum choose``,
+    which fails without a TTY and exits 0 on an empty selection, so running
+    ``ujust toggle-updates cancel`` would falsely pass on those old images.
     """
     cached = getattr(context, "has_toggle_action", None)
     if cached is not None:
