@@ -361,21 +361,19 @@ def _assert_docker_action(context, action: str, index: int, label: str) -> None:
         f"{base.auth_evidence(context)}"
     )
     transcript, _ = base.run_ssh(context, f"cat {shlex.quote(base.agent_paths(context)[1])} 2>/dev/null")
-    banners = [f"{base.POLKIT_ACTION_PREFIX}{name}" for name in ("docker-enable", "dx-enable")]
-    assert any(f"AUTHENTICATING FOR {banner}" in transcript for banner in banners), (
-        "pkttyagent answered a prompt, but not one for Docker or the Developer Mode grant it needs.\n"
+    banner = f"{base.POLKIT_ACTION_PREFIX}docker-enable"
+    assert f"AUTHENTICATING FOR {banner}" in transcript, (
+        "pkttyagent answered a prompt, but not the one for Docker.\n"
         f"{base.auth_evidence(context)}"
     )
-    if getattr(context, "chairlift_developer_was_off", False):
-        promoted = base.outcomes(base.read_journal(context), "dx-enable")
-        assert promoted and promoted[-1].get("outcome") == "succeeded", (
-            f"the Docker switch did not promote Developer Mode first as the app promises: {promoted}"
-        )
-        print(
-            f"CHAIRLIFT docker: Developer Mode was granted first ({promoted[-1].get('outcome')}) "
-            "because it started off",
-            flush=True,
-        )
+    # Since chairlift#991 the Docker switch is its own single action: it must
+    # not run the Developer Mode grant (dx-enable). The journal is deleted
+    # before each launch, so any dx-enable here came from this scenario.
+    promoted = base.outcomes(base.read_journal(context), "dx-enable")
+    assert not promoted, (
+        "the Docker switch also ran the Developer Mode grant (dx-enable); "
+        f"since chairlift#991 Docker must not turn on Developer Mode: {promoted}"
+    )
 
 
 @step("The action journal records Docker enable as succeeded")
