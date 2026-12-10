@@ -107,6 +107,15 @@ The testsuite is checked out sparse (`tests/<suite>` + `tests/shared` only). If 
 ### Timeout (120 min job limit)
 
 The install + configure step is the heaviest (~10–15 min depending on image size). OCI layer caching should remove most repeat pull time; if jobs still hit the 120-minute limit, reduce suite scope or check for unusually large uncached images.
+
+### A pinned dconf value no longer matches the image
+
+**Root cause:** the image intentionally changed the shipped value — e.g. dakota#2059 dropped a build-time rewrite of logo-menu `command10` after flatpak rejected the `/usr` path grant — so the test's expected value is stale. Not a VM flake and not an image regression to quarantine.
+
+**Evidence:** `dconf key ... mismatch: expected '...' with --filesystem..., got '...'` where the got value matches the distro dconf file the image currently ships (verify against the image repo's file at the failing commit, and check the image repo's recent PRs for an intentional change).
+
+**Fix:** update the expected value to what the image ships and cite the image-side PR in a scenario comment. The check still proves the dconf wiring, so do not quarantine or raise a timeout.
+
 ## dconf local.d overrides and test interference
 
 **Pattern**: The E2E VM setup writes `allow-extension-installation=true` to
