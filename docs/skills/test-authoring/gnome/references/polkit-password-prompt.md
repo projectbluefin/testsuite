@@ -78,10 +78,12 @@ offer.
 
 The "Docker" switch is the whole flow: `docker-enable` installs the
 daemon from verified Homebrew bottles when the image ships none, creates the
-`docker` group, adds the invoking account, and starts the units. If Developer
-Mode is off the app first runs `dx-enable` and then `docker-enable`, so the
-journal holds both actions and the single click can ask twice; keep the
-polkit agent alive for the whole click, not one prompt.
+`docker` group, adds the invoking account, and starts the units. Since
+chairlift#991 the switch is that single action whatever the Developer Mode
+state: it must not run `dx-enable` first or turn Developer Mode on. The prompt
+pkttyagent answers carries the `docker-enable` banner, and the action journal must
+hold no `dx-enable` outcome; the journal is deleted before each launch, so any
+`dx-enable` there came from the click.
 
 The app's own process keeps the groups it started with, so it can truthfully
 say "Log out and back in to use Docker". The test gets its new login without a

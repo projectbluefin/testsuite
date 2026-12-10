@@ -166,7 +166,11 @@ def developer_mode_switch():
 
 
 def developer_mode_is_off(context) -> bool:
-    """Whether this launch started with Developer Mode off, for the journal proof.
+    """Whether this launch started with Developer Mode off.
+
+    The WSL scenario uses it to expect the ``dx-enable`` grant in its journal
+    proof; the Docker scenario only logs it, because since chairlift#991 the
+    Docker switch never runs that grant.
 
     The switch may be insensitive on an image that cannot grant developer
     access; the Docker row reports that gap with a clearer message, so only
