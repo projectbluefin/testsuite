@@ -3,7 +3,7 @@ Feature: Bluefin logo menu entries
   The logo menu is the custom-command-list extension. Its entries come from
   the distro dconf file 04-bluefin-custom-command-menu. Dakota takes
   projectbluefin/common's file and points Documentation at the preinstalled
-  Papers Flatpak, with read-only access to Bluefin's doc directory. Utah ships
+  Papers Flatpak. Utah ships
   its own file at the same path.
 
   # Tags: untagged scenarios run on Dakota and Utah. dakota_only runs on
@@ -45,7 +45,12 @@ Feature: Bluefin logo menu entries
 
   @dakota_only
   Scenario: Dakota's Documentation entry opens the offline PDF in the Papers Flatpak
-    * Dconf path "/org/gnome/shell/extensions/custom-command-list/command10" has value "('Documentation', 'flatpak run --filesystem=/usr/share/doc/bluefin:ro org.gnome.Papers /usr/share/doc/bluefin/bluefin.pdf', '', true)"
+    # No --filesystem grant: flatpak rejects paths under /usr ("Path /usr is
+    # reserved by Flatpak"), so dakota#2059 dropped the build-time rewrite
+    # that added one (dakota#2055 tracks the sandbox-access bug; a
+    # --file-forwarding fix is proposed in common#1851). The entry now
+    # matches common's 04-bluefin-custom-command-menu verbatim.
+    * Dconf path "/org/gnome/shell/extensions/custom-command-list/command10" has value "('Documentation', 'flatpak run org.gnome.Papers /usr/share/doc/bluefin/bluefin.pdf', '', true)"
     # flatpak-preinstall.service is masked in CI, so Papers itself is not
     # installed; check the PDF and the flatpak runner the entry needs instead.
     * Run command on VM: "test -s /usr/share/doc/bluefin/bluefin.pdf && command -v flatpak >/dev/null"
