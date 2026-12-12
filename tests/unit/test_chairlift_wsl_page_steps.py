@@ -515,6 +515,58 @@ def test_wait_for_wsl_switch_fails_fast_on_disable_failure(monkeypatch):
         m._wait_for_wsl_switch_state(_context(), False, 30, "WSL Mode off")
 
 
+def _failed_switch_window(monkeypatch, checked):
+    switch = Node("switch", checked=checked, sensitive=True)
+    subtitle = "Couldn't turn on WSL Mode. Try again." if not checked else "Couldn't turn off WSL Mode. Try again."
+    row = Node("list item", "WSL Mode", [Node("label", "WSL Mode"), Node("label", subtitle), switch])
+    window = Node("frame", "Control Center", [row])
+    monkeypatch.setattr(base, "_window", lambda: window)
+    monkeypatch.setattr(nav, "row_node", lambda win, title: row)
+    monkeypatch.setattr(base, "_row_switch", lambda win, title: switch)
+    monkeypatch.setattr(base, "auth_evidence", lambda context: "auth-ev")
+
+
+def test_wait_for_wsl_switch_skips_when_nsl_readiness_limit_expires(monkeypatch, capsys):
+    _failed_switch_window(monkeypatch, checked=False)
+    calls = []
+    monkeypatch.setattr(m, "wsl_evidence", lambda context: calls.append(1) or f"x {m.NSL_READINESS_TIMEOUT_MARKER}; disks retained")
+    cleaned = []
+    monkeypatch.setattr(m, "_clean_up_before_skip", lambda context: cleaned.append(context))
+    context = _context()
+
+    m._wait_for_wsl_switch_state(context, True, 30, "WSL Mode on")
+
+    context.scenario.skip.assert_called_once()
+    message = context.scenario.skip.call_args.args[0]
+    assert "nested virtualization is too slow" in message
+    assert "projectbluefin/testsuite#1599" in message
+    assert cleaned == [context]
+    assert calls == [1]
+    assert "skipping: nsl's 90 s VM readiness limit expired" in capsys.readouterr().out
+
+
+def test_wait_for_wsl_switch_still_fails_on_other_evidence(monkeypatch):
+    _failed_switch_window(monkeypatch, checked=False)
+    monkeypatch.setattr(m, "wsl_evidence", lambda context: "nsl doctor: FAIL kvm")
+    context = _context()
+
+    with pytest.raises(AssertionError, match="nsl doctor: FAIL kvm"):
+        m._wait_for_wsl_switch_state(context, True, 30, "WSL Mode on")
+
+    context.scenario.skip.assert_not_called()
+
+
+def test_wait_for_wsl_switch_off_with_readiness_marker_still_fails(monkeypatch):
+    _failed_switch_window(monkeypatch, checked=True)
+    monkeypatch.setattr(m, "wsl_evidence", lambda context: f"x {m.NSL_READINESS_TIMEOUT_MARKER}")
+    context = _context()
+
+    with pytest.raises(AssertionError, match="reported a failure instead of turning off"):
+        m._wait_for_wsl_switch_state(context, False, 30, "WSL Mode off")
+
+    context.scenario.skip.assert_not_called()
+
+
 # --- Guest verification: running and stopped --------------------------------
 
 
