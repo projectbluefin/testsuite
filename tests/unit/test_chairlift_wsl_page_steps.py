@@ -530,6 +530,7 @@ def test_wait_for_wsl_switch_skips_when_nsl_readiness_limit_expires(monkeypatch,
     _failed_switch_window(monkeypatch, checked=False)
     calls = []
     monkeypatch.setattr(m, "wsl_evidence", lambda context: calls.append(1) or f"x {m.NSL_READINESS_TIMEOUT_MARKER}; disks retained")
+    monkeypatch.setattr(m, "wsl_host_is_nested_vm", lambda context: True)
     cleaned = []
     monkeypatch.setattr(m, "_clean_up_before_skip", lambda context: cleaned.append(context))
     context = _context()
@@ -543,6 +544,46 @@ def test_wait_for_wsl_switch_skips_when_nsl_readiness_limit_expires(monkeypatch,
     assert cleaned == [context]
     assert calls == [1]
     assert "skipping: nsl's 90 s VM readiness limit expired" in capsys.readouterr().out
+
+
+def test_wait_for_wsl_switch_fails_on_readiness_timeout_when_host_is_not_nested(monkeypatch, capsys):
+    """A readiness timeout on a host that is not a nested-virtualization guest
+    is a real failure (a guest that never boots looks identical), never a skip
+    (projectbluefin/testsuite#1606)."""
+    _failed_switch_window(monkeypatch, checked=False)
+    monkeypatch.setattr(m, "wsl_evidence", lambda context: f"x {m.NSL_READINESS_TIMEOUT_MARKER}")
+    monkeypatch.setattr(m, "wsl_host_is_nested_vm", lambda context: False)
+    cleaned = []
+    monkeypatch.setattr(m, "_clean_up_before_skip", lambda context: cleaned.append(context))
+    context = _context()
+
+    with pytest.raises(AssertionError, match="reported a failure instead of turning on"):
+        m._wait_for_wsl_switch_state(context, True, 30, "WSL Mode on")
+
+    context.scenario.skip.assert_not_called()
+    assert cleaned == []
+    assert "not skipping" in capsys.readouterr().out
+
+
+def test_wsl_host_is_nested_vm_accepts_only_virtualized_hosts(monkeypatch):
+    for virt, expected in [("kvm\n", True), ("qemu\n", True), ("microsoft\n", True),
+                           ("none\n", False), ("unknown\n", False), ("", False)]:
+        calls = _ssh(monkeypatch, {"systemd-detect-virt": (virt, 0)})
+        assert m.wsl_host_is_nested_vm(_context()) is expected, virt
+        # --vm keeps container runtimes (docker, podman, ...) out of the probe:
+        # they print "none" instead of their own virt type.
+        assert "--vm" in calls[0]
+
+
+def test_wsl_host_is_nested_vm_fails_closed_on_probe_error(monkeypatch):
+    _ssh(monkeypatch, {"systemd-detect-virt": ("", 1)})
+    assert m.wsl_host_is_nested_vm(_context()) is False
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("ssh down")
+
+    monkeypatch.setattr(base, "run_ssh", boom)
+    assert m.wsl_host_is_nested_vm(_context()) is False
 
 
 def test_wait_for_wsl_switch_still_fails_on_other_evidence(monkeypatch):

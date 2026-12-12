@@ -131,6 +131,13 @@ user is not yet in the `kvm` group in the account database) are journalled.
   failed attempt remove it (`nsl remove <machine> --yes`) only when the initial
   probe proved no managed machine existed before the scenario, so `@retry`
   starts clean.
+- Never skip on the `"VM readiness timed out"` marker alone: it is also what a
+  real failure looks like when the guest never boots. Gate the skip on
+  `wsl_host_is_nested_vm()` (`systemd-detect-virt --vm` over SSH says the DUT
+  is itself a guest VM — containers print `none` — so nsl's VM is nested and
+  slow, the #1599 class);
+  on bare metal, or when the probe errors, the timeout fails the scenario
+  (projectbluefin/testsuite#1606).
 - On a WSL Mode failure, `wsl_evidence()` saves `chairlift_wsl_diagnostics.txt`
   with `/dev/kvm`, leftover `nsl` processes, the `run-p*`/`run-u*` transient user
   journal (where Control Center's stderr lands), `nsl` logs/`doctor`/`list`,

@@ -71,6 +71,10 @@ WSL_UNSUPPORTED_MESSAGES = (
 # nsl's VM readiness limit is fixed at 90 s (frostyard/nsl vm.go vmReadyTimeout).
 # A nested VM on the CI runner takes minutes to boot, so this one error means
 # "this host is too slow", not a ChairLift or image bug (projectbluefin/testsuite#1599).
+# The skip below is gated on a host-side nested-virtualization probe: the same
+# message is what a real failure looks like when the guest never boots, so on a
+# host that is not itself a guest VM the timeout fails the scenario
+# (projectbluefin/testsuite#1606).
 NSL_READINESS_TIMEOUT_MARKER = "VM readiness timed out"
 
 # Terminal failure or awaiting-login subtitles from ChairLift's
@@ -613,6 +617,28 @@ def journal_records_wsl_grants(context) -> None:
     )
 
 
+def wsl_host_is_nested_vm(context) -> bool:
+    """True only when the DUT reports it is itself running inside a VM.
+
+    The readiness-timeout skip is legitimate only on nested-virtualization
+    hosts, where nsl's VM boots slowly through a second hypervisor layer
+    (projectbluefin/testsuite#1599). On bare metal the same timeout means the
+    guest never booted — a real failure (projectbluefin/testsuite#1606).
+    ``--vm`` makes the probe report only VM hypervisors: container runtimes
+    (docker, podman, systemd-nspawn, ...) print ``none``, so they count as
+    "not nested". Fails closed: any probe error or unexpected output counts
+    as "not nested".
+    """
+    try:
+        out, rc = base.run_ssh(context, "systemd-detect-virt --vm 2>/dev/null || true", timeout=30)
+        if rc != 0:
+            return False
+        virt = out.strip().splitlines()[-1].strip() if out.strip() else ""
+    except Exception:  # noqa: BLE001
+        return False
+    return virt not in ("", "none", "unknown")
+
+
 def _wait_for_wsl_switch_state(context, want_on: bool, timeout: float, what: str) -> str:
     def probe():
         window = base._window()
@@ -640,17 +666,23 @@ def _wait_for_wsl_switch_state(context, want_on: bool, timeout: float, what: str
     if status == "failed":
         evidence = wsl_evidence(context)
         if want_on and NSL_READINESS_TIMEOUT_MARKER in evidence:
+            if wsl_host_is_nested_vm(context):
+                print(
+                    "CHAIRLIFT wsl: skipping: nsl's 90 s VM readiness limit expired before the nested VM "
+                    "booted on this host; see chairlift_wsl_diagnostics.txt",
+                    flush=True,
+                )
+                _clean_up_before_skip(context)
+                context.scenario.skip(
+                    "this host's nested virtualization is too slow for nsl's 90 s VM readiness limit "
+                    "(projectbluefin/testsuite#1599)"
+                )
+                return text
             print(
-                "CHAIRLIFT wsl: skipping: nsl's 90 s VM readiness limit expired before the nested VM "
-                "booted on this host; see chairlift_wsl_diagnostics.txt",
+                "CHAIRLIFT wsl: not skipping: nsl's VM readiness limit expired on a host that is not a "
+                "nested-virtualization guest, so this is a real failure (projectbluefin/testsuite#1606)",
                 flush=True,
             )
-            _clean_up_before_skip(context)
-            context.scenario.skip(
-                "this host's nested virtualization is too slow for nsl's 90 s VM readiness limit "
-                "(projectbluefin/testsuite#1599)"
-            )
-            return text
         raise AssertionError(
             f"{WSL_ROW!r} reported a failure instead of turning {'on' if want_on else 'off'}: "
             f"{detail!r}; row says {text!r}\n{base.auth_evidence(context)}\n{evidence}"
