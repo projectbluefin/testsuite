@@ -30,7 +30,10 @@ through environment variables and quote their shell expansions. Any accepted
 finding belongs in `.github/zizmor.yml` with its reason.
 Pins of projectbluefin/actions with a `# v1` comment are listed there under
 `ref-version-mismatch`, because `v1` moves on every merge; keep their line
-numbers current when you move one.
+numbers current when you add or move one. zizmor matches `ignore` entries by
+basename, so composite actions under `.github/actions/<name>/action.yml` use
+`action.yml:<line>`. `tests/unit/test_zizmor_config.py` enforces that every
+`projectbluefin/actions` `# v1` pin matches `.github/zizmor.yml`.
 
 
 Unit tests temporarily stub shared modules in `sys.modules`; the unit-test
