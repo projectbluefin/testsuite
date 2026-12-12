@@ -91,6 +91,7 @@ Run unit tests with `python3 -m pytest tests/unit/ -q`. The `pytest` CI check (`
 | `test_wait_for_shell.py` | `tests/shared/wait_for_shell.py` retry contract (Shell.Eval failures, missing panel, GDM-restart bus-socket churn, bus address re-resolution, stable checks, bounded deadline, autolaunch refusal, session diagnostics) |
 | `test_homed_steps.py` | systemd-homed test-account steps: `hm-` name guard, passwords sent on standard input and never in the command, `GetHomeByName` state parsing, clean-up that unlocks, deactivates and removes and raises when removal fails |
 | `test_homed_pam_steps.py` | systemd-homed login-stack steps: password sent on standard input and never in the command, the embedded libpam program sent unchanged, its prompt rule (at most two answers, never a "try again" retry), service-name and `hm-` guards, 2 s between PAM runs, the clean-up that unlocks a locked test account |
+| `test_zizmor_config.py` | `.github/zizmor.yml` `ref-version-mismatch` ignores: every `projectbluefin/actions` `# v1` pin in workflows and composite actions is listed by `<basename>:<line>` with no bare filenames or stale line numbers |
 
 ## Current stub posture
 

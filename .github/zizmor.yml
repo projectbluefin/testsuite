@@ -15,7 +15,10 @@ rules:
       # `# v1` pins differ from the tag until Renovate bumps them. Renovate
       # keeps them current; the mismatch is expected and harmless.
       # If you move one of these lines, update its line number here.
-      - action.yml:145
+      # zizmor matches ignore rules by basename, so composite actions under
+      # .github/actions/<name>/action.yml use `action.yml:<line>`.
+      - action.yml:59 # .github/actions/gnome-extension-validate/action.yml
+      - action.yml:145 # .github/actions/gnome-e2e/action.yml
       - ci-alert.yml:87
       - e2e.yml:364
       - extension-validation.yml:65
