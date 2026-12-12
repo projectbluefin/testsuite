@@ -68,6 +68,11 @@ WSL_UNSUPPORTED_MESSAGES = (
     "The built-in engine requires x86_64. Try Lima.",
 )
 
+# nsl's VM readiness limit is fixed at 90 s (frostyard/nsl vm.go vmReadyTimeout).
+# A nested VM on the CI runner takes minutes to boot, so this one error means
+# "this host is too slow", not a ChairLift or image bug (projectbluefin/testsuite#1599).
+NSL_READINESS_TIMEOUT_MARKER = "VM readiness timed out"
+
 # Terminal failure or awaiting-login subtitles from ChairLift's
 # internal/views/developer_tools.go, internal/devtools/devtools.go, and
 # internal/views/pageview/developertools.go. Detecting these while polling lets
@@ -633,9 +638,22 @@ def _wait_for_wsl_switch_state(context, want_on: bool, timeout: float, what: str
         ) from None
 
     if status == "failed":
+        evidence = wsl_evidence(context)
+        if want_on and NSL_READINESS_TIMEOUT_MARKER in evidence:
+            print(
+                "CHAIRLIFT wsl: skipping: nsl's 90 s VM readiness limit expired before the nested VM "
+                "booted on this host; see chairlift_wsl_diagnostics.txt",
+                flush=True,
+            )
+            _clean_up_before_skip(context)
+            context.scenario.skip(
+                "this host's nested virtualization is too slow for nsl's 90 s VM readiness limit "
+                "(projectbluefin/testsuite#1599)"
+            )
+            return text
         raise AssertionError(
             f"{WSL_ROW!r} reported a failure instead of turning {'on' if want_on else 'off'}: "
-            f"{detail!r}; row says {text!r}\n{base.auth_evidence(context)}\n{wsl_evidence(context)}"
+            f"{detail!r}; row says {text!r}\n{base.auth_evidence(context)}\n{evidence}"
         )
 
     if want_on:
