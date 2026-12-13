@@ -17,7 +17,7 @@
 #
 # Triggered by: .github/workflows/build-kde-runner.yml
 
-FROM registry.fedoraproject.org/fedora-minimal:latest@sha256:ef8b0ac69223c1b8c0230aa11d791a0dc42b6fe363d6bc9169f0becd4c96bbca
+FROM registry.fedoraproject.org/fedora-minimal:latest@sha256:c29a4fce96a5a00dc4ca9187e11b7252ef43d09ee5d622b1772055e929f0d6da
 
 LABEL org.opencontainers.image.source="https://github.com/projectbluefin/testsuite"
 LABEL org.opencontainers.image.description="Host-side behave/selenium test runner for KDE/Plasma e2e tests"
