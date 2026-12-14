@@ -234,8 +234,9 @@ jobs:
       matrix:
         # Only profiles with a recorded green run. SJC Gold and Stock Market
         # are dispatchable, but they have none yet (#1519): SJC Gold's success
-        # scenarios need the upstream formatDecimal fix (sjc-gold#29), and Stock
-        # Market's card fails to enable on GNOME 51 (#1561).
+        # scenarios need the upstream formatDecimal fix
+        # (gnome-extensions-hive/sjc-gold-binhnguyensoft.com#29), and Stock
+        # Market's card never appears on the desktop during its check (#1561).
         profile: [just-perfection]
     uses: ./.github/workflows/extension-validation.yml
     with:
@@ -260,8 +261,9 @@ jobs:
       matrix:
         # Only profiles with a recorded green run. SJC Gold and Stock Market
         # are dispatchable, but they have none yet (#1519): SJC Gold's success
-        # scenarios need the upstream formatDecimal fix (sjc-gold#29), and Stock
-        # Market's card fails to enable on GNOME 51 (#1561).
+        # scenarios need the upstream formatDecimal fix
+        # (gnome-extensions-hive/sjc-gold-binhnguyensoft.com#29), and Stock
+        # Market's card never appears on the desktop during its check (#1561).
         profile: [just-perfection]
     uses: ./.github/workflows/extension-validation.yml
     with:
