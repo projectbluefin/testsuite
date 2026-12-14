@@ -680,6 +680,28 @@ def test_managed_wsl_machine_is_running_fails_when_nsl_run_fails(monkeypatch):
         m.managed_wsl_machine_is_running(_context())
 
 
+def test_managed_wsl_machine_is_running_poll_timeout_reports_evidence_tail(monkeypatch):
+    """When polling for the managed machine times out, the failure message
+    carries the poll error plus only the last 6000 characters of WSL
+    evidence (wsl_evidence returns the full text; slicing happens at the
+    raise sites)."""
+
+    def poll_raises(what, timeout, probe):
+        raise AssertionError(f"{what} timed out")
+
+    monkeypatch.setattr(base, "_poll", poll_raises)
+    evidence = "HEADMARKER\n" + ("journal line\n" * 800) + "TAILMARKER\n"
+    monkeypatch.setattr(m, "wsl_evidence", lambda context: evidence)
+
+    with pytest.raises(AssertionError) as excinfo:
+        m.managed_wsl_machine_is_running(_context())
+
+    message = str(excinfo.value)
+    assert "managed nsl machine listed as running timed out" in message
+    assert "TAILMARKER" in message
+    assert "HEADMARKER" not in message
+
+
 def test_managed_wsl_machine_is_stopped_preserves_machine_and_other_machines(monkeypatch, capsys):
     monkeypatch.setattr(
         m,

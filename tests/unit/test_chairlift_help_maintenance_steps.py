@@ -150,6 +150,14 @@ def test_aggregate_issues_link_is_resolved_against_the_image_repo(monkeypatch, i
     m.help_links_match_the_configuration(SimpleNamespace())
 
 
+def test_non_aggregate_issues_link_is_shown_verbatim():
+    """ChairLift's ReportIssueURL only rewrites the aggregate
+    issues.projectbluefin.io link; any other configured URL is shown
+    verbatim even when the image descriptor names a known variant."""
+    dakota = "dakota ostree-image-signed:docker://ghcr.io/projectbluefin/dakota:testing"
+    assert m.report_issue_url("https://example.org/report", dakota) == "https://example.org/report"
+
+
 def test_a_link_that_is_not_configured_is_not_expected(monkeypatch):
     _install(monkeypatch, SHIPPED[:2])
     _ssh(monkeypatch, ("file=/etc/chairlift/config.yml\n" + CONFIG.replace("    chat: https://docs.projectbluefin.io/  # Ask Bluefin\n", ""), 0))
