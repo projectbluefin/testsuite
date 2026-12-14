@@ -112,10 +112,12 @@ def _window_readiness(context, application):
     actors = _application_actors(application)
     return context.extension.shell_json(f"""(() => {{
         const actors = {actors};
-        if (actors.length === 0) return {{count: 0, mapped: null, opacity: null}};
+        const overviewVisible = Main.overview.visible || Main.layoutManager.overviewGroup.mapped;
+        if (actors.length === 0) return {{count: 0, mapped: null, opacity: null, overviewVisible}};
         return {{count: actors.length,
                 mapped: actors[0].is_mapped(),
-                opacity: actors[0].get_opacity()}};
+                opacity: actors[0].get_opacity(),
+                overviewVisible}};
     }})()""")
 
 
@@ -127,7 +129,11 @@ def _window_readiness_failure(application, state):
     elif count != 1:
         reason = f"{count} windows are open instead of exactly one"
     elif not state.get("mapped"):
-        reason = "the window opened but never mapped"
+        reason = (
+            "the window opened but never mapped (Shell overview is still visible)"
+            if state.get("overviewVisible")
+            else "the window opened but never mapped"
+        )
     elif state.get("opacity") != 255:
         reason = f"the window is mapped but not fully opaque (opacity {state.get('opacity')})"
     else:
@@ -157,6 +163,20 @@ def launch_application_windows(context):
         assert existing == 0, (
             f"Fresh disposable guest required: {application} already has {existing} windows"
         )
+
+    # A fresh GNOME session starts in the Activities overview, which hides
+    # global.window_group so MetaWindowActor.is_mapped() stays false for newly
+    # launched windows until the overview is dismissed.
+    overview_state = context.extension.shell_json(
+        "({visible: Main.overview.visible, mapped: Main.layoutManager.overviewGroup.mapped})"
+    )
+    if isinstance(overview_state, dict) and (
+        overview_state.get("visible") or overview_state.get("mapped")
+    ):
+        context.extension_cleanups.append(
+            (_restore_overview, (context.extension, bool(overview_state.get("visible"))))
+        )
+        _restore_overview(context.extension, False)
 
     launched = []
     context.shade_windows = {}
