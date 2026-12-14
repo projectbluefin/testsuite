@@ -22,7 +22,10 @@ extension package gets into that guest and how its run is judged.
 >
 > The post-merge v1 gate (`.github/workflows/update-v1-tag.yml`) runs only profiles with a
 > green run, so today it boots Just Perfection alone. SJC Gold and Stock Market remain
-> dispatchable by hand but stay out of the gate until their runs pass (#1512).
+> dispatchable by hand but stay out of the gate until their runs pass (#1519).
+> Neither has a green run recorded: Stock Market's card fails to enable on
+> GNOME 51 (tracked in #1561), and SJC Gold waits on the upstream
+> `formatDecimal` fix (gnome-extensions-hive/sjc-gold-binhnguyensoft.com#29).
 
 ## Flow (`.github/workflows/extension-validation.yml`, manual only)
 
