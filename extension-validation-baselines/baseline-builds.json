@@ -1,0 +1,13 @@
+{
+  "just-perfection": [
+    {
+      "digest": "sha256:cde1edd47425fddf6b9a167528579c84bef8859aa6f57fdb765f12321479924a",
+      "devel_digest": "sha256:cde1edd47425fddf6b9a167528579c84bef8859aa6f57fdb765f12321479924a",
+      "base_digest": "sha256:7d2b61b54f114a0dab6428bf5bb4ac9b97c9ebabf8c8264a4aa0f12a6fbb6078",
+      "os_release": "Nightly (Container Image)",
+      "shell_version": "51.1",
+      "run_url": "https://github.com/projectbluefin/testsuite/actions/runs/49228073974",
+      "date": "2026-12-14"
+    }
+  ]
+}
