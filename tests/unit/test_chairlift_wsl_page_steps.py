@@ -546,6 +546,34 @@ def test_wait_for_wsl_switch_skips_when_nsl_readiness_limit_expires(monkeypatch,
     assert "skipping: nsl's 90 s VM readiness limit expired" in capsys.readouterr().out
 
 
+def test_wait_for_wsl_switch_poll_timeout_skips_when_nsl_readiness_limit_expires_beyond_tail(monkeypatch, capsys):
+    """The poll-timeout path (base._poll raises) routes through the same
+    readiness skip as the failed-status path, and the marker is found even
+    when it sits beyond the last 6000 characters of the evidence."""
+    _failed_switch_window(monkeypatch, checked=False)
+
+    def poll_raises(what, timeout, probe):
+        raise AssertionError(f"{what} timed out")
+
+    monkeypatch.setattr(base, "_poll", poll_raises)
+    evidence = f"x {m.NSL_READINESS_TIMEOUT_MARKER}; disks retained\n" + ("journal line\n" * 800)
+    assert m.NSL_READINESS_TIMEOUT_MARKER not in evidence[-6000:]
+    monkeypatch.setattr(m, "wsl_evidence", lambda context: evidence)
+    monkeypatch.setattr(m, "wsl_host_is_nested_vm", lambda context: True)
+    cleaned = []
+    monkeypatch.setattr(m, "_clean_up_before_skip", lambda context: cleaned.append(context))
+    context = _context()
+
+    m._wait_for_wsl_switch_state(context, True, 30, "WSL Mode on")
+
+    context.scenario.skip.assert_called_once()
+    message = context.scenario.skip.call_args.args[0]
+    assert "nested virtualization is too slow" in message
+    assert "projectbluefin/testsuite#1599" in message
+    assert cleaned == [context]
+    assert "skipping: nsl's 90 s VM readiness limit expired" in capsys.readouterr().out
+
+
 def test_wait_for_wsl_switch_fails_on_readiness_timeout_when_host_is_not_nested(monkeypatch, capsys):
     """A readiness timeout on a host that is not a nested-virtualization guest
     is a real failure (a guest that never boots looks identical), never a skip
@@ -765,6 +793,17 @@ def test_wsl_diagnostics_capture_control_center_journal_and_nsl_processes():
     assert text.index("pgrep -a") < text.index("nsl doctor")
     assert "journalctl --user --no-pager -u 'nsl-*'" in text
     assert text.index("-u 'nsl-*'") < text.index("nsl doctor")
+
+
+def test_wsl_evidence_preserves_readiness_marker_beyond_the_tail_slice(monkeypatch, tmp_path):
+    """The readiness-timeout skip greps the returned evidence for the marker;
+    the marker sits mid-stream in the nsl journal section, so returning only
+    the last 6000 chars loses it whenever later sections run long
+    (projectbluefin/testsuite#1461)."""
+    long_journal = f"nsl: {m.NSL_READINESS_TIMEOUT_MARKER}; disks retained\n" + ("journal line\n" * 800)
+    monkeypatch.setattr(base, "run_ssh", lambda context, cmd, timeout=0: (long_journal, 0))
+    out = m.wsl_evidence(_context(tmp_path))
+    assert m.NSL_READINESS_TIMEOUT_MARKER in out
 
 
 def test_wsl_evidence_saves_diagnostics_artifact(monkeypatch, tmp_path):

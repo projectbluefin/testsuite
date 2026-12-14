@@ -391,7 +391,11 @@ def wsl_evidence(context) -> str:
         print(f"CHAIRLIFT wsl: saved failure diagnostics to {path}", flush=True)
     except Exception as exc:  # noqa: BLE001 - the failure message still carries the evidence
         print(f"CHAIRLIFT wsl: could not save failure diagnostics: {exc}", flush=True)
-    return combined[-6000:]
+    # Return the full evidence: the readiness-timeout skip greps it for a
+    # marker that sits mid-stream in the nsl journal section. Slicing a tail
+    # here loses the marker whenever later sections run long (#1461).
+    # Failure messages slice to [-6000:] at their raise sites instead.
+    return combined
 
 
 def wsl_capability_skip(text: str) -> str:
@@ -504,7 +508,7 @@ def _flip_wsl(context, want_on: bool) -> None:
             _clean_up_before_skip(context)
             context.scenario.skip(f"this host does not support the built-in WSL Mode engine: {unsupported}")
             return
-        raise AssertionError(f"{error}; {WSL_ROW!r} row says {text!r}\n{wsl_evidence(context)}") from None
+        raise AssertionError(f"{error}; {WSL_ROW!r} row says {text!r}\n{wsl_evidence(context)[-6000:]}") from None
 
     if not want_on:
         pre_off = wsl_system_state(context)
@@ -600,7 +604,7 @@ def journal_records_wsl_grants(context) -> None:
             )
         except AssertionError as error:
             raise AssertionError(
-                f"{error}\n{base.auth_evidence(context)}\n{wsl_evidence(context)}"
+                f"{error}\n{base.auth_evidence(context)}\n{wsl_evidence(context)[-6000:]}"
             ) from None
         _assert_grant_entry(context, base.read_journal(context), action, flip)
 
@@ -639,6 +643,35 @@ def wsl_host_is_nested_vm(context) -> bool:
     return virt not in ("", "none", "unknown")
 
 
+def _skip_if_nsl_readiness_timeout(context, evidence: str) -> bool:
+    """Skip when nsl's fixed readiness limit expired on a nested-VM host.
+
+    Returns True when the scenario was skipped (behave's skip raises in a real
+    run; the return covers test doubles). The 90 s timeout means "host too
+    slow" only on a nested guest; elsewhere it is a real failure (#1599/#1606).
+    """
+    if NSL_READINESS_TIMEOUT_MARKER not in evidence:
+        return False
+    if not wsl_host_is_nested_vm(context):
+        print(
+            "CHAIRLIFT wsl: not skipping: nsl's VM readiness limit expired on a host that is not a "
+            "nested-virtualization guest, so this is a real failure (projectbluefin/testsuite#1606)",
+            flush=True,
+        )
+        return False
+    print(
+        "CHAIRLIFT wsl: skipping: nsl's 90 s VM readiness limit expired before the nested VM "
+        "booted on this host; see chairlift_wsl_diagnostics.txt",
+        flush=True,
+    )
+    _clean_up_before_skip(context)
+    context.scenario.skip(
+        "this host's nested virtualization is too slow for nsl's 90 s VM readiness limit "
+        "(projectbluefin/testsuite#1599)"
+    )
+    return True
+
+
 def _wait_for_wsl_switch_state(context, want_on: bool, timeout: float, what: str) -> str:
     def probe():
         window = base._window()
@@ -659,39 +692,26 @@ def _wait_for_wsl_switch_state(context, want_on: bool, timeout: float, what: str
             text = dev.row_text(nav.row_node(base._window(), WSL_ROW))
         except Exception as exc:  # noqa: BLE001
             text = f"(row not readable: {exc})"
+        evidence = wsl_evidence(context)
+        if want_on and _skip_if_nsl_readiness_timeout(context, evidence):
+            return text
         raise AssertionError(
-            f"{error}; {WSL_ROW!r} row says {text!r}\n{base.auth_evidence(context)}\n{wsl_evidence(context)}"
+            f"{error}; {WSL_ROW!r} row says {text!r}\n{base.auth_evidence(context)}\n{evidence[-6000:]}"
         ) from None
 
     if status == "failed":
         evidence = wsl_evidence(context)
-        if want_on and NSL_READINESS_TIMEOUT_MARKER in evidence:
-            if wsl_host_is_nested_vm(context):
-                print(
-                    "CHAIRLIFT wsl: skipping: nsl's 90 s VM readiness limit expired before the nested VM "
-                    "booted on this host; see chairlift_wsl_diagnostics.txt",
-                    flush=True,
-                )
-                _clean_up_before_skip(context)
-                context.scenario.skip(
-                    "this host's nested virtualization is too slow for nsl's 90 s VM readiness limit "
-                    "(projectbluefin/testsuite#1599)"
-                )
-                return text
-            print(
-                "CHAIRLIFT wsl: not skipping: nsl's VM readiness limit expired on a host that is not a "
-                "nested-virtualization guest, so this is a real failure (projectbluefin/testsuite#1606)",
-                flush=True,
-            )
+        if want_on and _skip_if_nsl_readiness_timeout(context, evidence):
+            return text
         raise AssertionError(
             f"{WSL_ROW!r} reported a failure instead of turning {'on' if want_on else 'off'}: "
-            f"{detail!r}; row says {text!r}\n{base.auth_evidence(context)}\n{evidence}"
+            f"{detail!r}; row says {text!r}\n{base.auth_evidence(context)}\n{evidence[-6000:]}"
         )
 
     if want_on:
         assert "Log out and back in" not in text and "not ready yet" not in text, (
             f"{WSL_ROW!r} is not ready (must not treat awaiting-login or unready state as ready): "
-            f"{text!r}\n{wsl_evidence(context)}"
+            f"{text!r}\n{wsl_evidence(context)[-6000:]}"
         )
 
     state = "on" if want_on else "off"
@@ -728,7 +748,7 @@ def managed_wsl_machine_is_running(context) -> None:
     try:
         state = base._poll("managed nsl machine listed as running", WSL_STATE_TIMEOUT, running)
     except AssertionError as error:
-        raise AssertionError(f"{error}\n{wsl_evidence(context)}") from None
+        raise AssertionError(f"{error}\n{wsl_evidence(context)[-6000:]}") from None
 
     machine = str(state["machine"])
     cli = str(state["nsl_bin"])
@@ -738,7 +758,7 @@ def managed_wsl_machine_is_running(context) -> None:
     )
     assert state["kvm_group_member"] == "yes", (
         "the test user is still not in the kvm group after enabling WSL Mode: "
-        f"{describe_wsl_state(state)}\n{wsl_evidence(context)}"
+        f"{describe_wsl_state(state)}\n{wsl_evidence(context)[-6000:]}"
     )
 
     context.chairlift_wsl_machine = machine
@@ -753,7 +773,7 @@ def managed_wsl_machine_is_running(context) -> None:
     probe_cmd = f"{_BREW_PATH_EXPORT}{shlex.quote(cli)} run -m {shlex.quote(machine)} --cd / true"
     out, rc = base.run_ssh(context, probe_cmd, timeout=NSL_COMMAND_TIMEOUT)
     assert rc == 0, (
-        f"{cli} run -m {machine} --cd / true failed (rc={rc}): {out[-2000:]}\n{wsl_evidence(context)}"
+        f"{cli} run -m {machine} --cd / true failed (rc={rc}): {out[-2000:]}\n{wsl_evidence(context)[-6000:]}"
     )
 
     os_cmd = f"{_BREW_PATH_EXPORT}{shlex.quote(cli)} run -m {shlex.quote(machine)} --cd / cat /etc/os-release"
@@ -761,7 +781,7 @@ def managed_wsl_machine_is_running(context) -> None:
     pretty = parse_os_release_pretty_name(os_out)
     assert os_rc == 0 and pretty, (
         f"{cli} run -m {machine} --cd / cat /etc/os-release failed (rc={os_rc}): "
-        f"{os_out[-2000:]}\n{wsl_evidence(context)}"
+        f"{os_out[-2000:]}\n{wsl_evidence(context)[-6000:]}"
     )
     print(
         f"CHAIRLIFT wsl: {cli} run -m {machine} --cd / true succeeded (rc=0); "
@@ -788,7 +808,7 @@ def managed_wsl_machine_is_stopped(context) -> None:
     except AssertionError as error:
         raise AssertionError(
             f"{error}; current state: {describe_wsl_state(wsl_system_state(context))}\n"
-            f"{wsl_evidence(context)}"
+            f"{wsl_evidence(context)[-6000:]}"
         ) from None
 
     assert state["machine"] == expected_machine, (
