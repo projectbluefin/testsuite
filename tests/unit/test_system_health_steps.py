@@ -273,6 +273,7 @@ class TestNvidiaModulesLoadExemption:
         "Unknown symbol in module",
         "Invalid argument",
         "Operation not permitted",
+        "No such file or directory",
     ])
     def test_does_not_excuse_a_broken_nvidia_kmod(self, module, error):
         prefix = f"Failed to insert module '{module}': "
