@@ -8,9 +8,9 @@ Feature: System health smoke checks
   # systemd-modules-load.service fails on the Dakota NVIDIA images because
   # /etc/modules-load.d/nvidia.conf forces the NVIDIA modules and the VM has no
   # NVIDIA GPU; the step excuses it only in a VM without an NVIDIA PCI device,
-  # when it exited with an error code, and only when the journal is exactly
-  # the no-GPU signature: nvidia fails with "No such device" and its
-  # dependents with "No such device" or "Device or resource busy".
+  # when it exited with an error code, and only when the journal of its last
+  # run is exactly the no-GPU signature: nvidia.conf's modules fail only with
+  # "No such device" or "Device or resource busy", and at least one with each.
   @health @systemd @sla_10s
   Scenario: No failed systemd units at boot
     * No failed systemd units at boot
