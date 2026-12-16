@@ -63,6 +63,72 @@ IGNORED_FAILED_UNITS_IN_VM = {
     "foomaticrip-upgrade.service",
 }
 
+# Dakota's NVIDIA images force-load nvidia, nvidia-modeset, nvidia-drm and
+# nvidia-uvm through /etc/modules-load.d/nvidia.conf. The QEMU guest has no
+# NVIDIA GPU, so systemd-modules-load.service fails there. It is not in the set
+# above: it is excused only in a VM with no NVIDIA PCI device, when the unit
+# ended with Result=exit-code, and when every module this boot's journal says
+# failed to load is one of those four. Any other module failure (nvidiafb and
+# nvidia_wmi_ec_backlight included) still fails the scenario.
+MODULES_LOAD_UNIT = "systemd-modules-load.service"
+NVIDIA_PCI_VENDOR = "0x10de"
+# The modules nvidia.conf names, with "-" written as "_" the way the kernel does.
+NVIDIA_CONF_MODULES = frozenset({"nvidia", "nvidia_modeset", "nvidia_drm", "nvidia_uvm"})
+MODULES_LOAD_RESULT_COMMAND = f"systemctl show -p Result --value {MODULES_LOAD_UNIT}"
+PCI_VENDORS_COMMAND = "cat /sys/bus/pci/devices/*/vendor"
+MODULES_LOAD_JOURNAL_COMMAND = "journalctl -b -t systemd-modules-load -o cat --no-pager -q"
+_MODULE_FILE_SUFFIX = re.compile(r"\.ko(?:\.(?:xz|zst|gz))?$")
+# systemd-modules-load names the module in quotes: "Failed to find module 'x'",
+# "Failed to insert module 'x': ...", "Failed to look up module alias 'x': ...",
+# "Module 'x' is deny-listed (by kernel)"; older releases "Failed to insert 'x'".
+_MODULE_IN_LINE = re.compile(r"(?:[Mm]odules? (?:alias )?|insert )'([^']+)'")
+_MODULE_FAILURE_LINE = re.compile(r"fail|deny-listed", re.IGNORECASE)
+
+
+def module_name(name: str) -> str:
+    """A module as the kernel names it: basename, no .ko[.xz|.zst|.gz], "-" as "_"."""
+    name = name.strip().rsplit("/", 1)[-1]
+    return _MODULE_FILE_SUFFIX.sub("", name).replace("-", "_")
+
+
+def nvidia_modules_load_exemption(in_vm: bool, result: str, pci_vendors: str, journal: str) -> tuple[bool, str]:
+    """Decide whether a failed systemd-modules-load.service is the VM-only NVIDIA case.
+
+    ``result`` is the unit's Result property, ``pci_vendors`` the guest's
+    /sys/bus/pci/devices/*/vendor contents and ``journal`` this boot's
+    systemd-modules-load messages. Returns whether the failure is excused and why.
+    """
+    if not in_vm:
+        return False, "not running in a VM"
+    if result.strip() != "exit-code":
+        return False, f"the unit's Result is {result.strip()!r}, not 'exit-code'"
+    vendors = {vendor.strip().lower() for vendor in pci_vendors.split()}
+    if not vendors:
+        return False, "no PCI vendor IDs could be read"
+    if NVIDIA_PCI_VENDOR in vendors:
+        return False, "an NVIDIA PCI device is present, so the NVIDIA modules should load"
+    failed_modules: list[str] = []
+    unattributed: list[str] = []
+    for line in journal.splitlines():
+        line = line.strip()
+        if not line or not _MODULE_FAILURE_LINE.search(line):
+            continue
+        names = _MODULE_IN_LINE.findall(line)
+        if not names:
+            unattributed.append(line)
+        for name in names:
+            if module_name(name) not in failed_modules:
+                failed_modules.append(module_name(name))
+    if unattributed:
+        return False, f"the journal shows failures that name no module: {unattributed}"
+    if not failed_modules:
+        return False, "this boot's journal names no module that failed to load"
+    others = [name for name in failed_modules if name not in NVIDIA_CONF_MODULES]
+    if others:
+        return False, f"modules outside nvidia.conf failed to load: {others}"
+    return True, f"only nvidia.conf's modules failed to load, and the VM has no NVIDIA GPU: {failed_modules}"
+
+
 # When behave runs inside the runner container (--pid=host --privileged), system
 # commands like systemctl, bootc, and ujust are not in the container image. Use
 # nsenter to run them in the host VM's mount namespace via /proc/1/ns/mnt.
@@ -117,6 +183,22 @@ def _running_in_vm() -> bool:
     return returncode == 0
 
 
+def _modules_load_failure_is_nvidia_in_vm() -> tuple[bool, str]:
+    """Gather the guest facts nvidia_modules_load_exemption() decides on."""
+    in_vm = _running_in_vm()
+    if not in_vm:
+        return nvidia_modules_load_exemption(False, "", "", "")
+    result, result_rc, result_err = _run_host(MODULES_LOAD_RESULT_COMMAND)
+    if result_rc != 0:
+        return False, f"could not read the unit's Result (rc={result_rc}): {result_err or result}"
+    vendors, vendors_rc, vendors_err = _run_host(PCI_VENDORS_COMMAND)
+    if vendors_rc != 0:
+        return False, f"could not read PCI vendor IDs (rc={vendors_rc}): {vendors_err or vendors}"
+    journal, journal_rc, journal_err = _run_host(MODULES_LOAD_JOURNAL_COMMAND)
+    if journal_rc != 0:
+        return False, f"could not read the systemd-modules-load journal (rc={journal_rc}): {journal_err or journal}"
+    return nvidia_modules_load_exemption(True, result, vendors, journal)
+
 
 def _has_image_reference(value) -> bool:
     if isinstance(value, dict):
@@ -154,6 +236,13 @@ def no_failed_systemd_units_at_boot(context) -> None:
         if re.match(r"^\S+\s+loaded\s+failed\s+failed\s+", stripped):
             unit = stripped.split()[0]
             if _running_in_vm() and unit in IGNORED_FAILED_UNITS_IN_VM:
+                continue
+            if unit == MODULES_LOAD_UNIT:
+                excused, reason = _modules_load_failure_is_nvidia_in_vm()
+                if excused:
+                    print(f"Ignoring failed {unit}: {reason}", flush=True)
+                    continue
+                failed_units.append(f"{stripped} (not excused: {reason})")
                 continue
             failed_units.append(stripped)
 

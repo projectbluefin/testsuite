@@ -5,6 +5,11 @@ Feature: System health smoke checks
 
   # geoclue.service is VM-only and ignored in the step. Dakota's NFS units
   # (nfs-idmapd, rpc-statd) failed here until projectbluefin/dakota#1876.
+  # systemd-modules-load.service fails on the Dakota NVIDIA images because
+  # /etc/modules-load.d/nvidia.conf forces the NVIDIA modules and the VM has no
+  # NVIDIA GPU; the step excuses it only in a VM without an NVIDIA PCI device,
+  # when it exited with an error code, and only when every module that failed
+  # to load is one nvidia.conf names.
   @health @systemd @sla_10s
   Scenario: No failed systemd units at boot
     * No failed systemd units at boot
