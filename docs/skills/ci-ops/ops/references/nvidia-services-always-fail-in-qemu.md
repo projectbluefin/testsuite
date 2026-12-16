@@ -26,15 +26,26 @@ image, and a blanket ignore would hide any other module failure. The smoke
 step excuses it only when all of these hold (`nvidia_modules_load_exemption()`
 in `system_health_steps.py`):
 
-- `systemd-detect-virt` says the guest is a VM;
+- `systemd-detect-virt --vm` says the guest is a VM (a container does not
+  count);
 - `systemctl show -p Result --value systemd-modules-load.service` is
   `exit-code` (a timeout or signal is not this case);
 - no PCI device in `/sys/bus/pci/devices/*/vendor` is NVIDIA (`0x10de`);
-- every failure line in `journalctl -b -t systemd-modules-load` names a module,
-  and every named module is one `nvidia.conf` lists: `nvidia`,
-  `nvidia_modeset`, `nvidia_drm`, `nvidia_uvm`. Names are compared after
-  taking the basename, dropping `.ko[.xz|.zst|.gz]` and writing `-` as `_`.
+- `journalctl -b -t systemd-modules-load` is exactly the no-GPU signature:
+  - `Failed to insert module 'nvidia': No such device` is present;
+  - `nvidia_modeset`, `nvidia_drm` and `nvidia_uvm` fail only with
+    `No such device` or `Device or resource busy`;
+  - every other line is benign: `Using N probe threads`,
+    `Inserted module '…'`, `Module '…' is built in` or
+    `Module '…' is already loaded`.
 
-Anything else (`nvidiafb`, `nvidia_wmi_ec_backlight`, a non-NVIDIA module, a
-failure that names no module, an unreadable journal or Result) still fails
-the scenario, with the reason in the message.
+  Names are compared after taking the basename, dropping
+  `.ko[.xz|.zst|.gz]` and writing `-` as `_`.
+
+Anything else still fails the scenario, with the reason in the message:
+`nvidiafb`, `nvidia_wmi_ec_backlight` or any non-NVIDIA module; any other
+wording (`Failed to find module`, `Failed to look up module alias`,
+`is deny-listed`); any other error (`Exec format error`, `Key was rejected by
+service`, `Unknown symbol in module`), because those mean the kmod itself is
+broken and real NVIDIA users would get no driver; a journal with no `nvidia`
+line; and an unreadable journal or Result.
