@@ -1,12 +1,12 @@
 {
   "id": "36210509858",
-  "timestamp": "2026-12-17T08:06:04Z",
+  "timestamp": "2026-12-17T10:04:18Z",
   "stream": "testing",
   "flavor": "bluefin",
   "suite": "vanilla-gnome",
   "version": "40.latest",
   "git_commit": {
-    "sha": "0c59900af1536f2e5a1c57fec77d7a301335c729",
+    "sha": "e89f8495c0f4abc83c516f9ef5b07f0f0beb2141",
     "message": "E2E test run compiled via projectbluefin/bluefin",
     "author": "KubeVirt Lab",
     "repo_url": "https://github.com/projectbluefin/bluefin"
