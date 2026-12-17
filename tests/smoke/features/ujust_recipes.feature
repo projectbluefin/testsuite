@@ -12,8 +12,15 @@ Feature: ujust recipes per Bluefin variant
   # toggle-updates and powerwash left this list with projectbluefin/common#1753
   # (2026-12-06): both actions now belong to ChairLift, so neither variant
   # ships a ujust recipe for them any more.
+  # Dakota dropped setup-virtualization in projectbluefin/dakota#2139;
+  # Utah still ships it in its variant justfile.
   Scenario: Both variants ship the shared recipe set
-    * Run command on VM: "for r in bios-info clean-system logs-this-boot logs-last-boot install-system-flatpaks setup-virtualization rebase-helper kargs update changelogs report toggle-tpm2; do ujust --show $r >/dev/null 2>&1 || { echo missing recipe $r; exit 1; }; done"
+    * Run command on VM: "for r in bios-info clean-system logs-this-boot logs-last-boot install-system-flatpaks rebase-helper kargs update changelogs report toggle-tpm2; do ujust --show $r >/dev/null || { echo Could not show recipe $r >&2; exit 1; }; done"
+    * VM command return code is "0"
+
+  @bluefin
+  Scenario: Utah ships its virtualization setup recipe
+    * Run command on VM: "ujust --show setup-virtualization >/dev/null"
     * VM command return code is "0"
 
   @dakota_only

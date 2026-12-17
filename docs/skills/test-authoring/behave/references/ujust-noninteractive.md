@@ -29,6 +29,15 @@ current image. Keep the guard for older images; the probe also avoids a false
 pass through the recipe's unpatched `gum choose` branch. Do not add an
 unguarded scenario for a recipe the image no longer ships.
 
+## Variant-only recipes
+
+Dakota removed `setup-virtualization` in `projectbluefin/dakota#2139`; Utah
+still ships it. Check it with `ujust --show` in a Utah-only (`@bluefin`)
+scenario under the `@dakota_family` feature, not in the shared recipe list.
+For recipe-presence checks, discard the recipe body on stdout but leave
+errors on stderr so `VM command return code is "0"` reports why the probe
+failed.
+
 ## Utah Secure Boot recipes
 
 The status and anti-cheat recipes delegate to `UTAH_SECURE_BOOT`
