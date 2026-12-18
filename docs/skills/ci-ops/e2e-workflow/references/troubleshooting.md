@@ -110,11 +110,11 @@ The install + configure step is the heaviest (~10–15 min depending on image si
 
 ### A pinned dconf value no longer matches the image
 
-**Root cause:** the image intentionally changed the shipped value — e.g. dakota#2059 dropped a build-time rewrite of logo-menu `command10` after flatpak rejected the `/usr` path grant — so the test's expected value is stale. Not a VM flake and not an image regression to quarantine.
+**Root cause:** the image intentionally changed the shipped value — for example, dakota#2059 removed an invalid `/usr` filesystem grant and common#1851 switched the Documentation command to Flatpak file forwarding so Papers can read the PDF through the document portal. A stale expected value can fail even though the image matches its source. This is not a VM flake or an image regression to quarantine.
 
-**Evidence:** `dconf key ... mismatch: expected '...' with --filesystem..., got '...'` where the got value matches the distro dconf file the image currently ships (verify against the image repo's file at the failing commit, and check the image repo's recent PRs for an intentional change).
+**Evidence:** `dconf key ... mismatch: expected '...', got '...'` where the actual value matches the dconf file shipped by the image (check that source and its recent changes at the failing image revision).
 
-**Fix:** update the expected value to what the image ships and cite the image-side PR in a scenario comment. The check still proves the dconf wiring, so do not quarantine or raise a timeout.
+**Fix:** update the expected value to what the image ships and cite the source change in a scenario comment. The check still proves the dconf wiring, so do not quarantine or raise a timeout.
 
 ## dconf local.d overrides and test interference
 
