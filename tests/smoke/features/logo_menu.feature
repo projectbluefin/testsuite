@@ -45,12 +45,10 @@ Feature: Bluefin logo menu entries
 
   @dakota_only
   Scenario: Dakota's Documentation entry opens the offline PDF in the Papers Flatpak
-    # No --filesystem grant: flatpak rejects paths under /usr ("Path /usr is
-    # reserved by Flatpak"), so dakota#2059 dropped the build-time rewrite
-    # that added one (dakota#2055 tracks the sandbox-access bug; a
-    # --file-forwarding fix is proposed in common#1851). The entry now
-    # matches common's 04-bluefin-custom-command-menu verbatim.
-    * Dconf path "/org/gnome/shell/extensions/custom-command-list/command10" has value "('Documentation', 'flatpak run org.gnome.Papers /usr/share/doc/bluefin/bluefin.pdf', '', true)"
+    # Papers runs in a Flatpak sandbox. common#1851 uses --file-forwarding to
+    # pass the PDF through the document portal because the sandbox cannot read
+    # the host's /usr path directly.
+    * Dconf path "/org/gnome/shell/extensions/custom-command-list/command10" has value "('Documentation', 'flatpak run --file-forwarding org.gnome.Papers @@ /usr/share/doc/bluefin/bluefin.pdf @@', '', true)"
     # flatpak-preinstall.service is masked in CI, so Papers itself is not
     # installed; check the PDF and the flatpak runner the entry needs instead.
     * Run command on VM: "test -s /usr/share/doc/bluefin/bluefin.pdf && command -v flatpak >/dev/null"
