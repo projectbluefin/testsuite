@@ -84,7 +84,7 @@ jobs:
           python3 scripts/startup_lane.py plan --profile "${PROFILE}" | tee -a "$GITHUB_ENV"
 
       - name: Free disk space
-        uses: projectbluefin/actions/bootc-build/setup-runner@10e1521c9e3d686a6ca828aba4651b1918f6e645 # v1
+        uses: projectbluefin/actions/bootc-build/setup-runner@68dfa3f701297fdfbdacbec0250a24ba3d95ccbb # v1
         with:
           update-podman: "false"
           # Installed through setup-runner's verified apt cache, so a warm
