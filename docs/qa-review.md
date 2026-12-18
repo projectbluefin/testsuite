@@ -92,6 +92,7 @@ Run unit tests with `python3 -m pytest tests/unit/ -q`. The `pytest` CI check (`
 | `test_homed_steps.py` | systemd-homed test-account steps: `hm-` name guard, passwords sent on standard input and never in the command, `GetHomeByName` state parsing, clean-up that unlocks, deactivates and removes and raises when removal fails |
 | `test_homed_pam_steps.py` | systemd-homed login-stack steps: password sent on standard input and never in the command, the embedded libpam program sent unchanged, its prompt rule (at most two answers, never a "try again" retry), service-name and `hm-` guards, 2 s between PAM runs, the clean-up that unlocks a locked test account |
 | `test_zizmor_config.py` | `.github/zizmor.yml` `ref-version-mismatch` ignores: every `projectbluefin/actions` `# v1` pin in workflows and composite actions is listed by `<basename>:<line>` with no bare filenames or stale line numbers |
+| `test_containerfile_runner.py` | `container/Containerfile.runner` disables the unmirrored `fedora-cisco-openh264` repo on every `microdnf install` step so `libheif` resolves to Fedora's mirrored `noopenh264` stub |
 
 ## Current stub posture
 
