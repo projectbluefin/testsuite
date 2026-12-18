@@ -31,9 +31,10 @@ unguarded scenario for a recipe the image no longer ships.
 
 ## Variant-only recipes
 
-Dakota removed `setup-virtualization` in `projectbluefin/dakota#2139`; Utah
-still ships it. Check it with `ujust --show` in a Utah-only (`@bluefin`)
-scenario under the `@dakota_family` feature, not in the shared recipe list.
+Dakota removed `setup-virtualization` in `projectbluefin/dakota#2139` and
+`kargs` in `projectbluefin/dakota#2152`; Utah still ships both. Check each
+with `ujust --show` in a Utah-only (`@bluefin`) scenario under the
+`@dakota_family` feature, not in the shared recipe list.
 For recipe-presence checks, discard the recipe body on stdout but leave
 errors on stderr so `VM command return code is "0"` reports why the probe
 failed.
