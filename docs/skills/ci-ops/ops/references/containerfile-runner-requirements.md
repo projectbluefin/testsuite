@@ -21,6 +21,9 @@ When `container/Containerfile.runner` is changed, dispatch `build-runner.yml` to
 | `gcc`, `python3-devel` | Required to build `python-uinput` from source |
 | `dbus-tools` | Provides `dbus-uuidgen` (not `dbus-daemon`) |
 
+**Disable `fedora-cisco-openh264` on every `microdnf install`:**
+`fedora-minimal` enables `fedora-cisco-openh264` by default, which points to a single unmirrored host (`codecs.fedoraproject.org` → `ciscobinary.openh264.org`). When that host stalls (`Curl error (28): Timeout was reached ... All mirrors were tried`), the runner image build fails on `openh264` (pulled transitively via `gtk3` → `gdk-pixbuf2` → `libheif`). Pass `--disablerepo=fedora-cisco-openh264` to every `microdnf install` step so `libheif` resolves against Fedora's mirrored `noopenh264` stub instead and `microdnf` skips Cisco repo metadata fetches.
+
 **machine-id must be seeded:**
 ```dockerfile
 RUN dbus-uuidgen > /etc/machine-id && \

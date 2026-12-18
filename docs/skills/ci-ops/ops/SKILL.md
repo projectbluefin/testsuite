@@ -70,6 +70,7 @@ metadata:
 - Adding status parsing or icon decisions to a Justfile heredoc instead of importing `count_scenarios`/`summary_icon`/`scenario_statuses`/`load_report` from `scripts/e2e_summary.py`
 - Hardcoding `/var/tmp/bluefin-results` in a results recipe instead of `${RESULTS_BASE:-/var/tmp/bluefin-results}` (splits the local results root; `clean-results` can sweep a tree the other recipes never read)
 - Indenting a Justfile heredoc body deeper than the recipe lines (`just` strips only the common prefix; the leftover spaces become a Python `IndentationError`)
+- Running `microdnf install` in `container/Containerfile.runner` without `--disablerepo=fedora-cisco-openh264` (`codecs.fedoraproject.org` has no mirrors and stalls on `openh264`; `noopenh264` from mirrored `fedora` satisfies `libheif`)
 
 ## Verification
 
