@@ -88,8 +88,6 @@ class TestAtSpiBus:
         assert "org.a11y.Bus.GetAddress" in command
 
     def test_rejects_an_empty_bus_address(self):
-        import pytest
-
         with patch.object(system_health_steps, "_run_host", return_value=("('',)", 0, "")), \
              pytest.raises(AssertionError, match="no Unix address"):
             system_health_steps.at_spi_accessibility_bus_is_reachable_from_the_gnome_session(None)
@@ -137,8 +135,6 @@ class TestFailedSystemdUnits:
             system_health_steps.no_failed_systemd_units_at_boot(None)
 
     def test_rejects_nfs_unit_failures(self):
-        import pytest
-
         output = (
             "UNIT LOAD ACTIVE SUB DESCRIPTION\n"
             "nfs-idmapd.service loaded failed failed NFSv4 ID-name mapping service\n"
@@ -154,8 +150,6 @@ class TestFailedSystemdUnits:
                 system_health_steps.no_failed_systemd_units_at_boot(None)
 
     def test_rejects_required_service_failure(self):
-        import pytest
-
         output = (
             "UNIT LOAD ACTIVE SUB DESCRIPTION\n"
             "gdm.service loaded failed failed GNOME Display Manager\n"
@@ -183,6 +177,16 @@ NVIDIA_MODULES_LOAD_JOURNAL = (
     "Failed to insert module 'nvidia_modeset': Device or resource busy\n"
     "Failed to insert module 'nvidia_uvm': Device or resource busy\n"
     "Inserted module 'uinput'\n"
+)
+# The unit's second run in the same kind of boot, where nvidia itself is busy
+# (run 49073804097, GNOME smoke-a, systemd-modules-load[441]).
+NVIDIA_MAIN_RUN_JOURNAL = (
+    "Using 4 probe threads\n"
+    "Module 'msr' is built in\n"
+    "Failed to insert module 'nvidia': Device or resource busy\n"
+    "Failed to insert module 'nvidia_uvm': Device or resource busy\n"
+    "Failed to insert module 'nvidia_drm': Device or resource busy\n"
+    "Failed to insert module 'nvidia_modeset': No such device\n"
 )
 QEMU_PCI_VENDORS = "0x8086\n0x1af4\n0x1b36\n0x1234\n"
 MODULES_LOAD_FAILED = (
@@ -234,27 +238,126 @@ class TestNvidiaModulesLoadExemption:
             True, "exit-code", QEMU_PCI_VENDORS, journal
         )
         assert excused is False
-        assert "name no module" in reason
+        assert "neither benign nor the no-GPU signature" in reason
 
     def test_not_excused_when_the_journal_names_no_failed_module(self):
         excused, reason = system_health_steps.nvidia_modules_load_exemption(
             True, "exit-code", QEMU_PCI_VENDORS, "Inserted module 'uinput'\n"
         )
         assert excused is False
-        assert "names no module" in reason
+        assert "no nvidia.conf module failed with 'No such device'" in reason
 
-    def test_recognises_other_systemd_failure_wordings(self):
-        journal = (
-            "Failed to find module 'nvidia-uvm'\n"
-            "Failed to look up module alias 'nvidia-drm': No such file or directory\n"
-            "Module 'nvidia_modeset' is deny-listed (by kernel)\n"
-            "Failed to insert 'nvidia': No such device\n"
+    def test_not_excused_for_an_empty_journal(self):
+        excused, _ = system_health_steps.nvidia_modules_load_exemption(True, "exit-code", QEMU_PCI_VENDORS, "")
+        assert excused is False
+
+    @pytest.mark.parametrize("line", [
+        "Failed to find module 'nvidia-uvm'",
+        "Failed to look up module alias 'nvidia-drm': No such file or directory",
+        "Module 'nvidia_modeset' is deny-listed (by kernel)",
+        "Module 'nvidia_modeset' is deny-listed (by kmod)",
+        "Failed to insert 'nvidia': No such device",
+        "nvidia: module verification failed: signature and/or required key missing",
+    ])
+    def test_does_not_excuse_other_systemd_failure_wordings(self, line):
+        journal = NVIDIA_MODULES_LOAD_JOURNAL + line + "\n"
+        excused, reason = system_health_steps.nvidia_modules_load_exemption(
+            True, "exit-code", QEMU_PCI_VENDORS, journal)
+        assert excused is False
+        assert line in reason
+
+    @pytest.mark.parametrize("module", ["nvidia", "nvidia_drm", "nvidia_modeset", "nvidia_uvm"])
+    @pytest.mark.parametrize("error", [
+        "Exec format error",
+        "Key was rejected by service",
+        "Unknown symbol in module",
+        "Invalid argument",
+        "Operation not permitted",
+        "No such file or directory",
+    ])
+    def test_does_not_excuse_a_broken_nvidia_kmod(self, module, error):
+        prefix = f"Failed to insert module '{module}': "
+        journal = "".join(
+            (prefix + error if line.startswith(prefix) else line) + "\n"
+            for line in NVIDIA_MODULES_LOAD_JOURNAL.splitlines()
+        )
+        assert prefix + error in journal
+        excused, reason = system_health_steps.nvidia_modules_load_exemption(
+            True, "exit-code", QEMU_PCI_VENDORS, journal)
+        assert excused is False
+        assert "the kmod itself may be broken" in reason
+        assert f"{module}: {error}" in reason
+
+    @pytest.mark.parametrize("no_gpu_module", ["nvidia", "nvidia_modeset", "nvidia_drm", "nvidia_uvm"])
+    def test_excuses_the_real_runs_whichever_module_lost_the_race(self, no_gpu_module):
+        # In the real runs any one of the four gets "No such device" and the
+        # other three, nvidia included, get "Device or resource busy".
+        journal = "Using 4 probe threads\nModule 'msr' is built in\n" + "".join(
+            f"Failed to insert module '{module}': "
+            f"{'No such device' if module == no_gpu_module else 'Device or resource busy'}\n"
+            for module in ("nvidia", "nvidia_uvm", "nvidia_drm", "nvidia_modeset")
         )
         excused, reason = system_health_steps.nvidia_modules_load_exemption(
             True, "exit-code", QEMU_PCI_VENDORS, journal)
+        assert excused is True, reason
+        assert f"{no_gpu_module}: No such device" in reason
+
+    def test_excuses_nvidia_failing_with_device_busy(self):
+        excused, reason = system_health_steps.nvidia_modules_load_exemption(
+            True, "exit-code", QEMU_PCI_VENDORS, NVIDIA_MAIN_RUN_JOURNAL)
+        assert excused is True, reason
+        assert "nvidia: Device or resource busy" in reason
+
+    def test_not_excused_without_a_no_such_device_line(self):
+        journal = "".join(
+            line + "\n" for line in NVIDIA_MODULES_LOAD_JOURNAL.splitlines() if "No such device" not in line
+        )
+        excused, reason = system_health_steps.nvidia_modules_load_exemption(
+            True, "exit-code", QEMU_PCI_VENDORS, journal)
+        assert excused is False
+        assert "no nvidia.conf module failed with 'No such device'" in reason
+
+    def test_not_excused_when_every_module_fails_with_no_such_device(self):
+        # systemd-modules-load does not fail the unit for "No such device", so
+        # with no "Device or resource busy" line something unlogged failed it.
+        journal = NVIDIA_MODULES_LOAD_JOURNAL.replace("Device or resource busy", "No such device")
+        excused, reason = system_health_steps.nvidia_modules_load_exemption(
+            True, "exit-code", QEMU_PCI_VENDORS, journal)
+        assert excused is False
+        assert "no nvidia.conf module failed with 'Device or resource busy'" in reason
+
+    def test_does_not_excuse_the_nvidia_line_alone(self):
+        excused, reason = system_health_steps.nvidia_modules_load_exemption(
+            True, "exit-code", QEMU_PCI_VENDORS, "Failed to insert module 'nvidia': No such device\n")
+        assert excused is False
+        assert "'No such device' alone does not" in reason
+
+    @pytest.mark.parametrize("line", [
+        "Using 1 probe thread",
+        "Using 16 probe threads",
+        "Module 'msr' is built in",
+        "Module 'uinput' is already loaded",
+        "Inserted module 'i2c_dev'",
+    ])
+    def test_benign_lines_do_not_block_the_exemption(self, line):
+        journal = line + "\n" + NVIDIA_MODULES_LOAD_JOURNAL
+        excused, _ = system_health_steps.nvidia_modules_load_exemption(
+            True, "exit-code", QEMU_PCI_VENDORS, journal)
         assert excused is True
-        for name in ("nvidia_uvm", "nvidia_drm", "nvidia_modeset", "'nvidia'"):
-            assert name in reason
+
+    def test_lines_that_only_look_benign_are_not_excused(self):
+        journal = NVIDIA_MODULES_LOAD_JOURNAL + "Inserted module 'i2c_dev' but then something else happened\n"
+        excused, reason = system_health_steps.nvidia_modules_load_exemption(
+            True, "exit-code", QEMU_PCI_VENDORS, journal)
+        assert excused is False
+        assert "something else happened" in reason
+
+    def test_vm_check_excludes_containers(self):
+        with patch.object(system_health_steps, "_run_host", return_value=("", 0, "")) as run_host:
+            assert system_health_steps._is_virtual_machine() is True
+        assert run_host.call_args.args[0] == "systemd-detect-virt --vm --quiet"
+        with patch.object(system_health_steps, "_run_host", return_value=("", 1, "")):
+            assert system_health_steps._is_virtual_machine() is False
 
     def test_step_ignores_the_nvidia_case_and_says_so(self, capsys):
         with patch.object(
@@ -266,19 +369,19 @@ class TestNvidiaModulesLoadExemption:
                 ("kvm", 0, ""),
                 ("exit-code", 0, ""),
                 (QEMU_PCI_VENDORS, 0, ""),
-                (NVIDIA_MODULES_LOAD_JOURNAL, 0, ""),
+                ("441", 0, ""),
+                (NVIDIA_MAIN_RUN_JOURNAL, 0, ""),
             ],
         ) as run_host:
             system_health_steps.no_failed_systemd_units_at_boot(None)
         commands = [call.args[0] for call in run_host.call_args_list]
         assert system_health_steps.PCI_VENDORS_COMMAND in commands
-        assert system_health_steps.MODULES_LOAD_JOURNAL_COMMAND in commands
+        assert system_health_steps.MODULES_LOAD_PID_COMMAND in commands
+        assert commands[-1] == "journalctl -b _PID=441 -t systemd-modules-load -o cat --no-pager -q"
         assert system_health_steps.MODULES_LOAD_RESULT_COMMAND in commands
         assert "Ignoring failed systemd-modules-load.service" in capsys.readouterr().out
 
     def test_step_fails_when_a_non_nvidia_module_failed(self):
-        import pytest
-
         journal = NVIDIA_MODULES_LOAD_JOURNAL + "Failed to insert module 'br_netfilter': Invalid argument\n"
         with patch.object(
             system_health_steps,
@@ -289,14 +392,13 @@ class TestNvidiaModulesLoadExemption:
                 ("kvm", 0, ""),
                 ("exit-code", 0, ""),
                 (QEMU_PCI_VENDORS, 0, ""),
+                ("441", 0, ""),
                 (journal, 0, ""),
             ],
         ), pytest.raises(AssertionError, match="br_netfilter"):
             system_health_steps.no_failed_systemd_units_at_boot(None)
 
     def test_step_fails_outside_a_vm_without_reading_more(self):
-        import pytest
-
         with patch.object(
             system_health_steps,
             "_run_host",
@@ -305,8 +407,6 @@ class TestNvidiaModulesLoadExemption:
             system_health_steps.no_failed_systemd_units_at_boot(None)
 
     def test_step_fails_when_the_journal_cannot_be_read(self):
-        import pytest
-
         with patch.object(
             system_health_steps,
             "_run_host",
@@ -316,10 +416,36 @@ class TestNvidiaModulesLoadExemption:
                 ("kvm", 0, ""),
                 ("exit-code", 0, ""),
                 (QEMU_PCI_VENDORS, 0, ""),
+                ("441", 0, ""),
                 ("", 1, "No journal files were opened due to insufficient permissions."),
             ],
         ), pytest.raises(AssertionError, match="insufficient permissions"):
             system_health_steps.no_failed_systemd_units_at_boot(None)
+
+    @pytest.mark.parametrize("pid_reply", [("", 1, "Failed to connect to bus"), ("0", 0, ""), ("", 0, ""),
+                                           ("441; rm -rf /", 0, "")])
+    def test_step_fails_without_reading_the_journal_when_the_pid_is_unusable(self, pid_reply):
+        with patch.object(
+            system_health_steps,
+            "_run_host",
+            side_effect=[
+                (MODULES_LOAD_FAILED, 0, ""),
+                ("kvm", 0, ""),
+                ("kvm", 0, ""),
+                ("exit-code", 0, ""),
+                (QEMU_PCI_VENDORS, 0, ""),
+                pid_reply,
+            ],
+        ) as run_host, pytest.raises(AssertionError, match="could not read the PID of the unit's last run"):
+            system_health_steps.no_failed_systemd_units_at_boot(None)
+        assert not any("journalctl" in call.args[0] for call in run_host.call_args_list)
+
+    def test_journal_is_scoped_to_the_units_last_run(self):
+        command = system_health_steps.modules_load_journal_command("441")
+        assert command == "journalctl -b _PID=441 -t systemd-modules-load -o cat --no-pager -q"
+        for bad in ("", "0", "-1", "441 ", "441;id", "$(id)"):
+            with pytest.raises(ValueError):
+                system_health_steps.modules_load_journal_command(bad)
 
     def test_modules_load_is_not_in_the_blanket_ignore_set(self):
         assert system_health_steps.MODULES_LOAD_UNIT not in system_health_steps.IGNORED_FAILED_UNITS_IN_VM
@@ -366,7 +492,7 @@ class TestNvidiaModulesLoadExemption:
             system_health_steps,
             "_run_host",
             side_effect=[(MODULES_LOAD_FAILED, 0, ""), ("kvm", 0, ""), ("kvm", 0, ""), ("timeout", 0, ""),
-                         (QEMU_PCI_VENDORS, 0, ""), (NVIDIA_MODULES_LOAD_JOURNAL, 0, "")],
+                         (QEMU_PCI_VENDORS, 0, ""), ("441", 0, ""), (NVIDIA_MODULES_LOAD_JOURNAL, 0, "")],
         ), pytest.raises(AssertionError, match="Result is 'timeout'"):
             system_health_steps.no_failed_systemd_units_at_boot(None)
 
@@ -377,6 +503,7 @@ class TestNvidiaModulesLoadExemption:
             side_effect=[(MODULES_LOAD_FAILED, 0, ""), ("kvm", 0, ""), ("kvm", 0, ""), ("", 1, "Failed to connect to bus")],
         ), pytest.raises(AssertionError, match="could not read the unit's Result"):
             system_health_steps.no_failed_systemd_units_at_boot(None)
+
 
 class TestGraphicalTarget:
     def test_waits_for_queued_start_then_passes(self):
@@ -398,8 +525,6 @@ class TestGraphicalTarget:
             system_health_steps.graphical_target_is_active(None)
 
     def test_failure_reports_jobs_system_state_and_chain(self):
-        import pytest
-
         with patch.object(system_health_steps, "_run_host", side_effect=[
             ("inactive", 3, "inactive stderr"),
             ("42 other.service start running", 0, ""),
@@ -415,8 +540,6 @@ class TestGraphicalTarget:
         assert "inactive stderr" in message
 
     def test_queued_start_times_out_with_diagnostics(self):
-        import pytest
-
         with patch.object(system_health_steps, "_run_host", side_effect=[
             ("inactive", 3, ""),
             ("42 graphical.target start waiting", 0, ""),
