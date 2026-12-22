@@ -61,6 +61,7 @@ NSL_DOCTOR_TIMEOUT = 30
 NSL_STOP_TIMEOUT = 120
 NSL_STOP_GRACE = 10
 NSL_KILL_GRACE = 5
+WSL_EVIDENCE_TAIL = 6000
 
 # Only an architecture mismatch skips; missing /dev/kvm, missing Homebrew, or
 # missing nsl prerequisites fail loudly on x86_64 test images.
@@ -139,11 +140,11 @@ WSL_DIAGNOSTICS = (
     # these units run-p<pid>-i<n>.service (older releases used run-u<n>), and
     # journalctl fails only when no pattern matches, so pass both.
     "echo '== Control Center user journal (run-p*/run-u* units, tail)'; "
-    "journalctl --user --no-pager -u 'run-p*' -u 'run-u*' -n 120 2>&1; "
+    "journalctl --user --no-pager -u 'run-p*' -u 'run-u*' -b -n 120 2>&1; "
     # nsl runs each machine as a user unit (nsl-<uid>-vm-<id>.service) and
     # its readiness errors say to read that unit's journal, so save it.
     "echo '== nsl VM unit journal (nsl-* units, tail)'; "
-    "journalctl --user --no-pager -u 'nsl-*' -n 200 2>&1; "
+    "journalctl --user --no-pager -u 'nsl-*' -b -n 200 2>&1; "
     "echo '== nsl per-machine logs'; "
     'for f in "$HOME"/.local/share/nsl/*.log "$HOME"/.local/share/nsl/*/*.log '
     '"$HOME"/.local/state/nsl/*.log "$HOME"/.local/state/nsl/*/*.log; do '
@@ -377,7 +378,7 @@ def wsl_details_text(timeout: float | None = None) -> str:
         return f"(could not open {WSL_DETAILS_DIALOG!r}: {type(exc).__name__}: {exc})"
 
 
-def wsl_evidence(context) -> str:
+def wsl_evidence(context, *, tail: int | None = WSL_EVIDENCE_TAIL) -> str:
     """KVM device, account groups, logs, ``nsl doctor``, ``nsl list``, and Details dialog text."""
     out, _ = base.run_ssh(context, WSL_DIAGNOSTICS, timeout=NSL_LIST_TIMEOUT + NSL_DOCTOR_TIMEOUT + 30)
     details = wsl_details_text()
@@ -391,11 +392,9 @@ def wsl_evidence(context) -> str:
         print(f"CHAIRLIFT wsl: saved failure diagnostics to {path}", flush=True)
     except Exception as exc:  # noqa: BLE001 - the failure message still carries the evidence
         print(f"CHAIRLIFT wsl: could not save failure diagnostics: {exc}", flush=True)
-    # Return the full evidence: the readiness-timeout skip greps it for a
-    # marker that sits mid-stream in the nsl journal section. Slicing a tail
-    # here loses the marker whenever later sections run long (#1461).
-    # Failure messages slice to [-6000:] at their raise sites instead.
-    return combined
+    # Return the tail by default for failure messages; pass tail=None when
+    # checking for the readiness-timeout marker so mid-stream lines are not lost.
+    return combined[-tail:] if tail is not None else combined
 
 
 def wsl_capability_skip(text: str) -> str:
@@ -508,7 +507,7 @@ def _flip_wsl(context, want_on: bool) -> None:
             _clean_up_before_skip(context)
             context.scenario.skip(f"this host does not support the built-in WSL Mode engine: {unsupported}")
             return
-        raise AssertionError(f"{error}; {WSL_ROW!r} row says {text!r}\n{wsl_evidence(context)[-6000:]}") from None
+        raise AssertionError(f"{error}; {WSL_ROW!r} row says {text!r}\n{wsl_evidence(context)}") from None
 
     if not want_on:
         pre_off = wsl_system_state(context)
@@ -604,7 +603,7 @@ def journal_records_wsl_grants(context) -> None:
             )
         except AssertionError as error:
             raise AssertionError(
-                f"{error}\n{base.auth_evidence(context)}\n{wsl_evidence(context)[-6000:]}"
+                f"{error}\n{base.auth_evidence(context)}\n{wsl_evidence(context)}"
             ) from None
         _assert_grant_entry(context, base.read_journal(context), action, flip)
 
@@ -692,26 +691,26 @@ def _wait_for_wsl_switch_state(context, want_on: bool, timeout: float, what: str
             text = dev.row_text(nav.row_node(base._window(), WSL_ROW))
         except Exception as exc:  # noqa: BLE001
             text = f"(row not readable: {exc})"
-        evidence = wsl_evidence(context)
+        evidence = wsl_evidence(context, tail=None)
         if want_on and _skip_if_nsl_readiness_timeout(context, evidence):
             return text
         raise AssertionError(
-            f"{error}; {WSL_ROW!r} row says {text!r}\n{base.auth_evidence(context)}\n{evidence[-6000:]}"
+            f"{error}; {WSL_ROW!r} row says {text!r}\n{base.auth_evidence(context)}\n{evidence[-WSL_EVIDENCE_TAIL:]}"
         ) from None
 
     if status == "failed":
-        evidence = wsl_evidence(context)
+        evidence = wsl_evidence(context, tail=None)
         if want_on and _skip_if_nsl_readiness_timeout(context, evidence):
             return text
         raise AssertionError(
             f"{WSL_ROW!r} reported a failure instead of turning {'on' if want_on else 'off'}: "
-            f"{detail!r}; row says {text!r}\n{base.auth_evidence(context)}\n{evidence[-6000:]}"
+            f"{detail!r}; row says {text!r}\n{base.auth_evidence(context)}\n{evidence[-WSL_EVIDENCE_TAIL:]}"
         )
 
     if want_on:
         assert "Log out and back in" not in text and "not ready yet" not in text, (
             f"{WSL_ROW!r} is not ready (must not treat awaiting-login or unready state as ready): "
-            f"{text!r}\n{wsl_evidence(context)[-6000:]}"
+            f"{text!r}\n{wsl_evidence(context)}"
         )
 
     state = "on" if want_on else "off"
@@ -748,7 +747,7 @@ def managed_wsl_machine_is_running(context) -> None:
     try:
         state = base._poll("managed nsl machine listed as running", WSL_STATE_TIMEOUT, running)
     except AssertionError as error:
-        raise AssertionError(f"{error}\n{wsl_evidence(context)[-6000:]}") from None
+        raise AssertionError(f"{error}\n{wsl_evidence(context)}") from None
 
     machine = str(state["machine"])
     cli = str(state["nsl_bin"])
@@ -758,7 +757,7 @@ def managed_wsl_machine_is_running(context) -> None:
     )
     assert state["kvm_group_member"] == "yes", (
         "the test user is still not in the kvm group after enabling WSL Mode: "
-        f"{describe_wsl_state(state)}\n{wsl_evidence(context)[-6000:]}"
+        f"{describe_wsl_state(state)}\n{wsl_evidence(context)}"
     )
 
     context.chairlift_wsl_machine = machine
@@ -773,7 +772,7 @@ def managed_wsl_machine_is_running(context) -> None:
     probe_cmd = f"{_BREW_PATH_EXPORT}{shlex.quote(cli)} run -m {shlex.quote(machine)} --cd / true"
     out, rc = base.run_ssh(context, probe_cmd, timeout=NSL_COMMAND_TIMEOUT)
     assert rc == 0, (
-        f"{cli} run -m {machine} --cd / true failed (rc={rc}): {out[-2000:]}\n{wsl_evidence(context)[-6000:]}"
+        f"{cli} run -m {machine} --cd / true failed (rc={rc}): {out[-2000:]}\n{wsl_evidence(context)}"
     )
 
     os_cmd = f"{_BREW_PATH_EXPORT}{shlex.quote(cli)} run -m {shlex.quote(machine)} --cd / cat /etc/os-release"
@@ -781,7 +780,7 @@ def managed_wsl_machine_is_running(context) -> None:
     pretty = parse_os_release_pretty_name(os_out)
     assert os_rc == 0 and pretty, (
         f"{cli} run -m {machine} --cd / cat /etc/os-release failed (rc={os_rc}): "
-        f"{os_out[-2000:]}\n{wsl_evidence(context)[-6000:]}"
+        f"{os_out[-2000:]}\n{wsl_evidence(context)}"
     )
     print(
         f"CHAIRLIFT wsl: {cli} run -m {machine} --cd / true succeeded (rc=0); "
@@ -808,7 +807,7 @@ def managed_wsl_machine_is_stopped(context) -> None:
     except AssertionError as error:
         raise AssertionError(
             f"{error}; current state: {describe_wsl_state(wsl_system_state(context))}\n"
-            f"{wsl_evidence(context)[-6000:]}"
+            f"{wsl_evidence(context)}"
         ) from None
 
     assert state["machine"] == expected_machine, (

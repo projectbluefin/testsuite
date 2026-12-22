@@ -47,10 +47,14 @@ READ_CONFIG = (
 READ_IMAGE = "cat /usr/share/ublue-os/image-info.json 2>/dev/null || true"
 
 
+def _is_aggregate_issues_url(url: str) -> bool:
+    return (urlparse(url.strip()).hostname or "").lower() == AGGREGATE_ISSUES_HOST
+
+
 def report_issue_url(configured: str, haystack: str) -> str:
     """Mirror ChairLift's ReportIssueURL: rewrite the aggregate link to the
     booted image's own repository; anything else is shown verbatim."""
-    if (urlparse(configured).hostname or "").lower() != AGGREGATE_ISSUES_HOST:
+    if not _is_aggregate_issues_url(configured):
         return configured
     lowered = haystack.lower()
     for needle, repo in REPORT_REPOS:
@@ -63,14 +67,19 @@ def image_haystack(context) -> str:
     """image-name + image-ref from the guest's image descriptor, joined the way
     ChairLift's Variant() haystack is. No descriptor (or unparsable output)
     yields "", which classifies as unknown, as ChairLift does."""
-    out, _ = base.run_ssh(context, READ_IMAGE)
+    out, rc = base.run_ssh(context, READ_IMAGE)
+    assert rc == 0, f"could not read image descriptor (rc={rc}): {out[-500:]}"
     try:
         info = json.loads(out)
     except ValueError:
         return ""
     if not isinstance(info, dict):
         return ""
-    return f"{info.get('image-name') or ''} {info.get('image-ref') or ''}"
+    name = info.get("image-name")
+    ref = info.get("image-ref")
+    if (name is not None and not isinstance(name, str)) or (ref is not None and not isinstance(ref, str)):
+        return ""
+    return f"{name or ''} {ref or ''}"
 
 
 def configured_links(text: str) -> dict[str, str]:
@@ -96,7 +105,7 @@ def read_configuration(context) -> tuple[str, str]:
 def help_links_match_the_configuration(context) -> None:
     path, text = read_configuration(context)
     links = configured_links(text)
-    if links.get("issues") and (urlparse(links["issues"]).hostname or "").lower() == AGGREGATE_ISSUES_HOST:
+    if links.get("issues") and _is_aggregate_issues_url(links["issues"]):
         links = {**links, "issues": report_issue_url(links["issues"], image_haystack(context))}
     expected = [(title, links[key]) for key, title in HELP_LINKS if links.get(key)]
     assert expected, f"{path} names no help link (website, issues or chat)"

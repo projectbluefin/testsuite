@@ -476,7 +476,7 @@ def test_wait_for_wsl_switch_fails_fast_on_terminal_enable_failure(monkeypatch, 
     monkeypatch.setattr(nav, "row_node", lambda win, title: row)
     monkeypatch.setattr(base, "_row_switch", lambda win, title: switch)
     monkeypatch.setattr(base, "auth_evidence", lambda context: "auth-ev")
-    monkeypatch.setattr(m, "wsl_evidence", lambda context: "wsl-ev")
+    monkeypatch.setattr(m, "wsl_evidence", lambda context, **_: "wsl-ev")
 
     with pytest.raises(AssertionError, match="reported a failure instead of turning on"):
         m._wait_for_wsl_switch_state(_context(), True, 30, "WSL Mode on")
@@ -493,7 +493,7 @@ def test_wait_for_wsl_switch_rejects_awaiting_login_even_if_checked(monkeypatch)
     monkeypatch.setattr(base, "_window", lambda: window)
     monkeypatch.setattr(nav, "row_node", lambda win, title: row)
     monkeypatch.setattr(base, "_row_switch", lambda win, title: switch)
-    monkeypatch.setattr(m, "wsl_evidence", lambda context: "wsl-ev")
+    monkeypatch.setattr(m, "wsl_evidence", lambda context, **_: "wsl-ev")
     with pytest.raises(AssertionError, match="must not treat awaiting-login or unready state as ready"):
         m._wait_for_wsl_switch_state(_context(), True, 30, "WSL Mode on")
 
@@ -510,7 +510,7 @@ def test_wait_for_wsl_switch_fails_fast_on_disable_failure(monkeypatch):
     monkeypatch.setattr(nav, "row_node", lambda win, title: row)
     monkeypatch.setattr(base, "_row_switch", lambda win, title: switch)
     monkeypatch.setattr(base, "auth_evidence", lambda context: "auth-ev")
-    monkeypatch.setattr(m, "wsl_evidence", lambda context: "wsl-ev")
+    monkeypatch.setattr(m, "wsl_evidence", lambda context, **_: "wsl-ev")
     with pytest.raises(AssertionError, match="reported a failure instead of turning off"):
         m._wait_for_wsl_switch_state(_context(), False, 30, "WSL Mode off")
 
@@ -529,7 +529,7 @@ def _failed_switch_window(monkeypatch, checked):
 def test_wait_for_wsl_switch_skips_when_nsl_readiness_limit_expires(monkeypatch, capsys):
     _failed_switch_window(monkeypatch, checked=False)
     calls = []
-    monkeypatch.setattr(m, "wsl_evidence", lambda context: calls.append(1) or f"x {m.NSL_READINESS_TIMEOUT_MARKER}; disks retained")
+    monkeypatch.setattr(m, "wsl_evidence", lambda context, **_: calls.append(1) or f"x {m.NSL_READINESS_TIMEOUT_MARKER}; disks retained")
     monkeypatch.setattr(m, "wsl_host_is_nested_vm", lambda context: True)
     cleaned = []
     monkeypatch.setattr(m, "_clean_up_before_skip", lambda context: cleaned.append(context))
@@ -558,7 +558,7 @@ def test_wait_for_wsl_switch_poll_timeout_skips_when_nsl_readiness_limit_expires
     monkeypatch.setattr(base, "_poll", poll_raises)
     evidence = f"x {m.NSL_READINESS_TIMEOUT_MARKER}; disks retained\n" + ("journal line\n" * 800)
     assert m.NSL_READINESS_TIMEOUT_MARKER not in evidence[-6000:]
-    monkeypatch.setattr(m, "wsl_evidence", lambda context: evidence)
+    monkeypatch.setattr(m, "wsl_evidence", lambda context, **_: evidence)
     monkeypatch.setattr(m, "wsl_host_is_nested_vm", lambda context: True)
     cleaned = []
     monkeypatch.setattr(m, "_clean_up_before_skip", lambda context: cleaned.append(context))
@@ -579,7 +579,7 @@ def test_wait_for_wsl_switch_fails_on_readiness_timeout_when_host_is_not_nested(
     is a real failure (a guest that never boots looks identical), never a skip
     (projectbluefin/testsuite#1606)."""
     _failed_switch_window(monkeypatch, checked=False)
-    monkeypatch.setattr(m, "wsl_evidence", lambda context: f"x {m.NSL_READINESS_TIMEOUT_MARKER}")
+    monkeypatch.setattr(m, "wsl_evidence", lambda context, **_: f"x {m.NSL_READINESS_TIMEOUT_MARKER}")
     monkeypatch.setattr(m, "wsl_host_is_nested_vm", lambda context: False)
     cleaned = []
     monkeypatch.setattr(m, "_clean_up_before_skip", lambda context: cleaned.append(context))
@@ -616,7 +616,7 @@ def test_wsl_host_is_nested_vm_fails_closed_on_probe_error(monkeypatch):
 
 def test_wait_for_wsl_switch_still_fails_on_other_evidence(monkeypatch):
     _failed_switch_window(monkeypatch, checked=False)
-    monkeypatch.setattr(m, "wsl_evidence", lambda context: "nsl doctor: FAIL kvm")
+    monkeypatch.setattr(m, "wsl_evidence", lambda context, **_: "nsl doctor: FAIL kvm")
     context = _context()
 
     with pytest.raises(AssertionError, match="nsl doctor: FAIL kvm"):
@@ -627,7 +627,7 @@ def test_wait_for_wsl_switch_still_fails_on_other_evidence(monkeypatch):
 
 def test_wait_for_wsl_switch_off_with_readiness_marker_still_fails(monkeypatch):
     _failed_switch_window(monkeypatch, checked=True)
-    monkeypatch.setattr(m, "wsl_evidence", lambda context: f"x {m.NSL_READINESS_TIMEOUT_MARKER}")
+    monkeypatch.setattr(m, "wsl_evidence", lambda context, **_: f"x {m.NSL_READINESS_TIMEOUT_MARKER}")
     context = _context()
 
     with pytest.raises(AssertionError, match="reported a failure instead of turning off"):
@@ -674,27 +674,26 @@ def test_managed_wsl_machine_is_running_fails_when_nsl_run_fails(monkeypatch):
             machines={"ubuntu": "running"},
         ),
     )
-    monkeypatch.setattr(m, "wsl_evidence", lambda context: "wsl-ev")
+    monkeypatch.setattr(m, "wsl_evidence", lambda context, **_: "wsl-ev")
     _ssh(monkeypatch, {"--cd / true": ("vm unreachable", 1)})
     with pytest.raises(AssertionError, match="run -m ubuntu --cd / true failed"):
         m.managed_wsl_machine_is_running(_context())
 
 
-def test_managed_wsl_machine_is_running_poll_timeout_reports_evidence_tail(monkeypatch):
+def test_managed_wsl_machine_is_running_poll_timeout_reports_evidence_tail(monkeypatch, tmp_path):
     """When polling for the managed machine times out, the failure message
-    carries the poll error plus only the last 6000 characters of WSL
-    evidence (wsl_evidence returns the full text; slicing happens at the
-    raise sites)."""
+    carries the poll error plus only the last WSL_EVIDENCE_TAIL characters of
+    WSL evidence."""
 
     def poll_raises(what, timeout, probe):
         raise AssertionError(f"{what} timed out")
 
     monkeypatch.setattr(base, "_poll", poll_raises)
     evidence = "HEADMARKER\n" + ("journal line\n" * 800) + "TAILMARKER\n"
-    monkeypatch.setattr(m, "wsl_evidence", lambda context: evidence)
+    monkeypatch.setattr(base, "run_ssh", lambda context, cmd, timeout=0: (evidence, 0))
 
     with pytest.raises(AssertionError) as excinfo:
-        m.managed_wsl_machine_is_running(_context())
+        m.managed_wsl_machine_is_running(_context(tmp_path))
 
     message = str(excinfo.value)
     assert "managed nsl machine listed as running timed out" in message
@@ -807,25 +806,28 @@ def test_restore_wsl_state_raises_if_helper_or_cli_survives(monkeypatch):
 
 def test_wsl_diagnostics_capture_control_center_journal_and_nsl_processes():
     text = m.WSL_DIAGNOSTICS
-    assert "journalctl --user --no-pager -u 'run-p*' -u 'run-u*'" in text
+    assert "journalctl --user --no-pager -u 'run-p*' -u 'run-u*' -b -n 120" in text
     journal_cmd = text[text.index("journalctl --user") :].split(";", 1)[0]
     assert "grep" not in journal_cmd, "Control Center's stderr lines carry no app name; do not text-filter them"
     assert 'pgrep -a -u "$(id -u)" nsl' in text
     assert "nsl per-machine logs" in text
     assert text.index("pgrep -a") < text.index("nsl doctor")
-    assert "journalctl --user --no-pager -u 'nsl-*'" in text
+    assert "journalctl --user --no-pager -u 'nsl-*' -b -n 200" in text
     assert text.index("-u 'nsl-*'") < text.index("nsl doctor")
 
 
 def test_wsl_evidence_preserves_readiness_marker_beyond_the_tail_slice(monkeypatch, tmp_path):
-    """The readiness-timeout skip greps the returned evidence for the marker;
-    the marker sits mid-stream in the nsl journal section, so returning only
-    the last 6000 chars loses it whenever later sections run long
-    (projectbluefin/testsuite#1461)."""
+    """Passing tail=None preserves the readiness-timeout marker even when it
+    sits beyond the last WSL_EVIDENCE_TAIL chars, while default calls return
+    only the tail slice (projectbluefin/testsuite#1461)."""
     long_journal = f"nsl: {m.NSL_READINESS_TIMEOUT_MARKER}; disks retained\n" + ("journal line\n" * 800)
     monkeypatch.setattr(base, "run_ssh", lambda context, cmd, timeout=0: (long_journal, 0))
-    out = m.wsl_evidence(_context(tmp_path))
-    assert m.NSL_READINESS_TIMEOUT_MARKER in out
+    ctx = _context(tmp_path)
+    full = m.wsl_evidence(ctx, tail=None)
+    tailed = m.wsl_evidence(ctx)
+    assert m.NSL_READINESS_TIMEOUT_MARKER in full
+    assert len(tailed) <= m.WSL_EVIDENCE_TAIL
+    assert m.NSL_READINESS_TIMEOUT_MARKER not in tailed
 
 
 def test_wsl_evidence_saves_diagnostics_artifact(monkeypatch, tmp_path):

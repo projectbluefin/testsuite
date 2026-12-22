@@ -125,14 +125,22 @@ def _ssh_dispatching(monkeypatch, config_answer, image_info_answer):
 @pytest.mark.parametrize("image_info,issues_row", [
     ('{"image-name": "dakota", "image-ref": "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota:testing"}',
      "https://github.com/projectbluefin/dakota/issues/new/choose"),
+    ('{"image-name": "bluefin-lts", "image-ref": "ostree-image-signed:docker://ghcr.io/ublue-os/bluefin-lts:lts"}',
+     "https://github.com/ublue-os/bluefin-lts/issues/new/choose"),
     ('{"image-name": "bluefin", "image-ref": "ostree-image-signed:docker://ghcr.io/ublue-os/bluefin:stable"}',
      "https://github.com/ublue-os/bluefin/issues/new/choose"),
+    ('{"image-name": "bazzite", "image-ref": "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite:stable"}',
+     "https://github.com/ublue-os/bazzite/issues/new/choose"),
     ('{"image-name": "aurora", "image-ref": "ostree-image-signed:docker://ghcr.io/ublue-os/aurora:stable"}',
      "https://issues.projectbluefin.io/"),
-    # No descriptor on the guest: ChairLift leaves the configured URL unchanged.
+    # No descriptor on the guest or non-string fields: ChairLift leaves the configured URL unchanged.
     ("", "https://issues.projectbluefin.io/"),
     ("not json", "https://issues.projectbluefin.io/"),
     ('["dakota"]', "https://issues.projectbluefin.io/"),
+    ('{"image-name": ["dakota"], "image-ref": "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota:testing"}',
+     "https://issues.projectbluefin.io/"),
+    ('{"image-name": "dakota", "image-ref": 123}',
+     "https://issues.projectbluefin.io/"),
 ])
 def test_aggregate_issues_link_is_resolved_against_the_image_repo(monkeypatch, image_info, issues_row):
     """ChairLift rewrites the aggregate issues.projectbluefin.io link to the
@@ -156,6 +164,19 @@ def test_non_aggregate_issues_link_is_shown_verbatim():
     verbatim even when the image descriptor names a known variant."""
     dakota = "dakota ostree-image-signed:docker://ghcr.io/projectbluefin/dakota:testing"
     assert m.report_issue_url("https://example.org/report", dakota) == "https://example.org/report"
+    assert m.report_issue_url("  https://issues.projectbluefin.io/  ", dakota) == (
+        "https://github.com/projectbluefin/dakota/issues/new/choose"
+    )
+
+
+def test_image_haystack_fails_on_ssh_transport_error(monkeypatch):
+    def fake(context, cmd, timeout=60):
+        return ("", 255) if "image-info" in cmd else ("file=/usr/share/chairlift/config.yml\n" + CONFIG, 0)
+
+    monkeypatch.setattr(base, "run_ssh", fake)
+    _install(monkeypatch, SHIPPED)
+    with pytest.raises(AssertionError, match="could not read image descriptor"):
+        m.help_links_match_the_configuration(SimpleNamespace())
 
 
 def test_a_link_that_is_not_configured_is_not_expected(monkeypatch):
