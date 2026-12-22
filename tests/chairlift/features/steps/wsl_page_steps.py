@@ -61,6 +61,7 @@ NSL_DOCTOR_TIMEOUT = 30
 NSL_STOP_TIMEOUT = 120
 NSL_STOP_GRACE = 10
 NSL_KILL_GRACE = 5
+WSL_EVIDENCE_TAIL = 6000
 
 # Only an architecture mismatch skips; missing /dev/kvm, missing Homebrew, or
 # missing nsl prerequisites fail loudly on x86_64 test images.
@@ -139,11 +140,11 @@ WSL_DIAGNOSTICS = (
     # these units run-p<pid>-i<n>.service (older releases used run-u<n>), and
     # journalctl fails only when no pattern matches, so pass both.
     "echo '== Control Center user journal (run-p*/run-u* units, tail)'; "
-    "journalctl --user --no-pager -u 'run-p*' -u 'run-u*' -n 120 2>&1; "
+    "journalctl --user --no-pager -u 'run-p*' -u 'run-u*' -b -n 120 2>&1; "
     # nsl runs each machine as a user unit (nsl-<uid>-vm-<id>.service) and
     # its readiness errors say to read that unit's journal, so save it.
     "echo '== nsl VM unit journal (nsl-* units, tail)'; "
-    "journalctl --user --no-pager -u 'nsl-*' -n 200 2>&1; "
+    "journalctl --user --no-pager -u 'nsl-*' -b -n 200 2>&1; "
     "echo '== nsl per-machine logs'; "
     'for f in "$HOME"/.local/share/nsl/*.log "$HOME"/.local/share/nsl/*/*.log '
     '"$HOME"/.local/state/nsl/*.log "$HOME"/.local/state/nsl/*/*.log; do '
@@ -377,7 +378,7 @@ def wsl_details_text(timeout: float | None = None) -> str:
         return f"(could not open {WSL_DETAILS_DIALOG!r}: {type(exc).__name__}: {exc})"
 
 
-def wsl_evidence(context) -> str:
+def wsl_evidence(context, *, tail: int | None = WSL_EVIDENCE_TAIL) -> str:
     """KVM device, account groups, logs, ``nsl doctor``, ``nsl list``, and Details dialog text."""
     out, _ = base.run_ssh(context, WSL_DIAGNOSTICS, timeout=NSL_LIST_TIMEOUT + NSL_DOCTOR_TIMEOUT + 30)
     details = wsl_details_text()
@@ -391,7 +392,9 @@ def wsl_evidence(context) -> str:
         print(f"CHAIRLIFT wsl: saved failure diagnostics to {path}", flush=True)
     except Exception as exc:  # noqa: BLE001 - the failure message still carries the evidence
         print(f"CHAIRLIFT wsl: could not save failure diagnostics: {exc}", flush=True)
-    return combined[-6000:]
+    # Return the tail by default for failure messages; pass tail=None when
+    # checking for the readiness-timeout marker so mid-stream lines are not lost.
+    return combined[-tail:] if tail is not None else combined
 
 
 def wsl_capability_skip(text: str) -> str:
@@ -639,6 +642,35 @@ def wsl_host_is_nested_vm(context) -> bool:
     return virt not in ("", "none", "unknown")
 
 
+def _skip_if_nsl_readiness_timeout(context, evidence: str) -> bool:
+    """Skip when nsl's fixed readiness limit expired on a nested-VM host.
+
+    Returns True when the scenario was skipped (behave's skip raises in a real
+    run; the return covers test doubles). The 90 s timeout means "host too
+    slow" only on a nested guest; elsewhere it is a real failure (#1599/#1606).
+    """
+    if NSL_READINESS_TIMEOUT_MARKER not in evidence:
+        return False
+    if not wsl_host_is_nested_vm(context):
+        print(
+            "CHAIRLIFT wsl: not skipping: nsl's VM readiness limit expired on a host that is not a "
+            "nested-virtualization guest, so this is a real failure (projectbluefin/testsuite#1606)",
+            flush=True,
+        )
+        return False
+    print(
+        "CHAIRLIFT wsl: skipping: nsl's 90 s VM readiness limit expired before the nested VM "
+        "booted on this host; see chairlift_wsl_diagnostics.txt",
+        flush=True,
+    )
+    _clean_up_before_skip(context)
+    context.scenario.skip(
+        "this host's nested virtualization is too slow for nsl's 90 s VM readiness limit "
+        "(projectbluefin/testsuite#1599)"
+    )
+    return True
+
+
 def _wait_for_wsl_switch_state(context, want_on: bool, timeout: float, what: str) -> str:
     def probe():
         window = base._window()
@@ -659,33 +691,20 @@ def _wait_for_wsl_switch_state(context, want_on: bool, timeout: float, what: str
             text = dev.row_text(nav.row_node(base._window(), WSL_ROW))
         except Exception as exc:  # noqa: BLE001
             text = f"(row not readable: {exc})"
+        evidence = wsl_evidence(context, tail=None)
+        if want_on and _skip_if_nsl_readiness_timeout(context, evidence):
+            return text
         raise AssertionError(
-            f"{error}; {WSL_ROW!r} row says {text!r}\n{base.auth_evidence(context)}\n{wsl_evidence(context)}"
+            f"{error}; {WSL_ROW!r} row says {text!r}\n{base.auth_evidence(context)}\n{evidence[-WSL_EVIDENCE_TAIL:]}"
         ) from None
 
     if status == "failed":
-        evidence = wsl_evidence(context)
-        if want_on and NSL_READINESS_TIMEOUT_MARKER in evidence:
-            if wsl_host_is_nested_vm(context):
-                print(
-                    "CHAIRLIFT wsl: skipping: nsl's 90 s VM readiness limit expired before the nested VM "
-                    "booted on this host; see chairlift_wsl_diagnostics.txt",
-                    flush=True,
-                )
-                _clean_up_before_skip(context)
-                context.scenario.skip(
-                    "this host's nested virtualization is too slow for nsl's 90 s VM readiness limit "
-                    "(projectbluefin/testsuite#1599)"
-                )
-                return text
-            print(
-                "CHAIRLIFT wsl: not skipping: nsl's VM readiness limit expired on a host that is not a "
-                "nested-virtualization guest, so this is a real failure (projectbluefin/testsuite#1606)",
-                flush=True,
-            )
+        evidence = wsl_evidence(context, tail=None)
+        if want_on and _skip_if_nsl_readiness_timeout(context, evidence):
+            return text
         raise AssertionError(
             f"{WSL_ROW!r} reported a failure instead of turning {'on' if want_on else 'off'}: "
-            f"{detail!r}; row says {text!r}\n{base.auth_evidence(context)}\n{evidence}"
+            f"{detail!r}; row says {text!r}\n{base.auth_evidence(context)}\n{evidence[-WSL_EVIDENCE_TAIL:]}"
         )
 
     if want_on:
