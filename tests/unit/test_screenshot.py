@@ -124,22 +124,26 @@ def test_take_screenshot_does_not_require_sandbox_context(tmp_path, monkeypatch)
 
 
 def test_take_fastfetch_screenshot_falls_back_when_no_terminal_found(monkeypatch):
-    """When no terminal emulator is on PATH, fall back to plain take_screenshot."""
+    """When ghostty is not on PATH, fall back to plain desktop_fallback capture."""
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", False)
     monkeypatch.setattr(screenshot.shutil, "which", lambda _name: None)
 
     with patch.object(screenshot, "take_screenshot", return_value="/tmp/results/x.png") as mock_ts:
         result = screenshot.take_fastfetch_screenshot(context=None)
 
     assert result == "/tmp/results/x.png"
-    mock_ts.assert_called_once_with("fastfetch", None)
+    mock_ts.assert_called_once_with("desktop_fallback", None)
 
 
 def test_take_fastfetch_screenshot_skips_fallback_when_terminal_succeeds(monkeypatch):
-    """When a terminal is found and screenshot succeeds, fallback is not called."""
+    """When ghostty is found and screenshot succeeds, fallback is not called."""
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", False)
+
     def _which(name):
-        return "/usr/bin/ptyxis" if name == "ptyxis" else None
+        return "/usr/bin/ghostty" if name == "ghostty" else None
 
     monkeypatch.setattr(screenshot.shutil, "which", _which)
+    monkeypatch.setattr(screenshot.time, "sleep", lambda _s: None)
 
     with patch.object(screenshot.subprocess, "Popen") as mock_popen:
         mock_popen.return_value.__enter__ = lambda s: s

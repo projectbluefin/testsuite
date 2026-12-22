@@ -2078,7 +2078,7 @@ jobs:
           # light up as a second monitor and grim then captured side by side).
           # QEMU maintains its framebuffer internally even with -display none.  The monitor
           # socket was opened at VM boot; screendump writes a PPM to the runner host.
-          if find results/ -name "screenshot_*fastfetch*.png" 2>/dev/null | grep -q .; then
+          if find results/ \( -name "screenshot_*fastfetch*.png" -o -name "screenshot_*desktop_fallback*.png" \) 2>/dev/null | grep -q .; then
             echo "In-VM screenshot already present -- skipping QEMU screendump fallback."
             exit 0
           fi
@@ -2086,7 +2086,7 @@ jobs:
           mkdir -p results
           # Pass the PNG output path directly; the script handles PPM capture and
           # conversion using Python stdlib (no ImageMagick or ffmpeg required).
-          OUT="results/screenshot_${SUITE}_fastfetch_endofrun.png"
+          OUT="results/screenshot_${SUITE}_desktop_fallback_endofrun.png"
           # QEMU runs as root (sudo); the screendump socket is accessible because
           # we chmod 666'd it at boot, but the PPM it writes is also root-owned.
           # Run the script as root so it can read/chmod the output file.
@@ -2101,16 +2101,34 @@ jobs:
         id: desktop-screenshot
         continue-on-error: true
         run: |
-          # GUI suites produce a fastfetch screenshot in after_all; the lifecycle
-          # suite produces a post-upgrade screenshot or a post-migration screenshot.
-          # Find whichever is present (prefer migration > upgrade > fastfetch).
-          SHOT=$(find results/ \( -name "screenshot-post-migration.png" -o -name "screenshot_*upgrade*.png" -o -name "screenshot_*fastfetch*.png" \) 2>/dev/null | head -1)
+          # GUI suites produce a fastfetch (or desktop_fallback) screenshot in after_all;
+          # the lifecycle suite produces a post-upgrade or post-migration screenshot.
+          # Find whichever is present in strict priority order:
+          #   migration > upgrade > fastfetch > desktop_fallback
+          SHOT=""
+          MODE=""
+          for candidate in \
+            "migration:screenshot-post-migration.png" \
+            "upgrade:screenshot_*upgrade*.png" \
+            "fastfetch:screenshot_*fastfetch*.png" \
+            "desktop_fallback:screenshot_*desktop_fallback*.png"; do
+            mode_name="${candidate%%:*}"
+            pattern="${candidate#*:}"
+            match=$(find results/ -name "$pattern" 2>/dev/null | head -1 || true)
+            if [[ -n "$match" ]]; then
+              SHOT="$match"
+              MODE="$mode_name"
+              break
+            fi
+          done
           if [[ -n "$SHOT" ]]; then
             cp "$SHOT" desktop-screenshot.png
             echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "Desktop screenshot found: $SHOT"
+            echo "screenshot_mode=${MODE}" >> "$GITHUB_OUTPUT"
+            echo "Desktop screenshot found (${MODE}): $SHOT"
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "screenshot_mode=none" >> "$GITHUB_OUTPUT"
             # An all-skipped suite (e.g. smoke-firefox on a Flatpak-only-Firefox
             # image) has no desktop to capture. behave already exits 0 for it, so
             # this is a graceful pass, not a missing artifact — don't fail the gate.
@@ -2137,6 +2155,8 @@ jobs:
         if: steps.desktop-screenshot.outputs.found == 'true'
         id: upload-screenshot
         continue-on-error: true
+        env:
+          SCREENSHOT_MODE: ${{ steps.desktop-screenshot.outputs.screenshot_mode || 'fastfetch' }}
         run: |
           # Push the screenshot as an OCI artifact. No bare :latest tag is pushed;
           # pull :<image-slug>-<suite>-latest (per image) or :<suite>-latest (shared).
@@ -2146,17 +2166,20 @@ jobs:
           echo "${{ github.token }}" | oras login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
 
           SHORT_SHA="${GITHUB_SHA::8}"
+          DESC="Bluefin desktop screenshot (${SCREENSHOT_MODE}) from e2e suite: ${SUITE}"
           # Short-SHA and suite tags are shared: reruns, other images and other
           # suites running this commit overwrite them, last writer wins.
           oras push "${SCREENSHOT_IMAGE}:${SHORT_SHA}" \
             --annotation "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --annotation "org.opencontainers.image.revision=${GITHUB_SHA}" \
-            --annotation "org.opencontainers.image.description=Bluefin desktop screenshot (fastfetch) from e2e suite: ${SUITE}" \
+            --annotation "org.opencontainers.image.description=${DESC}" \
+            --annotation "io.github.projectbluefin.screenshot_mode=${SCREENSHOT_MODE}" \
             desktop-screenshot.png:image/png
           oras push "${SCREENSHOT_IMAGE}:${SCREENSHOT_SUITE}-latest" \
             --annotation "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --annotation "org.opencontainers.image.revision=${GITHUB_SHA}" \
-            --annotation "org.opencontainers.image.description=Bluefin desktop screenshot (fastfetch) from e2e suite: ${SUITE}" \
+            --annotation "org.opencontainers.image.description=${DESC}" \
+            --annotation "io.github.projectbluefin.screenshot_mode=${SCREENSHOT_MODE}" \
             desktop-screenshot.png:image/png
 
           # Push image-slug-specific tag so publish-to-pages can pull without metadata artifacts.
@@ -2169,11 +2192,27 @@ jobs:
           oras push "${SCREENSHOT_IMAGE}:${IMAGE_SLUG}-${SCREENSHOT_SUITE}-latest" \
             --annotation "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --annotation "org.opencontainers.image.revision=${GITHUB_SHA}" \
-            --annotation "org.opencontainers.image.description=Bluefin desktop screenshot (fastfetch) from e2e suite: ${SUITE}" \
+            --annotation "org.opencontainers.image.description=${DESC}" \
+            --annotation "io.github.projectbluefin.screenshot_mode=${SCREENSHOT_MODE}" \
             --annotation "io.github.projectbluefin.run_id=${{ github.run_id }}" \
             --annotation "io.github.projectbluefin.caller_repo=${{ github.repository }}" \
             ${ORAS_FILES}
           echo "Pushed ${SCREENSHOT_IMAGE}:${IMAGE_SLUG}-${SCREENSHOT_SUITE}-latest"
+
+          # Also push an immutable digest-keyed tag when the input image includes @sha256:...
+          if [[ "${BASE_IMAGE}" =~ @sha256:([0-9a-f]{12}) ]]; then
+            DIGEST_SHORT="${BASH_REMATCH[1]}"
+            DIGEST_TAG="digest-${DIGEST_SHORT}-${SCREENSHOT_SUITE}"
+            oras push "${SCREENSHOT_IMAGE}:${DIGEST_TAG}" \
+              --annotation "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+              --annotation "org.opencontainers.image.revision=${GITHUB_SHA}" \
+              --annotation "org.opencontainers.image.description=${DESC}" \
+              --annotation "io.github.projectbluefin.screenshot_mode=${SCREENSHOT_MODE}" \
+              --annotation "io.github.projectbluefin.run_id=${{ github.run_id }}" \
+              --annotation "io.github.projectbluefin.caller_repo=${{ github.repository }}" \
+              desktop-screenshot.png:image/png
+            echo "Pushed ${SCREENSHOT_IMAGE}:${DIGEST_TAG}"
+          fi
 
           echo "ref=${SCREENSHOT_IMAGE}:${SHORT_SHA}" >> "$GITHUB_OUTPUT"
           echo "suite_tag=${SCREENSHOT_IMAGE}:${SCREENSHOT_SUITE}-latest" >> "$GITHUB_OUTPUT"
@@ -2211,6 +2250,7 @@ jobs:
           SCREENSHOT_IMAGE_SLUG: ${{ steps.upload-screenshot.outputs.image_slug }}
           SCREENSHOT_FLATPAK_REFS: ${{ steps.upload-screenshot.outputs.flatpak_refs }}
           SCREENSHOT_IMAGE: ${{ env.SCREENSHOT_IMAGE }}
+          SCREENSHOT_MODE: ${{ steps.desktop-screenshot.outputs.screenshot_mode || 'fastfetch' }}
         run: |
           if [[ -f results/results.json ]]; then
             python3 - << 'PY'
@@ -2279,6 +2319,7 @@ jobs:
           # Tags are pushed with SCREENSHOT_SUITE, the parent suite for sharded
           # runs (suite=smoke-a pushes :<slug>-smoke-latest), so pull that name.
           screenshot_suite = os.environ.get('SCREENSHOT_SUITE') or suite
+          screenshot_mode = os.environ.get('SCREENSHOT_MODE', 'fastfetch').strip()
           if screenshot_ref:
             lines += [
               '',
@@ -2293,7 +2334,7 @@ jobs:
               f'oras pull {screenshot_ref}',
               f'```',
               '',
-              '_Desktop screenshot (fastfetch open) pushed to GHCR as an OCI artifact. '
+              f'_Desktop screenshot ({screenshot_mode}) pushed to GHCR as an OCI artifact. '
               'Pull from any org workflow for release notes or visual regression._',
             ]
 

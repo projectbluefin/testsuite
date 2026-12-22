@@ -4,7 +4,9 @@ name: Publish QA Dashboard & Screenshots to Pages
 # converts Behave JSONs to dashboard schemas, compiles Astro, and deploys.
 on:
   schedule:
-    - cron: '0 */2 * * *'  # every 2 hours; covers nightly (02:00 UTC) and post-merge runs
+    - cron: '0 */6 * * *'  # every 6 hours reconciliation; no-ops in ~5s when GHCR digests are unchanged
+  repository_dispatch:
+    types: [e2e-published]
   push:
     branches:
       - main
@@ -46,7 +48,55 @@ jobs:
       - name: Install ORAS CLI
         uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
 
+      - name: Check GHCR digests for changes
+        id: digest-check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "${{ github.token }}" | oras login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          REGISTRY="ghcr.io/projectbluefin/testsuite/desktop-screenshot"
+          SLUGS=(bluefin-testing bluefin-lts-testing dakota-testing)
+          SUITES=(smoke common vanilla-gnome)
+
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          registry = "ghcr.io/projectbluefin/testsuite/desktop-screenshot"
+          slugs = ["bluefin-testing", "bluefin-lts-testing", "dakota-testing"]
+          suites = ["smoke", "common", "vanilla-gnome"]
+
+          new_digests = {}
+          for slug in slugs:
+              for suite in suites:
+                  tag = f"{slug}-{suite}-latest"
+                  res = subprocess.run(
+                      ["oras", "resolve", f"{registry}:{tag}"],
+                      capture_output=True, text=True,
+                  )
+                  if res.returncode == 0 and res.stdout.strip():
+                      new_digests[tag] = res.stdout.strip()
+
+          with open("_new_digests.json", "w") as f:
+              json.dump(new_digests, f, sort_keys=True, indent=2)
+
+          old_path = "old-gh-pages/screenshots/.digests.json"
+          old_digests = {}
+          if os.path.isfile(old_path):
+              try:
+                  with open(old_path) as f:
+                      old_digests = json.load(f)
+              except Exception:
+                  old_digests = {}
+
+          changed = new_digests != old_digests
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"changed={'true' if changed else 'false'}\n")
+          print(f"GHCR digest check: changed={changed} ({len(new_digests)} tracked tags)")
+          PY
+
       - name: Pull screenshots and run logs from GHCR
+        if: github.event_name != 'schedule' || steps.digest-check.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -101,6 +151,7 @@ jobs:
           done
 
       - name: Copy existing historical runs if available
+        if: github.event_name != 'schedule' || steps.digest-check.outputs.changed == 'true'
         continue-on-error: true
         run: |
           if [ -d "old-gh-pages/data" ]; then
@@ -109,10 +160,12 @@ jobs:
           fi
 
       - name: Compile Rollup Data Index
+        if: github.event_name != 'schedule' || steps.digest-check.outputs.changed == 'true'
         run: |
           python3 dashboard/scripts/compile_data.py
 
       - name: Set up Node.js Environment
+        if: github.event_name != 'schedule' || steps.digest-check.outputs.changed == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
@@ -120,16 +173,19 @@ jobs:
           cache-dependency-path: 'dashboard/package-lock.json'
 
       - name: Install Dashboard Dependencies
+        if: github.event_name != 'schedule' || steps.digest-check.outputs.changed == 'true'
         run: |
           cd dashboard
           npm ci
 
       - name: Build Dashboard & Index Search
+        if: github.event_name != 'schedule' || steps.digest-check.outputs.changed == 'true'
         run: |
           cd dashboard
           npm run build
 
       - name: Stitch Historical Assets
+        if: github.event_name != 'schedule' || steps.digest-check.outputs.changed == 'true'
         run: |
           # Create screenshots folder inside compiled bundle
           mkdir -p dashboard/dist/screenshots
@@ -142,17 +198,28 @@ jobs:
           # 2. Copy newly pulled screenshots
           cp -r dashboard/public/screenshots/*.png dashboard/dist/screenshots/ 2>/dev/null || true
 
-          # 3. Archive raw run results for future incremental builds
+          # 3. Record resolved GHCR digests for next scheduled no-op check
+          if [ -f "_new_digests.json" ]; then
+            cp _new_digests.json dashboard/dist/screenshots/.digests.json
+          fi
+
+          # 4. Archive raw run results for future incremental builds
           mkdir -p dashboard/dist/data
           cp -r dashboard/src/data/runs dashboard/dist/data/
 
       - name: Generate Coverage Badges
+        if: github.event_name != 'schedule' || steps.digest-check.outputs.changed == 'true'
         run: |
           python3 scripts/generate_badges.py --repo-root . --output-dir dashboard/dist/badges
 
       - name: Deploy Compiled Dashboard to gh-pages Branch
+        if: github.event_name != 'schedule' || steps.digest-check.outputs.changed == 'true'
         run: |
           cd old-gh-pages
+          
+          # Deploy as a single-commit orphan branch so binary PNGs never accumulate
+          # unbounded history in git while keeping all live assets & history intact.
+          git checkout --orphan gh-pages-fresh
           
           # Remove everything except the .git directory
           find . -maxdepth 1 ! -name '.' ! -name '..' ! -name '.git' -exec rm -rf {} +
@@ -172,9 +239,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           
-          # Stage and commit
+          # Stage, commit, and replace gh-pages branch
           git add .
-          git diff --cached --quiet || git commit -m "chore: deploy Astro QA dashboard to gh-pages [skip ci]"
-          
-          # Push to the remote gh-pages branch
-          git push origin gh-pages
+          git commit -m "chore: deploy Astro QA dashboard to gh-pages [skip ci]"
+          git branch -M gh-pages-fresh gh-pages
+          git push --force origin gh-pages

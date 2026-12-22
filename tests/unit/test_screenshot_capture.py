@@ -355,11 +355,12 @@ def test_take_app_screenshot_still_returns_when_terminate_raises(monkeypatch, _a
 # ── take_fastfetch_screenshot ────────────────────────────────────────────────
 
 
-def test_fastfetch_uses_first_available_terminal(monkeypatch):
+def test_fastfetch_uses_ghostty(monkeypatch):
     proc = _FakeProc()
     launched = {}
 
-    monkeypatch.setattr(screenshot.shutil, "which", lambda name: "/usr/bin/kgx" if name == "kgx" else None)
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", False)
+    monkeypatch.setattr(screenshot.shutil, "which", lambda name: "/usr/bin/ghostty" if name == "ghostty" else None)
     monkeypatch.setattr(screenshot.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(
         screenshot.subprocess, "Popen", lambda cmd, **kwargs: (launched.setdefault("cmd", cmd), proc)[1]
@@ -367,49 +368,142 @@ def test_fastfetch_uses_first_available_terminal(monkeypatch):
     monkeypatch.setattr(screenshot, "take_screenshot", lambda label, context=None: "/r/fastfetch.png")
 
     assert screenshot.take_fastfetch_screenshot() == "/r/fastfetch.png"
-    assert launched["cmd"][0] == "kgx"
+    assert launched["cmd"][0] == "ghostty"
     assert proc.terminated is True
 
 
-def test_fastfetch_falls_back_to_plain_desktop_screenshot_without_terminal(monkeypatch):
+def test_fastfetch_falls_back_to_desktop_fallback_without_ghostty(monkeypatch):
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", False)
     monkeypatch.setattr(screenshot.shutil, "which", lambda name: None)
+    labels = []
+    monkeypatch.setattr(
+        screenshot,
+        "take_screenshot",
+        lambda label, context=None: labels.append(label) or "/r/desktop_fallback.png",
+    )
+    monkeypatch.setattr(screenshot.subprocess, "Popen", lambda *a, **k: pytest.fail("no terminal to launch"))
+
+    assert screenshot.take_fastfetch_screenshot() == "/r/desktop_fallback.png"
+    assert labels == ["desktop_fallback"]
+
+
+def test_fastfetch_returns_none_when_ghostty_capture_fails(monkeypatch):
+    proc = _FakeProc()
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", False)
+    monkeypatch.setattr(screenshot.shutil, "which", lambda name: "/usr/bin/ghostty" if name == "ghostty" else None)
+    monkeypatch.setattr(screenshot.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(screenshot.subprocess, "Popen", lambda cmd, **kwargs: proc)
+    monkeypatch.setattr(screenshot, "take_screenshot", lambda label, context=None: None)
+
+    assert screenshot.take_fastfetch_screenshot() is None
+    assert proc.terminated is True
+
+
+def test_fastfetch_falls_back_on_ghostty_launch_oserror(monkeypatch):
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", False)
+    monkeypatch.setattr(screenshot.shutil, "which", lambda name: "/usr/bin/ghostty" if name == "ghostty" else None)
+    monkeypatch.setattr(screenshot.time, "sleep", lambda seconds: None)
+
+    def boom(cmd, **kwargs):
+        raise OSError("ghostty crashed")
+
+    labels = []
+    monkeypatch.setattr(screenshot.subprocess, "Popen", boom)
+    monkeypatch.setattr(
+        screenshot,
+        "take_screenshot",
+        lambda label, context=None: labels.append(label) or "/r/desktop_fallback.png",
+    )
+
+    assert screenshot.take_fastfetch_screenshot() == "/r/desktop_fallback.png"
+    assert labels == ["desktop_fallback"]
+
+
+def test_fastfetch_via_ssh_launches_ghostty_and_cleans_up_pid(monkeypatch):
+    ssh_calls = []
+
+    def fake_ssh(cmd, timeout=15):
+        ssh_calls.append(cmd)
+        if cmd == "command -v ghostty":
+            return _completed(0, stdout="/usr/bin/ghostty\n")
+        if "nohup ghostty" in cmd:
+            return _completed(0, stdout="4242\n")
+        return _completed(0)
+
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+    monkeypatch.setattr(screenshot, "_ssh_run", fake_ssh)
+    monkeypatch.setattr(screenshot.time, "sleep", lambda seconds: None)
+
     labels = []
     monkeypatch.setattr(
         screenshot,
         "take_screenshot",
         lambda label, context=None: labels.append(label) or "/r/fastfetch.png",
     )
-    monkeypatch.setattr(screenshot.subprocess, "Popen", lambda *a, **k: pytest.fail("no terminal to launch"))
 
     assert screenshot.take_fastfetch_screenshot() == "/r/fastfetch.png"
     assert labels == ["fastfetch"]
+    assert ssh_calls[0] == "command -v ghostty"
+    assert "source /tmp/session.env" in ssh_calls[1]
+    assert "nohup ghostty -e bash -c 'fastfetch; sleep 15'" in ssh_calls[1]
+    assert ssh_calls[2] == "kill 4242 2>/dev/null || true"
 
 
-def test_fastfetch_returns_none_when_every_terminal_attempt_fails(monkeypatch):
-    proc = _FakeProc()
-    monkeypatch.setattr(screenshot.shutil, "which", lambda name: f"/usr/bin/{name}")
+def test_fastfetch_via_ssh_falls_back_when_ghostty_missing_on_vm(monkeypatch):
+    ssh_calls = []
+
+    def fake_ssh(cmd, timeout=15):
+        ssh_calls.append(cmd)
+        return _completed(1)
+
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+    monkeypatch.setattr(screenshot, "_ssh_run", fake_ssh)
+    labels = []
+    monkeypatch.setattr(
+        screenshot,
+        "take_screenshot",
+        lambda label, context=None: labels.append(label) or "/r/desktop_fallback.png",
+    )
+
+    assert screenshot.take_fastfetch_screenshot() == "/r/desktop_fallback.png"
+    assert labels == ["desktop_fallback"]
+    assert ssh_calls == ["command -v ghostty"]
+
+
+def test_fastfetch_via_ssh_falls_back_when_launch_returns_bad_pid(monkeypatch):
+    def fake_ssh(cmd, timeout=15):
+        if cmd == "command -v ghostty":
+            return _completed(0, stdout="/usr/bin/ghostty\n")
+        return _completed(1, stdout="", stderr="failed")
+
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+    monkeypatch.setattr(screenshot, "_ssh_run", fake_ssh)
+    labels = []
+    monkeypatch.setattr(
+        screenshot,
+        "take_screenshot",
+        lambda label, context=None: labels.append(label) or "/r/desktop_fallback.png",
+    )
+
+    assert screenshot.take_fastfetch_screenshot() == "/r/desktop_fallback.png"
+    assert labels == ["desktop_fallback"]
+
+
+def test_fastfetch_via_ssh_kills_pid_when_capture_returns_none(monkeypatch):
+    ssh_calls = []
+
+    def fake_ssh(cmd, timeout=15):
+        ssh_calls.append(cmd)
+        if cmd == "command -v ghostty":
+            return _completed(0, stdout="/usr/bin/ghostty\n")
+        if "nohup ghostty" in cmd:
+            return _completed(0, stdout="9999\n")
+        return _completed(0)
+
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+    monkeypatch.setattr(screenshot, "_ssh_run", fake_ssh)
     monkeypatch.setattr(screenshot.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(screenshot.subprocess, "Popen", lambda cmd, **kwargs: proc)
     monkeypatch.setattr(screenshot, "take_screenshot", lambda label, context=None: None)
 
-    # A terminal existed, so the no-terminal desktop fallback must not run.
     assert screenshot.take_fastfetch_screenshot() is None
-
-
-def test_fastfetch_recovers_from_terminal_launch_exception(monkeypatch):
-    monkeypatch.setattr(screenshot.shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(screenshot.time, "sleep", lambda seconds: None)
-
-    attempts = []
-
-    def flaky_popen(cmd, **kwargs):
-        attempts.append(cmd[0])
-        if len(attempts) == 1:
-            raise OSError("ptyxis crashed")
-        return _FakeProc()
-
-    monkeypatch.setattr(screenshot.subprocess, "Popen", flaky_popen)
-    monkeypatch.setattr(screenshot, "take_screenshot", lambda label, context=None: "/r/fastfetch.png")
-
-    assert screenshot.take_fastfetch_screenshot() == "/r/fastfetch.png"
-    assert attempts == ["ptyxis", "kgx"]
+    assert ssh_calls[-1] == "kill 9999 2>/dev/null || true"
