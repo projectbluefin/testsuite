@@ -283,8 +283,8 @@ def web_browser_application_is_installed(context) -> None:
 def terminal_application_is_installed(context) -> None:
     _assert_any_app_present(
         'Terminal application',
-        ('kgx', 'ptyxis', 'gnome-terminal'),
-        ('org.gnome.Console', 'app.devsuite.Ptyxis', 'org.gnome.Terminal'),
+        ('ghostty',),
+        ('com.mitchellh.ghostty',),
         context=context,
     )
 

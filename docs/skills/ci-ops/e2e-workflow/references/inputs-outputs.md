@@ -24,7 +24,7 @@ Every e2e run produces a desktop screenshot at end-of-run as visual proof of a w
 
 ### Desktop screenshot — two capture paths
 
-**Primary path (in-VM):** `take_fastfetch_screenshot()` is called in `after_all` for every GUI suite. It uses `gnome-screenshot` or `grim` inside the VM and writes to `results/desktop_screenshot.png`.
+**Primary path (in-VM):** `take_fastfetch_screenshot()` is called in `after_all` for every GUI suite. When `_IN_CONTAINER` is `True`, it probes the VM over SSH for `ghostty`, launches `ghostty -e bash -c 'fastfetch; sleep 15'` detached with `source /tmp/session.env`, captures via `take_screenshot('fastfetch', context)` (`grim` / `gnome-screenshot` / `gdbus`), and terminates the remote PID. If `ghostty` is absent or fails to launch, it emits a `::warning::` and falls back to `take_screenshot('desktop_fallback', context)` so degraded captures are never disguised as `fastfetch`. The OCI artifact carries `io.github.projectbluefin.screenshot_mode=fastfetch|desktop_fallback|upgrade|migration` (and `e2e.yml` also pushes an immutable `digest-<12-hex>-<suite>` tag when `BASE_IMAGE` includes `@sha256:...`).
 
 **Fallback path (QEMU monitor screendump):** If no in-VM screenshot lands (behave crashed, container never started, AT-SPI unavailable), `e2e.yml` captures the QEMU VGA framebuffer directly via the monitor socket at `/tmp/qemu-monitor.sock`. QEMU maintains this framebuffer internally even with `-display none` because mutter uses bochs-drm (card1) as the KMS device, which maps to the VGA framebuffer. The screendump is converted PPM→PNG via Python stdlib (`tests/shared/qemu_screendump.py`).
 
@@ -161,7 +161,7 @@ The working approach:
 
    The tag is annotated with `io.github.projectbluefin.run_id` and `io.github.projectbluefin.caller_repo` for JSONL traceability.
 
-2. **`publish-to-pages.yml` runs on a 2-hour schedule** (+ `workflow_dispatch` for manual trigger). It pulls the known slug-specific tags directly from GHCR — no metadata artifacts, no cross-repo auth. JSONL reads `run_id` and `caller_repo` from OCI manifest annotations via `oras manifest fetch`.
+2. **`publish-to-pages.yml` runs on a 6-hour reconciliation schedule** (+ `repository_dispatch` `e2e-published` and `workflow_dispatch`). Before installing Node or building Astro, it runs `oras resolve` on the tracked GHCR tags and compares against `screenshots/.digests.json` on `gh-pages` — scheduled no-op runs short-circuit in ~5 seconds. It pulls the known slug-specific tags directly from GHCR (no metadata artifacts, no cross-repo auth), reads `run_id` and `caller_repo` from OCI manifest annotations via `oras manifest fetch`, and deploys `gh-pages` as a single-commit orphan branch so binary PNGs do not accumulate unbounded git history.
 
 Known slugs hardcoded in `publish-to-pages.yml`:
 ```bash

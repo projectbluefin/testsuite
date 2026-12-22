@@ -241,42 +241,84 @@ def _flatpak_installed(app_id: str) -> bool:
     ).returncode == 0
 
 
+def _take_fastfetch_screenshot_via_ssh(context: Any | None = None) -> str | None:
+    """Launch ghostty with fastfetch on the VM via SSH, screenshot it, then close."""
+    probe = _ssh_run("command -v ghostty")
+    if probe.returncode != 0:
+        print(
+            "::warning::Fastfetch screenshot degraded: ghostty not found on VM — "
+            "taking plain desktop fallback",
+            flush=True,
+        )
+        return take_screenshot("desktop_fallback", context)
+
+    launch_cmd = (
+        "source /tmp/session.env && "
+        "nohup ghostty -e bash -c 'fastfetch; sleep 15' "
+        ">/dev/null 2>&1 </dev/null & echo $!"
+    )
+    launch = _ssh_run(launch_cmd)
+    pid = launch.stdout.strip()
+    if launch.returncode != 0 or not pid.isdigit():
+        print(
+            f"::warning::Fastfetch screenshot degraded: failed to launch ghostty on VM "
+            f"(rc={launch.returncode}, stderr={launch.stderr.strip()!r}) — "
+            "taking plain desktop fallback",
+            flush=True,
+        )
+        return take_screenshot("desktop_fallback", context)
+
+    try:
+        time.sleep(3)
+        path = take_screenshot("fastfetch", context)
+        if path is not None:
+            return path
+        print("Fastfetch screenshot (ghostty): capture returned no file", flush=True)
+        return None
+    finally:
+        _ssh_run(f"kill {pid} 2>/dev/null || true")
+
+
 def take_fastfetch_screenshot(context: Any | None = None) -> str | None:
-    """Open a terminal, run fastfetch, screenshot it, then close."""
-    candidates = [
-        ('ptyxis', ['ptyxis', '--', 'bash', '-c', 'fastfetch; sleep 3']),
-        ('kgx', ['kgx', '--', 'bash', '-c', 'fastfetch; sleep 3']),
-        ('gnome-terminal', ['gnome-terminal', '--', 'bash', '-c', 'fastfetch; sleep 3']),
-    ]
+    """Open ghostty, run fastfetch, screenshot it, then close."""
+    if _IN_CONTAINER:
+        return _take_fastfetch_screenshot_via_ssh(context)
 
-    attempted = False
-    for term, cmd in candidates:
-        if not shutil.which(term):
-            continue
-        attempted = True
-        proc = None
-        try:
-            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            time.sleep(2)  # ponytail: 2s is enough for terminal+fastfetch to render; was 4
-            path = take_screenshot('fastfetch', context)
-            if path is not None:
-                return path
-            print(f"Fastfetch screenshot ({term}): capture returned no file", flush=True)
-        except Exception as exc:  # noqa: BLE001
-            print(f"Fastfetch screenshot ({term}): {exc}", flush=True)
-        finally:
-            if proc is not None:
-                try:
-                    proc.terminate()
-                    proc.wait(timeout=5)
-                except Exception:  # noqa: BLE001
-                    pass
+    if not shutil.which("ghostty"):
+        print(
+            "::warning::Fastfetch screenshot degraded: ghostty not found in PATH — "
+            "taking plain desktop fallback",
+            flush=True,
+        )
+        return take_screenshot("desktop_fallback", context)
 
-    if not attempted:
-        # No terminal emulator in PATH (e.g. inside the runner container which uses
-        # fedora-minimal). Fall back to a plain desktop screenshot so the Promote
-        # step still finds a screenshot_*fastfetch*.png artifact.
-        print('Fastfetch screenshot: no terminal emulator — taking plain desktop screenshot', flush=True)
-        return take_screenshot('fastfetch', context)
-    print('Fastfetch screenshot: all terminal attempts failed', flush=True)
-    return None
+    proc = None
+    try:
+        proc = subprocess.Popen(
+            ["ghostty", "-e", "bash", "-c", "fastfetch; sleep 15"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        time.sleep(3)
+        path = take_screenshot("fastfetch", context)
+        if path is not None:
+            return path
+        print("Fastfetch screenshot (ghostty): capture returned no file", flush=True)
+        return None
+    except OSError as exc:
+        print(
+            f"::warning::Fastfetch screenshot degraded: ghostty launch failed ({exc}) — "
+            "taking plain desktop fallback",
+            flush=True,
+        )
+        return take_screenshot("desktop_fallback", context)
+    except Exception as exc:  # noqa: BLE001
+        print(f"Fastfetch screenshot (ghostty): {exc}", flush=True)
+        return None
+    finally:
+        if proc is not None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=5)
+            except Exception:  # noqa: BLE001
+                pass
