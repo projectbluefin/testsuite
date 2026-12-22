@@ -16,8 +16,9 @@ Feature: GNOME 51 accessibility gsettings round-trips
     # reduce; default no-preference) is new in GNOME 51.
     * Run and save command output: "gsettings set org.gnome.desktop.a11y.interface reduced-motion reduce"
     * Return code of last command output "is" "0"
+    # gsettings prints enum values quoted, so expect 'reduce' with quotes.
     * Run and save command output: "gsettings get org.gnome.desktop.a11y.interface reduced-motion"
-    * Last command output stripped "is" "reduce"
+    * Last command output stripped "is" "'reduce'"
     * Run and save command output: "gsettings set org.gnome.desktop.a11y.interface reduced-motion no-preference"
     * Return code of last command output "is" "0"
     * Run and save command output: "journalctl -b --no-pager -p err -g 'at-spi|orca|accessibility' -q | grep -v '^--' | grep -v '^$' | wc -l"
