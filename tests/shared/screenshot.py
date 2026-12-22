@@ -268,10 +268,12 @@ def _take_fastfetch_screenshot_via_ssh(context: Any | None = None) -> str | None
         )
         return take_screenshot("desktop_fallback", context)
 
+    # Source the session in the foreground. An AND-list ending in `&`
+    # backgrounds the whole list and leaves its shell holding SSH's pipes.
     launch_cmd = (
-        "source /tmp/session.env && "
+        "source /tmp/session.env || exit $?; "
         "nohup ghostty -e bash -c 'fastfetch; sleep 15' "
-        ">/dev/null 2>&1 </dev/null & echo $!"
+        '>/dev/null 2>&1 </dev/null & echo "$!"'
     )
     try:
         launch = _ssh_run(launch_cmd)
@@ -304,12 +306,18 @@ def _take_fastfetch_screenshot_via_ssh(context: Any | None = None) -> str | None
             _ssh_run(f"kill {pid} 2>/dev/null || true")
         except subprocess.TimeoutExpired:
             print(f"Fastfetch screenshot (ghostty): kill {pid} over SSH timed out", flush=True)
+        except (OSError, subprocess.SubprocessError) as exc:
+            print(f"::warning::Fastfetch screenshot cleanup failed: {exc}", flush=True)
 
 
 def take_fastfetch_screenshot(context: Any | None = None) -> str | None:
     """Open ghostty, run fastfetch, screenshot it, then close."""
     if _IN_CONTAINER:
-        return _take_fastfetch_screenshot_via_ssh(context)
+        try:
+            return _take_fastfetch_screenshot_via_ssh(context)
+        except (OSError, subprocess.SubprocessError) as exc:
+            print(f"::warning::Fastfetch screenshot unavailable: {exc}", flush=True)
+            return None
 
     if not shutil.which("ghostty"):
         print(

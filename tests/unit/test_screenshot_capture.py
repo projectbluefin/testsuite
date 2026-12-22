@@ -12,6 +12,7 @@ path itself, which every GNOME GUI suite depends on for failure artifacts:
 * ``take_fastfetch_screenshot`` — terminal selection and no-terminal fallback
 """
 
+import subprocess
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -447,6 +448,62 @@ def test_fastfetch_via_ssh_launches_ghostty_and_cleans_up_pid(monkeypatch):
     assert "source /tmp/session.env" in ssh_calls[1]
     assert "nohup ghostty -e bash -c 'fastfetch; sleep 15'" in ssh_calls[1]
     assert ssh_calls[2] == "kill 4242 2>/dev/null || true"
+
+
+def test_fastfetch_ssh_launch_closes_session_pipes(monkeypatch, tmp_path):
+    ghostty = tmp_path / "ghostty"
+    ghostty.write_text('#!/bin/bash\nexec sleep 5\n')
+    ghostty.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{screenshot.os.environ['PATH']}")
+
+    def run_remote_shell(cmd, timeout=15):
+        # Substitute the session file, but run the production launch and
+        # cleanup commands with the same captured pipes that SSH uses.
+        return subprocess.run(
+            ["bash", "-c", f"source() {{ return 0; }}; {cmd}"],
+            capture_output=True, text=True, timeout=2,
+        )
+
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+    monkeypatch.setattr(screenshot, "_ssh_run", run_remote_shell)
+    monkeypatch.setattr(screenshot.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(screenshot, "take_screenshot", lambda label, context=None: label)
+
+    assert screenshot.take_fastfetch_screenshot() == "fastfetch"
+
+
+@pytest.mark.parametrize("stage", ["probe", "launch", "capture", "cleanup"])
+def test_fastfetch_ssh_timeout_stays_out_of_suite_verdict(monkeypatch, capsys, stage):
+    def fake_ssh(cmd, timeout=15):
+        if cmd == "command -v ghostty":
+            if stage == "probe":
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            return _completed(0)
+        if "nohup ghostty" in cmd:
+            if stage == "launch":
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            return _completed(0, stdout="4242\n")
+        if stage == "cleanup":
+            raise subprocess.TimeoutExpired(cmd, timeout)
+        return _completed(0)
+
+    def capture(label, context=None):
+        if stage == "capture":
+            raise subprocess.TimeoutExpired("grim", 15)
+        return label
+
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+    monkeypatch.setattr(screenshot, "_ssh_run", fake_ssh)
+    monkeypatch.setattr(screenshot.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(screenshot, "take_screenshot", capture)
+
+    expected = {"probe": "desktop_fallback", "launch": "desktop_fallback", "capture": None, "cleanup": "fastfetch"}
+    assert screenshot.take_fastfetch_screenshot() == expected[stage]
+    output = capsys.readouterr().out
+    if stage == "cleanup":
+        assert "kill 4242 over SSH timed out" in output
+    else:
+        assert "::warning::Fastfetch screenshot" in output
 
 
 def test_fastfetch_via_ssh_falls_back_when_ghostty_missing_on_vm(monkeypatch):
