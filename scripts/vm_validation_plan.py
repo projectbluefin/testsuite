@@ -95,7 +95,6 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("tests/unit/*", ()),
     ("LICENSE", ()),
     ("renovate.json", ()),
-    ("codecov.yml", ()),
     ("Justfile", ()),
     ("plans/*", ()),
     (".github/workflows/pr-validate.yml", ()),
