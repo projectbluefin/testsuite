@@ -14,6 +14,7 @@ import sys
 import traceback
 
 from tests.shared.failed_setup import record_failed_setup
+from tests.shared.image_family import image_under_test, is_bluefin_image, is_dakota_family_image
 from tests.shared.results_dir import resolve_results_dir
 
 from qecore.sandbox import TestSandbox
@@ -199,6 +200,11 @@ def before_scenario(context, scenario) -> None:
 
     if skip_quarantine(scenario):
         return
+    if "vanilla_extension_set" in scenario.effective_tags:
+        image = image_under_test(context.config.userdata)
+        if is_bluefin_image(image) or is_dakota_family_image(image):
+            scenario.skip(reason="Bluefin-family and Dakota-family images intentionally ship GNOME extensions")
+            return
     if _skip_requires_gnome_51(context, scenario):
         return
     context.scenario = scenario
@@ -209,7 +215,9 @@ def before_scenario(context, scenario) -> None:
     context.last_command_output = ""
     record_start(context)
     try:
-        context.sandbox.before_scenario(context, scenario)
+        sandbox = context.sandbox
+        context.sandbox_started = True
+        sandbox.before_scenario(context, scenario)
     except Exception:
         tb = traceback.format_exc()
         print(f"WARNING: before_scenario setup error — skipping scenario:\n{tb}", flush=True)
@@ -218,17 +226,13 @@ def before_scenario(context, scenario) -> None:
 
 def after_scenario(context, scenario) -> None:
     record_end(context, scenario)
-    # A scenario skipped in before_scenario (quarantine tags, or @requires_gnome_51
-    # on GNOME <= 50) returns before sandbox setup, so context.sandbox is unset.
-    # behave still calls after_scenario for skipped scenarios; guard it so the
-    # skip is clean instead of an AttributeError.
-    sandbox = getattr(context, "sandbox", None)
-    if sandbox is None:
+    # Behave calls this hook even when a runtime gate skipped sandbox setup.
+    if not getattr(context, "sandbox_started", False):
         return
     if scenario.status.name in ('passed', 'failed'):
         configure_screenshot_context(context, SUITE_NAME, scenario.name)
         take_screenshot(scenario.status.name)
-    sandbox.after_scenario(context, scenario)
+    context.sandbox.after_scenario(context, scenario)
 
 
 def after_step(context, step) -> None:

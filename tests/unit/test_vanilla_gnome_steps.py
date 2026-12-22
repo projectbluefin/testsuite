@@ -1,7 +1,52 @@
 """Unit tests for tests/vanilla-gnome/features/steps/steps.py helpers."""
+import runpy
 import sys
 import types
+from pathlib import Path
 from unittest.mock import MagicMock, patch
+
+import pytest
+
+
+@pytest.mark.parametrize(
+    ("base_image", "tags", "skipped"),
+    [
+        ("ghcr.io/projectbluefin/dakota:testing@sha256:abc", ["vanilla_extension_set"], True),
+        ("ghcr.io/projectbluefin/bluefin:stable", ["vanilla_extension_set"], True),
+        ("quay.io/gnome_infrastructure/gnome-build-meta:gnomeos-latest", ["vanilla_extension_set"], False),
+        ("ghcr.io/projectbluefin/dakota:testing", ["gnome_core"], False),
+    ],
+)
+def test_vanilla_extension_scenario_applicability(monkeypatch, tmp_path, base_image, tags, skipped):
+    suite = Path(__file__).resolve().parents[1] / "vanilla-gnome" / "features"
+    monkeypatch.setitem(sys.modules, "qecore.sandbox", MagicMock())
+    monkeypatch.setitem(sys.modules, "qecore.common_steps", types.ModuleType("qecore.common_steps"))
+    hooks = runpy.run_path(str(suite / "environment.py"))
+    monkeypatch.setenv("BASE_IMAGE", base_image)
+    monkeypatch.setenv("IMAGE", "ghcr.io/projectbluefin/testsuite-e2e:run-123")
+    context = types.SimpleNamespace(
+        config=types.SimpleNamespace(userdata={"results_dir": str(tmp_path)}),
+        sandbox=MagicMock(),
+    )
+    scenario = types.SimpleNamespace(
+        name="Example scenario",
+        tags=tags,
+        effective_tags=tags,
+        status=types.SimpleNamespace(name="untested"),
+        skip=MagicMock(),
+    )
+
+    hooks["before_scenario"](context, scenario)
+    hooks["after_scenario"](context, scenario)
+
+    if skipped:
+        scenario.skip.assert_called_once()
+        context.sandbox.before_scenario.assert_not_called()
+        context.sandbox.after_scenario.assert_not_called()
+    else:
+        scenario.skip.assert_not_called()
+        context.sandbox.before_scenario.assert_called_once_with(context, scenario)
+        context.sandbox.after_scenario.assert_called_once_with(context, scenario)
 
 
 # ---------------------------------------------------------------------------

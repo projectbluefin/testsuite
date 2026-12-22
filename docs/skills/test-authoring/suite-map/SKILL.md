@@ -338,5 +338,5 @@ When activating: remove `@future`. The counts here and in `docs/qa-review.md` ar
 
 `smoke=failed` + `vanilla-gnome=passed` → Bluefin regression.  
 `smoke=failed` + `vanilla-gnome=failed` → upstream GNOME issue.  
-`vanilla-gnome` runs exclusively against `quay.io/gnome_infrastructure/gnome-build-meta:gnomeos-latest` — the official upstream GNOME OS bootc image — so results are directly comparable to what GNOME ships.  
+`quay.io/gnome_infrastructure/gnome-build-meta:gnomeos-latest` provides the upstream comparison for `vanilla-gnome`. The PR VM check also runs the suite on Dakota. Use `@vanilla_extension_set` for assertions about extensions that should be absent upstream. The suite skips those scenarios on Bluefin- and Dakota-family images using the base image reference, including composed runs.
 Comparison commands and manual inspection procedure → `docs/runbook.md`.
