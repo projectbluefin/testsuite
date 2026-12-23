@@ -256,8 +256,8 @@ CHAIRLIFT_PATHS = [
 ]
 
 
-def test_chairlift_is_the_only_advisory_suite_and_is_never_hosted():
-    assert set(ADVISORY_SUITES) == {"chairlift"}
+def test_advisory_suites_are_known_and_never_hosted():
+    assert set(ADVISORY_SUITES) == {"chairlift", "server_installer"}
     assert not set(ADVISORY_SUITES) & HOSTED_SUITES
     assert all("gates nothing" in why for why in ADVISORY_SUITES.values())
 
@@ -292,6 +292,14 @@ def test_chairlift_with_a_hosted_suite_still_gates_the_hosted_suite(pr):
     assert "chairlift" not in held["no_hosted_lane"] + held["suites"]
 
 
+@pytest.mark.parametrize("pr", [False, True])
+def test_server_installer_change_boots_no_candidate_and_holds_nothing(pr):
+    result = plan(["tests/server_installer/evidence.py", "tests/server_installer/inventory.json"], pr=pr)
+    assert result["vm_required"] is False
+    assert result["suites"] == result["no_hosted_lane"] == result["composite_action"] == []
+    assert set(result["advisory"]) == {"server_installer"}
+
+
 def _repo_paths() -> list[str]:
     skip = {".git", ".worktrees", "__pycache__", ".pytest_cache", "node_modules"}
     return sorted(
@@ -305,7 +313,10 @@ def _repo_paths() -> list[str]:
 def test_advisory_suites_move_no_other_path(monkeypatch, pr):
     # Every path in the repo outside the advisory suite plans exactly as it
     # did before advisory suites existed, alone and all together.
-    others = [p for p in _repo_paths() if "chairlift" not in p]
+    others = [
+        p for p in _repo_paths()
+        if "chairlift" not in p and not p.startswith("tests/server_installer/")
+    ]
     others += ["unknown-base", "some/new/thing.py", "tests/hardware/features/x.feature"]
     with_advisory = [plan([p], pr=pr) for p in others]
     together = plan(others, pr=pr)

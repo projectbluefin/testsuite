@@ -28,7 +28,7 @@ and must be exercised through a workflow that calls the action at the PR ref.
 
 ``advisory`` lists suites that gate nothing (``ADVISORY_SUITES``). A change to
 one is reported with the reason, never booted by a gate and never a hold; the
-suite runs on its own schedule instead.
+suite runs elsewhere instead.
 """
 
 from __future__ import annotations
@@ -75,12 +75,16 @@ HOSTED_SUITES = frozenset(
 
 # Advisory suites gate nothing (#1326). A change under tests/<suite>/** boots
 # no gate lane and never holds v1: the plan drops the suite from every lane
-# and reports it under "advisory" with the reason below. The suite runs on its
-# own schedule and files its own alert. Never list one in HOSTED_SUITES.
+# and reports it under "advisory" with the reason below, which says where the
+# suite runs instead. Never list one in HOSTED_SUITES.
 ADVISORY_SUITES: dict[str, str] = {
     "chairlift": (
         "gates nothing; runs daily on dakota:testing and utah:testing in "
         ".github/workflows/chairlift-scheduled.yml, which files its own alert issue"
+    ),
+    "server_installer": (
+        "gates nothing; boots projectbluefin/server's own installer through that "
+        "repo's harness on a KVM host, never a bootc candidate (#975)"
     ),
 }
 
