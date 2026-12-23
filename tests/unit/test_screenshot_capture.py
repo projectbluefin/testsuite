@@ -12,6 +12,7 @@ path itself, which every GNOME GUI suite depends on for failure artifacts:
 * ``take_fastfetch_screenshot`` — terminal selection and no-terminal fallback
 """
 
+import subprocess
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -447,6 +448,41 @@ def test_fastfetch_via_ssh_launches_ghostty_and_cleans_up_pid(monkeypatch):
     assert "source /tmp/session.env" in ssh_calls[1]
     assert "nohup ghostty -e bash -c 'fastfetch; sleep 15'" in ssh_calls[1]
     assert ssh_calls[2] == "kill 4242 2>/dev/null || true"
+
+
+def test_fastfetch_via_ssh_falls_back_when_launch_times_out(monkeypatch):
+    def fake_ssh(cmd, timeout=15):
+        if cmd == "command -v ghostty":
+            return _completed(0, stdout="/usr/bin/ghostty\n")
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+    monkeypatch.setattr(screenshot, "_ssh_run", fake_ssh)
+    labels = []
+    monkeypatch.setattr(
+        screenshot,
+        "take_screenshot",
+        lambda label, context=None: labels.append(label) or "/r/desktop_fallback.png",
+    )
+
+    assert screenshot.take_fastfetch_screenshot() == "/r/desktop_fallback.png"
+    assert labels == ["desktop_fallback"]
+
+
+def test_fastfetch_via_ssh_ignores_kill_cleanup_timeout(monkeypatch):
+    def fake_ssh(cmd, timeout=15):
+        if cmd == "command -v ghostty":
+            return _completed(0, stdout="/usr/bin/ghostty\n")
+        if "nohup ghostty" in cmd:
+            return _completed(0, stdout="4242\n")
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+    monkeypatch.setattr(screenshot, "_ssh_run", fake_ssh)
+    monkeypatch.setattr(screenshot.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(screenshot, "take_screenshot", lambda label, context=None: "/r/fastfetch.png")
+
+    assert screenshot.take_fastfetch_screenshot() == "/r/fastfetch.png"
 
 
 def test_fastfetch_via_ssh_falls_back_when_ghostty_missing_on_vm(monkeypatch):
