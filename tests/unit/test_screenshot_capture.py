@@ -472,11 +472,22 @@ def test_fastfetch_ssh_launch_closes_session_pipes(monkeypatch, tmp_path):
     assert screenshot.take_fastfetch_screenshot() == "fastfetch"
 
 
-@pytest.mark.parametrize("stage", ["probe", "launch", "capture", "cleanup"])
-def test_fastfetch_ssh_timeout_stays_out_of_suite_verdict(monkeypatch, capsys, stage):
+@pytest.mark.parametrize(
+    ("stage", "expected_label", "expected_path", "expected_warning"),
+    [
+        ("probe", "desktop_fallback", "/r/desktop_fallback.png", "degraded"),
+        ("launch", "desktop_fallback", "/r/desktop_fallback.png", "degraded"),
+        ("fallback", "desktop_fallback", None, "unavailable"),
+        ("capture", "fastfetch", None, "unavailable"),
+        ("cleanup", "fastfetch", "/r/fastfetch.png", None),
+    ],
+)
+def test_fastfetch_ssh_timeout_stays_out_of_suite_verdict(
+    monkeypatch, capsys, stage, expected_label, expected_path, expected_warning,
+):
     def fake_ssh(cmd, timeout=15):
         if cmd == "command -v ghostty":
-            if stage == "probe":
+            if stage in {"probe", "fallback"}:
                 raise subprocess.TimeoutExpired(cmd, timeout)
             return _completed(0)
         if "nohup ghostty" in cmd:
@@ -487,23 +498,26 @@ def test_fastfetch_ssh_timeout_stays_out_of_suite_verdict(monkeypatch, capsys, s
             raise subprocess.TimeoutExpired(cmd, timeout)
         return _completed(0)
 
+    labels = []
+
     def capture(label, context=None):
-        if stage == "capture":
+        labels.append(label)
+        if stage in {"capture", "fallback"}:
             raise subprocess.TimeoutExpired("grim", 15)
-        return label
+        return f"/r/{label}.png"
 
     monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
     monkeypatch.setattr(screenshot, "_ssh_run", fake_ssh)
     monkeypatch.setattr(screenshot.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(screenshot, "take_screenshot", capture)
 
-    expected = {"probe": "desktop_fallback", "launch": "desktop_fallback", "capture": None, "cleanup": "fastfetch"}
-    assert screenshot.take_fastfetch_screenshot() == expected[stage]
+    assert screenshot.take_fastfetch_screenshot() == expected_path
+    assert labels == [expected_label]
     output = capsys.readouterr().out
-    if stage == "cleanup":
-        assert "kill 4242 over SSH timed out" in output
+    if expected_warning is None:
+        assert "::warning::" not in output
     else:
-        assert "::warning::Fastfetch screenshot" in output
+        assert f"::warning::Fastfetch screenshot {expected_warning}" in output
 
 
 def test_fastfetch_via_ssh_falls_back_when_ghostty_missing_on_vm(monkeypatch):
