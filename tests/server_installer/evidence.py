@@ -92,11 +92,12 @@ def collect_provenance(server: Path, artifacts: Path) -> dict[str, Any]:
     provenance = {
         "server_commit": _output("git", "-C", str(server), "rev-parse", "HEAD"),
         "server_modified": _output(
-            "git", "-C", str(server), "diff", "--name-only", "HEAD", "--", *SERVER_SOURCES
+            "git", "-C", str(server), "status", "--porcelain", "--untracked-files=all", "--", *SERVER_SOURCES
         ).splitlines(),
         "testsuite_commit": _output("git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"),
         "testsuite_modified": _output(
-            "git", "-C", str(REPO_ROOT), "status", "--porcelain", "--", "tests/server_installer"
+            "git", "-C", str(REPO_ROOT), "status", "--porcelain", "--untracked-files=all", "--",
+            "tests/server_installer",
         ).splitlines(),
         "inventory_sha256": sha256(INVENTORY_PATH),
         "image_version": versions.pop(),

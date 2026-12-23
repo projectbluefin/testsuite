@@ -254,7 +254,10 @@ def test_a_hung_harness_is_stopped_with_its_children(host, tmp_path):
     child = Path("/proc") / marker.read_text().strip() / "stat"
     for _ in range(50):
         # Gone, or a zombie waiting for whatever reaps orphans here.
-        if not child.exists() or child.read_text().rsplit(")", 1)[1].split()[0] == "Z":
+        try:
+            if child.read_text().rsplit(")", 1)[1].split()[0] == "Z":
+                return
+        except (FileNotFoundError, ProcessLookupError):
             return
         time.sleep(0.1)
     pytest.fail("the harness left a child process running")
@@ -272,6 +275,20 @@ def test_mixed_image_versions_are_refused(host):
     (host.artifacts / "bluefin-server_26.12.2.raw").write_bytes(b"x")
     with pytest.raises(RuntimeError, match="one image version"):
         evidence.collect_provenance(host.server, host.artifacts)
+
+
+def test_edited_and_uncommitted_server_files_are_recorded(host):
+    def modified():
+        return evidence.collect_provenance(host.server, host.artifacts)["server_modified"]
+
+    assert modified() == []
+    # A personal git setting must not hide new files from the record.
+    subprocess.run(["git", "-C", str(host.server), "config", "status.showUntrackedFiles", "no"], check=True)
+    _script(host.server / "files/new/extra.sh", "#!/bin/sh\n")
+    _script(host.server / "dist/build-output", "")  # not a source path
+    assert modified() == ["?? files/new/extra.sh"]
+    _script(host.server / evidence.HARNESS, STUB_HARNESS + "# edited\n")
+    assert len(modified()) == 2
 
 
 def test_missing_inputs_and_reused_results_abort_the_run(host, monkeypatch):
