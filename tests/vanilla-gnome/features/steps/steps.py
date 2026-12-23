@@ -25,7 +25,6 @@ from dogtail import tree
 from qecore.common_steps import *  # noqa: F401,F403
 from tests.shared.gnome_shell_steps import *  # noqa: F401,F403
 from tests.shared.gnome_shell_steps import _shell_eval, _eval_bool, _wait_eval_bool, _IN_CONTAINER
-from tests.shared.image_family import image_under_test, is_bluefin_image, is_dakota_family_image
 from tests.shared.ssh_config import ssh_argv
 
 
@@ -328,15 +327,6 @@ def close_screenshot_tool(context) -> None:
 
 @step('Bluefin-specific extensions are absent on vanilla-gnome')
 def bluefin_extensions_absent(context) -> None:
-    # The suite runs on any GNOME image (pr-vm-check boots affected suites on
-    # dakota:testing). Bluefin- and Dakota-family images enable these
-    # extensions by design, so the check only means something on a vanilla base.
-    image = image_under_test(getattr(context.config, "userdata", None))
-    if image and (is_bluefin_image(image) or is_dakota_family_image(image)):
-        context.scenario.skip(
-            reason=f"{image} is a Bluefin/Dakota-family image; it ships these extensions by design"
-        )
-        return
     try:
         result = _ssh_run("gnome-extensions list", context=context)
     except (FileNotFoundError, subprocess.TimeoutExpired):
