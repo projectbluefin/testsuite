@@ -191,3 +191,52 @@ class TestNoCoredumpEntriesExist:
         with patch("subprocess.run", return_value=mock_result):
             with pytest.raises(AssertionError, match="coredumpctl list failed"):
                 m.no_coredump_entries_exist(MagicMock(), "gnome-shell")
+
+
+# ---------------------------------------------------------------------------
+# bluefin_extensions_absent
+# ---------------------------------------------------------------------------
+
+_BLUEFIN_EXTENSIONS = "bazaar-integration@kolunmi.github.io\ndash-to-dock@micxgx.gmail.com\n"
+
+
+def _context_for(image):
+    context = MagicMock()
+    context.config.userdata = {"image": image}
+    return context
+
+
+class TestBluefinExtensionsAbsent:
+    def test_skips_on_dakota_image(self, monkeypatch):
+        """PR VM checks boot dakota:testing, which ships these extensions."""
+        monkeypatch.delenv("BASE_IMAGE", raising=False)
+        monkeypatch.delenv("IMAGE", raising=False)
+        m = _import_vanilla_gnome_steps()
+        context = _context_for("ghcr.io/projectbluefin/dakota:testing")
+        run = MagicMock(return_value=MagicMock(returncode=0, stdout=_BLUEFIN_EXTENSIONS))
+        with patch.object(m, "_ssh_run", run):
+            m.bluefin_extensions_absent(context)
+        context.scenario.skip.assert_called_once()
+        run.assert_not_called()
+
+    def test_skips_on_bluefin_image_from_env(self, monkeypatch):
+        monkeypatch.delenv("BASE_IMAGE", raising=False)
+        monkeypatch.setenv("IMAGE", "ghcr.io/projectbluefin/utah:testing")
+        m = _import_vanilla_gnome_steps()
+        context = _context_for("")
+        with patch.object(m, "_ssh_run") as run:
+            m.bluefin_extensions_absent(context)
+        context.scenario.skip.assert_called_once()
+        run.assert_not_called()
+
+    def test_raises_on_plain_gnome_image_with_bluefin_extension(self, monkeypatch):
+        import pytest
+        monkeypatch.delenv("BASE_IMAGE", raising=False)
+        monkeypatch.delenv("IMAGE", raising=False)
+        m = _import_vanilla_gnome_steps()
+        context = _context_for("quay.io/fedora/fedora-silverblue:43")
+        result = MagicMock(returncode=0, stdout=_BLUEFIN_EXTENSIONS)
+        with patch.object(m, "_ssh_run", return_value=result):
+            with pytest.raises(AssertionError, match="bazaar-integration"):
+                m.bluefin_extensions_absent(context)
+        context.scenario.skip.assert_not_called()
