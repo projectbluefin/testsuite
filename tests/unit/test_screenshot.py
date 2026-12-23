@@ -214,3 +214,55 @@ def test_fastfetch_via_ssh_ignores_kill_timeout(monkeypatch):
 
     assert result == "/tmp/results/ff.png"
     mock_ts.assert_called_once_with("fastfetch", None)
+
+
+def test_take_screenshot_returns_none_when_every_ssh_call_times_out(tmp_path, monkeypatch):
+    """A slow VM (every SSH call timing out) yields None, never TimeoutExpired."""
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+    monkeypatch.setattr(screenshot, "_results_dir", lambda _ctx=None: str(tmp_path))
+    calls = []
+
+    def _ssh(cmd, timeout=15):
+        calls.append(cmd)
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+    monkeypatch.setattr(screenshot, "_ssh_run", _ssh)
+
+    assert screenshot.take_screenshot("desktop_fallback", context=None) is None
+    assert len(calls) == 1
+
+
+def test_fastfetch_via_ssh_survives_unmocked_fallback_timeout(tmp_path, monkeypatch):
+    """take_fastfetch_screenshot must not raise when its desktop fallback times out too."""
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+    monkeypatch.setattr(screenshot, "_results_dir", lambda _ctx=None: str(tmp_path))
+
+    def _ssh(cmd, timeout=15):
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+    monkeypatch.setattr(screenshot, "_ssh_run", _ssh)
+
+    assert screenshot.take_fastfetch_screenshot(context=None) is None
+
+
+def test_fastfetch_via_ssh_survives_capture_timeout_after_launch(tmp_path, monkeypatch):
+    """A timeout during the fastfetch capture itself returns None and still kills ghostty."""
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+    monkeypatch.setattr(screenshot, "_results_dir", lambda _ctx=None: str(tmp_path))
+    monkeypatch.setattr(screenshot.time, "sleep", lambda _s: None)
+    calls = []
+
+    def _ssh(cmd, timeout=15):
+        calls.append(cmd)
+        if cmd == "command -v ghostty":
+            return subprocess.CompletedProcess(cmd, 0, "/usr/bin/ghostty\n", "")
+        if "nohup ghostty" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, "4242\n", "")
+        if cmd.startswith("kill "):
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+    monkeypatch.setattr(screenshot, "_ssh_run", _ssh)
+
+    assert screenshot.take_fastfetch_screenshot(context=None) is None
+    assert calls[-1] == "kill 4242 2>/dev/null || true"

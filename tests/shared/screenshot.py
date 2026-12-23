@@ -143,22 +143,30 @@ def _take_screenshot_via_ssh(path: str) -> bool:
 
 
 def _gdbus_screenshot(path: str) -> bool:
-    """Take a screenshot, routing to the right host depending on environment."""
-    if _IN_CONTAINER:
-        return _take_screenshot_via_ssh(path)
+    """Take a screenshot, routing to the right host depending on environment.
 
-    # Running directly on the VM — use subprocess list form (no shell quoting needed)
-    gvariant_path = json.dumps(path)
-    result = subprocess.run(
-        [
-            'gdbus', 'call', '--session',
-            '--dest', 'org.gnome.Shell',
-            '--object-path', '/org/gnome/Shell/Screenshot',
-            '--method', 'org.gnome.Shell.Screenshot.Screenshot',
-            'true', 'false', gvariant_path,
-        ],
-        capture_output=True, text=True, timeout=10,
-    )
+    A timed-out SSH or gdbus call counts as a failed capture (returns False)
+    so a slow VM never raises TimeoutExpired into behave hooks such as after_all.
+    """
+    try:
+        if _IN_CONTAINER:
+            return _take_screenshot_via_ssh(path)
+
+        # Running directly on the VM — use subprocess list form (no shell quoting needed)
+        gvariant_path = json.dumps(path)
+        result = subprocess.run(
+            [
+                'gdbus', 'call', '--session',
+                '--dest', 'org.gnome.Shell',
+                '--object-path', '/org/gnome/Shell/Screenshot',
+                '--method', 'org.gnome.Shell.Screenshot.Screenshot',
+                'true', 'false', gvariant_path,
+            ],
+            capture_output=True, text=True, timeout=10,
+        )
+    except subprocess.TimeoutExpired as exc:
+        print(f"Screenshot timed out after {exc.timeout}s: {exc.cmd!r}", flush=True)
+        return False
     if result.returncode != 0:
         print(
             f"Screenshot gdbus failed (rc={result.returncode}): "
