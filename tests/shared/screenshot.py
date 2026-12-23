@@ -143,22 +143,30 @@ def _take_screenshot_via_ssh(path: str) -> bool:
 
 
 def _gdbus_screenshot(path: str) -> bool:
-    """Take a screenshot, routing to the right host depending on environment."""
-    if _IN_CONTAINER:
-        return _take_screenshot_via_ssh(path)
+    """Take a screenshot, routing to the right host depending on environment.
 
-    # Running directly on the VM — use subprocess list form (no shell quoting needed)
-    gvariant_path = json.dumps(path)
-    result = subprocess.run(
-        [
-            'gdbus', 'call', '--session',
-            '--dest', 'org.gnome.Shell',
-            '--object-path', '/org/gnome/Shell/Screenshot',
-            '--method', 'org.gnome.Shell.Screenshot.Screenshot',
-            'true', 'false', gvariant_path,
-        ],
-        capture_output=True, text=True, timeout=10,
-    )
+    A timed-out SSH or gdbus call counts as a failed capture (returns False)
+    so a slow VM never raises TimeoutExpired into behave hooks such as after_all.
+    """
+    try:
+        if _IN_CONTAINER:
+            return _take_screenshot_via_ssh(path)
+
+        # Running directly on the VM — use subprocess list form (no shell quoting needed)
+        gvariant_path = json.dumps(path)
+        result = subprocess.run(
+            [
+                'gdbus', 'call', '--session',
+                '--dest', 'org.gnome.Shell',
+                '--object-path', '/org/gnome/Shell/Screenshot',
+                '--method', 'org.gnome.Shell.Screenshot.Screenshot',
+                'true', 'false', gvariant_path,
+            ],
+            capture_output=True, text=True, timeout=10,
+        )
+    except subprocess.TimeoutExpired as exc:
+        print(f"Screenshot timed out after {exc.timeout}s: {exc.cmd!r}", flush=True)
+        return False
     if result.returncode != 0:
         print(
             f"Screenshot gdbus failed (rc={result.returncode}): "
@@ -243,7 +251,15 @@ def _flatpak_installed(app_id: str) -> bool:
 
 def _take_fastfetch_screenshot_via_ssh(context: Any | None = None) -> str | None:
     """Launch ghostty with fastfetch on the VM via SSH, screenshot it, then close."""
-    probe = _ssh_run("command -v ghostty")
+    try:
+        probe = _ssh_run("command -v ghostty")
+    except subprocess.TimeoutExpired:
+        print(
+            "::warning::Fastfetch screenshot degraded: ghostty probe over SSH timed out — "
+            "taking plain desktop fallback",
+            flush=True,
+        )
+        return take_screenshot("desktop_fallback", context)
     if probe.returncode != 0:
         print(
             "::warning::Fastfetch screenshot degraded: ghostty not found on VM — "
@@ -257,7 +273,15 @@ def _take_fastfetch_screenshot_via_ssh(context: Any | None = None) -> str | None
         "nohup ghostty -e bash -c 'fastfetch; sleep 15' "
         ">/dev/null 2>&1 </dev/null & echo $!"
     )
-    launch = _ssh_run(launch_cmd)
+    try:
+        launch = _ssh_run(launch_cmd)
+    except subprocess.TimeoutExpired:
+        print(
+            "::warning::Fastfetch screenshot degraded: launching ghostty over SSH timed out — "
+            "taking plain desktop fallback",
+            flush=True,
+        )
+        return take_screenshot("desktop_fallback", context)
     pid = launch.stdout.strip()
     if launch.returncode != 0 or not pid.isdigit():
         print(
@@ -276,7 +300,10 @@ def _take_fastfetch_screenshot_via_ssh(context: Any | None = None) -> str | None
         print("Fastfetch screenshot (ghostty): capture returned no file", flush=True)
         return None
     finally:
-        _ssh_run(f"kill {pid} 2>/dev/null || true")
+        try:
+            _ssh_run(f"kill {pid} 2>/dev/null || true")
+        except subprocess.TimeoutExpired:
+            print(f"Fastfetch screenshot (ghostty): kill {pid} over SSH timed out", flush=True)
 
 
 def take_fastfetch_screenshot(context: Any | None = None) -> str | None:
