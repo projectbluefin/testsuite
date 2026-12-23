@@ -1,5 +1,6 @@
 """Unit tests for shared screenshot helpers."""
 
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -153,6 +154,63 @@ def test_take_fastfetch_screenshot_skips_fallback_when_terminal_succeeds(monkeyp
 
         with patch.object(screenshot, "take_screenshot", return_value="/tmp/results/ff.png") as mock_ts:
             result = screenshot.take_fastfetch_screenshot(context=None)
+
+    assert result == "/tmp/results/ff.png"
+    mock_ts.assert_called_once_with("fastfetch", None)
+
+
+def test_fastfetch_via_ssh_falls_back_when_launch_times_out(monkeypatch):
+    """An SSH timeout while launching ghostty must not escape into after_all."""
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+    calls = []
+
+    def _ssh(cmd, timeout=15):
+        calls.append(cmd)
+        if cmd == "command -v ghostty":
+            return subprocess.CompletedProcess(cmd, 0, "/usr/bin/ghostty\n", "")
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+    monkeypatch.setattr(screenshot, "_ssh_run", _ssh)
+
+    with patch.object(screenshot, "take_screenshot", return_value="/tmp/results/d.png") as mock_ts:
+        result = screenshot.take_fastfetch_screenshot(context=None)
+
+    assert result == "/tmp/results/d.png"
+    mock_ts.assert_called_once_with("desktop_fallback", None)
+    assert len(calls) == 2
+
+
+def test_fastfetch_via_ssh_falls_back_when_probe_times_out(monkeypatch):
+    """An SSH timeout on the ghostty probe falls back to a desktop capture."""
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+
+    def _ssh(cmd, timeout=15):
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+    monkeypatch.setattr(screenshot, "_ssh_run", _ssh)
+
+    with patch.object(screenshot, "take_screenshot", return_value="/tmp/results/d.png") as mock_ts:
+        result = screenshot.take_fastfetch_screenshot(context=None)
+
+    assert result == "/tmp/results/d.png"
+    mock_ts.assert_called_once_with("desktop_fallback", None)
+
+
+def test_fastfetch_via_ssh_ignores_kill_timeout(monkeypatch):
+    """A timeout on the cleanup kill keeps the captured screenshot."""
+    monkeypatch.setattr(screenshot, "_IN_CONTAINER", True)
+    monkeypatch.setattr(screenshot.time, "sleep", lambda _s: None)
+
+    def _ssh(cmd, timeout=15):
+        if cmd.startswith("kill "):
+            raise subprocess.TimeoutExpired(cmd, timeout)
+        out = "/usr/bin/ghostty\n" if cmd == "command -v ghostty" else "4242\n"
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+
+    monkeypatch.setattr(screenshot, "_ssh_run", _ssh)
+
+    with patch.object(screenshot, "take_screenshot", return_value="/tmp/results/ff.png") as mock_ts:
+        result = screenshot.take_fastfetch_screenshot(context=None)
 
     assert result == "/tmp/results/ff.png"
     mock_ts.assert_called_once_with("fastfetch", None)
