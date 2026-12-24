@@ -122,37 +122,37 @@
       "id": "disk-question",
       "case": "usb-minimal",
       "instruction": "Type the number of the disk to install to, then press Enter. The installer erases that disk completely.",
-      "gap": "the harness takes no framebuffer picture of this prompt"
+      "image": "2-install.screen-disk-question.ppm"
     },
     {
       "id": "install-summary",
       "case": "usb-minimal",
       "instruction": "Check that the summary names the right disk. Type yes and press Enter to start the installation.",
-      "gap": "the harness takes no framebuffer picture of this prompt"
+      "image": "2-install.screen-install-summary.ppm"
     },
     {
       "id": "install-done",
       "case": "usb-minimal",
       "instruction": "When the installer says Bluefin Server is installed, press Enter to restart. Remove the USB stick when the screen goes blank.",
-      "gap": "the harness takes no framebuffer picture of this prompt"
+      "image": "2-install.screen-install-done.ppm"
     },
     {
       "id": "root-password",
       "case": "usb-minimal",
       "instruction": "On the first start, type a new root password and press Enter, then type it again. An empty password is refused.",
-      "gap": "the harness takes no framebuffer picture of this prompt"
+      "image": "3-first-boot.screen-root-password.ppm"
     },
     {
       "id": "first-login",
       "case": "usb-minimal",
       "instruction": "Log in as root with the new password. The lines above the login prompt show the machine's name and address.",
-      "gap": "the harness takes no framebuffer picture of this prompt"
+      "image": "3-first-boot.screen-login-prompt.ppm"
     },
     {
       "id": "diskless-install",
       "case": "diskless-console",
       "instruction": "From a network-booted machine, log in as root and run the documented install command. Choose the disk by number, then answer erase, yes and yes.",
-      "gap": "the harness takes no framebuffer picture of this prompt"
+      "image": "2-install.screen-diskless-install.ppm"
     }
   ]
 }
