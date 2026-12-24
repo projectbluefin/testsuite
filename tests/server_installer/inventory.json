@@ -116,7 +116,7 @@
       "id": "home-server-options",
       "case": "usb-home-server",
       "instruction": "Home Server only: answer yes or no for each optional service. Press Enter to accept the answer shown in brackets.",
-      "gap": "the harness takes no framebuffer picture of this prompt"
+      "image": "2-install.screen-home-server-options.ppm"
     },
     {
       "id": "disk-question",

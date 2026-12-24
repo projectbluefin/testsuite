@@ -60,6 +60,9 @@ scenario needs the step that saves its screenshots.
 `image` names the harness's `.ppm` file. If a Server commit saves a `.png` of the
 same name instead, the suite checks and copies that one.
 
+Server saves `home-server-options` under one name at each of the three optional
+service prompts, so the kept picture is the one taken at the last prompt.
+
 ## Traps
 
 - The verdict does not use `e2e_summary.is_success`: that accepts skips.

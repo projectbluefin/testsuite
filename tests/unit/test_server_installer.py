@@ -69,6 +69,7 @@ SCREENS = {
         "2-install.screen-disk-question", "2-install.screen-install-summary", "2-install.screen-install-done",
         "3-first-boot.screen-root-password", "3-first-boot.screen-login-prompt",
     ),
+    "usb-home-server": ("2-install.screen-home-server-options",),
     "diskless-console": ("2-install.screen-diskless-install",),
 }
 # The stub finds its case by the settings it was given, as the real one does.
@@ -252,7 +253,7 @@ def test_a_complete_run_is_publishable_only_without_gaps(finished):
     today = _judge(finished)
     assert today["problems"] == [] and today["publishable"] is False
     assert any("disk-cancel-words" in gap for gap in today["gaps"])
-    assert any("no screenshot: home-server-options" in gap for gap in today["gaps"])
+    assert not any("no screenshot" in gap for gap in today["gaps"])
 
 
 def test_a_server_that_saves_png_files_is_accepted(host, monkeypatch):
