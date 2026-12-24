@@ -54,7 +54,11 @@ scenario fails. Read the diff, update choices, cases and instructions, and only
 then update the blob (`git -C "$SERVER_CHECKOUT" hash-object <path>`).
 
 To close a gap once Server's harness can do it: add or extend a case, assert the
-outcome in the feature, and replace `gap` with `case` or `image`.
+outcome in the feature, and replace `gap` with `case` or `image`. The case's
+scenario needs the step that saves its screenshots.
+
+`image` names the harness's `.ppm` file. If a Server commit saves a `.png` of the
+same name instead, the suite checks and copies that one.
 
 ## Traps
 

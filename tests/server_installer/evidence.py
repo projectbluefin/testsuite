@@ -25,8 +25,11 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import signal
+import struct
 import subprocess
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -174,21 +177,101 @@ def check_ppm(path: Path) -> None:
     pixels = data[header.end():]
     if not pixels or len(pixels) != int(header[1]) * int(header[2]) * 3:
         raise ValueError(f"{path.name} is truncated")
+    _refuse_blank(path, pixels)
+
+
+def _refuse_blank(path: Path, pixels: bytes) -> None:
     if pixels == pixels[:3] * (len(pixels) // 3):
         raise ValueError(f"{path.name} is blank")
 
 
+def _png_pixels(path: Path) -> bytes:
+    """The RGB pixels of an 8-bit PNG with its row filters undone.
+
+    A filtered row holds differences, so only the undone rows can show whether
+    a picture is blank.
+    """
+    data = path.read_bytes()
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError(f"{path.name} is not a PNG")
+    chunks: list[tuple[bytes, bytes]] = []
+    at = 8
+    while not chunks or chunks[-1][0] != b"IEND":
+        end = at + 12 + int.from_bytes(data[at:at + 4], "big")
+        if end > len(data):
+            raise ValueError(f"{path.name} is truncated")
+        body = data[at + 4:end - 4]
+        if zlib.crc32(body) != int.from_bytes(data[end - 4:end], "big"):
+            raise ValueError(f"{path.name} is corrupt: bad checksum")
+        chunks.append((body[:4], body[4:]))
+        at = end
+    if at != len(data):
+        raise ValueError(f"{path.name} is corrupt: data after its end")
+    kind, header = chunks[0]
+    if kind != b"IHDR" or len(header) != 13:
+        raise ValueError(f"{path.name} is corrupt: no header")
+    width, height, *layout = struct.unpack(">IIBBBBB", header)
+    if layout != [8, 2, 0, 0, 0]:
+        raise ValueError(f"{path.name} is not an 8-bit RGB PNG without interlacing")
+    try:
+        rows = zlib.decompress(b"".join(body for kind, body in chunks if kind == b"IDAT"))
+    except zlib.error as exc:
+        raise ValueError(f"{path.name} is corrupt: {exc}") from exc
+    stride = width * 3
+    if not width or not height or len(rows) != height * (stride + 1):
+        raise ValueError(f"{path.name} is truncated")
+
+    pixels = bytearray()
+    above = bytearray(stride)
+    for start in range(0, len(rows), stride + 1):
+        method = rows[start]
+        row = bytearray(rows[start + 1:start + 1 + stride])
+        if method > 4:
+            raise ValueError(f"{path.name} is corrupt: unknown row filter {method}")
+        for i in range(stride if method else 0):
+            left, corner = (row[i - 3], above[i - 3]) if i >= 3 else (0, 0)
+            up = above[i]
+            if method == 1:
+                guess = left
+            elif method == 2:
+                guess = up
+            elif method == 3:
+                guess = (left + up) // 2
+            else:  # Paeth: the nearest neighbour; a tie goes to the earlier one.
+                target = left + up - corner
+                guess = min((left, up, corner), key=lambda value: abs(target - value))
+            row[i] = (row[i] + guess) & 0xFF
+        pixels += row
+        above = row
+    return bytes(pixels)
+
+
+def check_png(path: Path) -> None:
+    """Refuse a PNG that is damaged, single-colour or not 8-bit RGB."""
+    _refuse_blank(path, _png_pixels(path))
+
+
 def capture_checkpoints(inventory: dict[str, Any], case: str, state: Path,
                         results: Path) -> list[dict[str, str]]:
-    """Convert this case's framebuffer dumps to PNG files in ``results``."""
+    """Save this case's framebuffer pictures as PNG files in ``results``.
+
+    The inventory names the ``.ppm``. A Server commit that saves PNG files
+    itself leaves a ``.png`` of the same name instead.
+    """
     captured = []
     for checkpoint in inventory["checkpoints"]:
         if checkpoint["case"] != case or "image" not in checkpoint:
             continue
         source = state / checkpoint["image"]
-        check_ppm(source)
         target = results / f"server-installer-{checkpoint['id']}.png"
-        _ppm_to_png(str(source), str(target))
+        if source.is_file():
+            check_ppm(source)
+            _ppm_to_png(str(source), str(target))
+        elif (png := source.with_suffix(".png")).is_file():
+            check_png(png)
+            shutil.copyfile(png, target)
+        else:
+            raise FileNotFoundError(f"the harness kept neither {source.name} nor {png.name} for {case}")
         captured.append({
             "id": checkpoint["id"], "case": case,
             "image": target.name, "sha256": sha256(target),

@@ -58,3 +58,4 @@ Feature: Native Bluefin Server installer
     And the "3-first-boot.ttyS1.log" log shows "PROBE secureboot=enabled (user)"
     And the "3-first-boot.ttyS1.log" log shows "PROBE root=xfs@bluefin-target"
     And the "3-first-boot.ttyS1.log" log shows "PROBE failed=0"
+    And the screenshots of this case are saved

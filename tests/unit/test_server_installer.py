@@ -12,16 +12,19 @@ import importlib.util
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import time
 import types
+import zlib
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from tests.server_installer import evidence
+from tests.shared.qemu_screendump import _ppm_to_png
 
 SUITE = Path(evidence.__file__).parent
 FEATURE = SUITE / "features/server_installer.feature"
@@ -60,6 +63,14 @@ SAMPLES = {
         "3-first-boot.ttyS1.log": BOOTED.format(password="locked"),
     },
 }
+# The prompts Server's harness photographs; every case also has a boot menu.
+SCREENS = {
+    "usb-minimal": (
+        "2-install.screen-disk-question", "2-install.screen-install-summary", "2-install.screen-install-done",
+        "3-first-boot.screen-root-password", "3-first-boot.screen-login-prompt",
+    ),
+    "diskless-console": ("2-install.screen-diskless-install",),
+}
 # The stub finds its case by the settings it was given, as the real one does.
 STUB_HARNESS = """#!/usr/bin/env bash
 env > "${DOGFOOD_STATE}.env"
@@ -71,6 +82,20 @@ echo "PASS: stub"
 
 def _ppm(*pixels: bytes) -> bytes:
     return b"P6\n%d 1\n255\n" % len(pixels) + b"".join(pixels)
+
+
+def _chunk(kind: bytes, body: bytes) -> bytes:
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+
+def _png(*rows: bytes, colour: int = 2, packed: bytes | None = None) -> bytes:
+    """A PNG two pixels wide and two high; each row starts with its filter byte."""
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, colour, 0, 0, 0))
+        + _chunk(b"IDAT", zlib.compress(b"".join(rows)) if packed is None else packed)
+        + _chunk(b"IEND", b"")
+    )
 
 
 def _key(env: dict[str, str]) -> str:
@@ -107,8 +132,8 @@ def host(tmp_path, monkeypatch):
         state.mkdir(parents=True)
         for name, text in files.items():
             (state / name).write_text(text, encoding="utf-8")
-        for step in ("held", "selected"):
-            (state / f"2-install.boot-menu-{step}.ppm").write_bytes(_ppm(b"\0\0\0", case.encode()[:3]))
+        for name in ("2-install.boot-menu-held", "2-install.boot-menu-selected", *SCREENS.get(case, ())):
+            (state / f"{name}.ppm").write_bytes(_ppm(b"\0\0\0", case.encode()[:3]))
     _script(tmp_path / "bin/qemu-system-x86_64", "#!/bin/sh\necho 'QEMU emulator version 11.0'\n")
 
     results = tmp_path / "results"
@@ -227,7 +252,36 @@ def test_a_complete_run_is_publishable_only_without_gaps(finished):
     today = _judge(finished)
     assert today["problems"] == [] and today["publishable"] is False
     assert any("disk-cancel-words" in gap for gap in today["gaps"])
-    assert any("no screenshot: disk-question" in gap for gap in today["gaps"])
+    assert any("no screenshot: home-server-options" in gap for gap in today["gaps"])
+
+
+def test_a_server_that_saves_png_files_is_accepted(host, monkeypatch):
+    for ppm in list(host.samples.rglob("*.ppm")):
+        _ppm_to_png(str(ppm), str(ppm.with_suffix(".png")))
+        ppm.unlink()
+    assert [e["status"] for e in _run_feature(monkeypatch)[0]["elements"]] == ["passed"] * 6
+    for checkpoint in INVENTORY["checkpoints"]:
+        if "image" in checkpoint:
+            state = host.samples / _key(INVENTORY["cases"][checkpoint["case"]]["env"])
+            kept = (state / checkpoint["image"]).with_suffix(".png")
+            saved = host.results / f"server-installer-{checkpoint['id']}.png"
+            assert saved.read_bytes() == kept.read_bytes()
+
+
+def test_a_picture_in_neither_format_is_an_error(host, tmp_path):
+    state = host.samples / _key(INVENTORY["cases"]["diskless-console"]["env"])
+    (state / "2-install.screen-diskless-install.ppm").unlink()
+    with pytest.raises(FileNotFoundError, match=r"neither 2-install\.screen-diskless-install\.ppm nor .*\.png"):
+        evidence.capture_checkpoints(INVENTORY, "diskless-console", state, tmp_path)
+
+
+def test_a_blank_png_is_not_saved(host, tmp_path):
+    state = host.samples / _key(INVENTORY["cases"]["diskless-console"]["env"])
+    (state / "2-install.screen-diskless-install.ppm").unlink()
+    (state / "2-install.screen-diskless-install.png").write_bytes(_png(b"\0abcabc", b"\0abcabc"))
+    with pytest.raises(ValueError, match="blank"):
+        evidence.capture_checkpoints(INVENTORY, "diskless-console", state, tmp_path)
+    assert not (tmp_path / "server-installer-diskless-install.png").exists()
 
 
 def test_harness_environment_comes_from_the_inventory():
@@ -313,6 +367,60 @@ def test_unusable_framebuffer_dumps_are_refused(tmp_path, data, reason):
     path.write_bytes(data)
     with pytest.raises(ValueError, match=reason):
         evidence.check_ppm(path)
+
+
+GOOD_PNG = _png(b"\0abcdef", b"\0ghijkl")
+
+
+@pytest.mark.parametrize("data, reason", [
+    (_ppm(b"abc", b"def"), "not a PNG"),
+    (b"", "not a PNG"),
+    (GOOD_PNG[:-1], "truncated"),
+    (GOOD_PNG[:-12], "truncated"),  # no end chunk
+    (GOOD_PNG[:40], "truncated"),
+    (_png(b"\0abcdef"), "truncated"),  # one row of two
+    (GOOD_PNG.replace(b"IDAT", b"IDAX"), "bad checksum"),
+    (GOOD_PNG + b"x", "data after its end"),
+    (_png(packed=b"not zlib"), "corrupt"),
+    (_png(b"\0abcdef", b"\5ghijkl"), "unknown row filter 5"),
+    (_png(b"\0abcdefgh", b"\0ijklmnop", colour=6), "not an 8-bit RGB"),
+])
+def test_unusable_png_files_are_refused(tmp_path, data, reason):
+    path = tmp_path / "screen.png"
+    path.write_bytes(data)
+    with pytest.raises(ValueError, match=reason):
+        evidence.check_png(path)
+
+
+# Expected values are worked out by hand from the PNG specification. The Paeth
+# row picks each of its three neighbours once.
+@pytest.mark.parametrize("method, expected", [
+    (0, (30, 0, 2, 1, 1, 255)),
+    (1, (30, 0, 2, 31, 1, 1)),
+    (2, (40, 10, 12, 21, 21, 7)),
+    (3, (35, 5, 7, 28, 13, 6)),
+    (4, (40, 10, 12, 41, 21, 9)),
+])
+def test_png_row_filters_are_undone(tmp_path, method, expected):
+    first = bytes((10, 10, 10, 20, 20, 8))
+    path = tmp_path / "screen.png"
+    path.write_bytes(_png(b"\0" + first, bytes((method, 30, 0, 2, 1, 1, 255))))
+    evidence.check_png(path)
+    assert evidence._png_pixels(path) == first + bytes(expected)
+
+
+@pytest.mark.parametrize("row", [
+    (0, 10, 20, 30, 10, 20, 30),
+    (1, 10, 20, 30, 0, 0, 0),
+    (2, 0, 0, 0, 0, 0, 0),
+    (3, 5, 10, 15, 0, 0, 0),
+    (4, 0, 0, 0, 0, 0, 0),
+])
+def test_a_row_filter_cannot_hide_a_blank_png(tmp_path, row):
+    path = tmp_path / "screen.png"
+    path.write_bytes(_png(bytes((1, 10, 20, 30, 0, 0, 0)), bytes(row)))
+    with pytest.raises(ValueError, match="blank"):
+        evidence.check_png(path)
 
 
 # ── Verdict fails closed ────────────────────────────────────────────────────
