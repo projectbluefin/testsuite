@@ -91,7 +91,8 @@ Feature: Vanilla GNOME baseline smoke tests
   Scenario: No gnome-shell coredump after session start
     * No coredump entries exist for "gnome-shell"
 
-  @gnome_core
+  # Dakota and other Bluefin images intentionally ship these extensions.
+  @gnome_core @vanilla_extension_set
   Scenario: Bluefin-specific extensions are absent on vanilla-gnome
     * Bluefin-specific extensions are absent on vanilla-gnome
 
