@@ -80,6 +80,7 @@ Which suites run on which image. Any bootc/ostree GNOME image can run via the Gi
 | `common` | ✅ | ✅ | ✅ | ✅ | — | — | — | Flatpak model/state, XDG portals, container runtime, polkit, shell env/sourcing, system scripts, ujust recipes, GSettings/dconf, immutable OS integrity |
 | `lifecycle` | ✅ | — | ✅ | ✅ `@homed_migration` | — | — | — | bootc upgrade/rollback; SSH-mode; dakota: homed migration only |
 | `installer` | ✅ | — | — | ✅ | — | — | — | Post-boot assertions for installer-driven installs (UEFI, Flatpak exclusion, LUKS cmdline); SSH-mode; dispatch-only |
+| `server_installer` | — | — | — | — | — | — | — | Native Bluefin Server installer (`systemd-sysinstall` + `systemd-repart`) in QEMU, driven by the harness in `projectbluefin/server`; runs on a KVM host with `SERVER_CHECKOUT` and `SERVER_ARTIFACTS` set, not against a booted image, and is not an `e2e.yml` suite; `tests/server_installer/inventory.json` maps scenarios to installer choices and lists the uncovered ones |
 | `security` | ✅ | — | ✅ | — | — | — | — | cosign + SELinux; SSH-mode |
 | `hardware` | ✅ | — | — | — | — | — | — | udev rules syntax validation + emulated peripherals; SSH-mode |
 | `dx` | — | ✅ | — | — | — | — | — | DX-only tools (VS Code, distrobox, Jupyter) |
@@ -164,6 +165,7 @@ Set `image` (e.g. `ghcr.io/projectbluefin/dakota:latest`), `suites: lifecycle`, 
 | `@app_install` | Chairlift scenario leaves preview mode and installs one app collection in the live window; gets the GUI sandbox hooks and stops the password agent afterwards (the `fonts` collection, #1455) |
 | `@requires_cached_image` | Scenario needs the OCI image named in its own steps to be pre-pulled on the DUT; `tests/shared/image_cache.py` probes `podman image exists` from `before_scenario` and skips while it is absent. A **runtime capability gate** like `@requires_brew`, not a non-runnable tag — never pair it with `@pending`/`@future`, which mask it (#501) |
 | `@first_run` | Chairlift scenario drives Control Center's setup with `--first-run`, which ChairLift opens only when asked, and without `--dry-run`, so finishing it is recorded. It gets the GUI sandbox hooks; no other chairlift scenario requests the setup (#1456) |
+| `@server_installer` | Feature tag of the `server_installer` suite (native Bluefin Server installer run in QEMU on a KVM host; no SSH, qecore or AT-SPI) |
 
 ## Quarantine citations
 
