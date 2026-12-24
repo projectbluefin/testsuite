@@ -23,6 +23,7 @@ This repo is the test framework and suite for GNOME- and KDE-based bootc images.
 | `hardware` | SSH | udev rules, emulated peripherals |
 | `bazzite` | GUI | Bazzite-specific extensions |
 | `flatcar` | SSH | Flatcar OS boot and lifecycle |
+| `server_installer` | KVM host | Bluefin Server's native installer, driven by `projectbluefin/server`'s own harness ([how to run](docs/skills/test-authoring/uefi-boot/references/native-server-installer.md)) |
 | `kde-smoke` | GUI (WebDriver/AT-SPI) | KDE Plasma harness proof-of-concept; Aurora-only, `@informational` |
 | `chairlift` | SSH+GUI | Control Center on a freshly booted image; advisory, gates nothing, runs daily on `dakota:testing` and `utah:testing` |
 

@@ -48,6 +48,7 @@ For the canonical ownership boundary between this repo, [`projectbluefin/lab`](h
 | `hardware` | SSH | udev rules, emulated peripherals |
 | `bazzite` | GUI | Bazzite-specific extensions |
 | `flatcar` | SSH | Flatcar OS boot and lifecycle |
+| `server_installer` | KVM host | Bluefin Server's native installer, driven by that repo's own harness; not run by `e2e.yml` and gates nothing here |
 | `kde-smoke` | GUI (WebDriver/AT-SPI) | KDE Plasma harness proof-of-concept; Aurora-only, all scenarios `@informational` |
 | `chairlift` | SSH+GUI | Control Center (ChairLift) as the image ships it: Homebrew install at first login, preview mode, the navigation, Updates, Apps (including the Fonts collection install), Help and Maintenance pages, the Docker flow, the first-run setup flow, and one admin action through the real password prompt. Advisory: gates nothing, runs daily on `dakota:testing` and `utah:testing` |
 

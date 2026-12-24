@@ -1,0 +1,158 @@
+{
+  "schema": 1,
+  "reviewed_sources": {
+    "elements/freedesktop-sdk.bst": "681ca73745e68a85975f1bbc7a55dacacbf9f832",
+    "elements/oci/bluefin-server-boot.bst": "eb31c0c3820eff13f0c8209362b3fbdab78b64b8",
+    "files/os/libexec/bluefin-home-server-install": "1c092731776f815137b1db3c9f39c1a67e4f369b",
+    "files/os/libexec/bluefin-homelab-install": "f5a6197810e900d062ad7c8f9ef31518967dd586",
+    "files/os/libexec/bluefin-installer-disk": "87c10f66224e1af5671a8946c063d457d8ce11fc",
+    "files/os/libexec/bluefin-installer-done": "c8a70081898e8893fd04fda07181637e1400615e",
+    "files/os/libexec/bluefin-installer-secure-boot": "137d67df15fd234791fd17c7e0725040c6b84181",
+    "files/os/libexec/bluefin-root-password-prompt": "e7417d606c487dd14257728576e8edd035eaa485",
+    "files/os/systemd/system/systemd-sysinstall.service.d/10-bluefin-installer.conf": "27718d3b56c87a91afeb398aca23265f205821e3"
+  },
+  "preflight_scenario": "The installer still asks the questions this suite was reviewed against",
+  "cases": {
+    "usb-minimal": {
+      "scenario": "Install the minimal profile from the USB stick at the console",
+      "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_PROFILE": "minimal"}
+    },
+    "usb-home-server": {
+      "scenario": "Install the Home Server profile from the USB stick at the console",
+      "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_PROFILE": "home-server"}
+    },
+    "usb-failed-install": {
+      "scenario": "A failed install leaves its error on screen and both disks unchanged",
+      "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_FAILURE": "kernel"}
+    },
+    "usb-secure-boot-off": {
+      "scenario": "An unattended install without Secure Boot needs explicit permission",
+      "env": {"DOGFOOD_SECURE_BOOT": "off"}
+    },
+    "diskless-console": {
+      "scenario": "Install to disk from a network-booted machine at the console",
+      "env": {"DOGFOOD_INSTALL": "diskless-console"}
+    }
+  },
+  "choices": [
+    {"id": "boot-menu-default-after-countdown", "gap": "the harness always stops the boot menu countdown, or edits the default entry"},
+    {"id": "boot-menu-minimal", "case": "usb-minimal"},
+    {"id": "boot-menu-home-server", "case": "usb-home-server"},
+    {"id": "boot-menu-homelab-control-plane", "gap": "the harness has no console install of this profile"},
+    {"id": "boot-menu-homelab-node", "gap": "the harness has no console install of this profile"},
+
+    {"id": "secure-boot-enforcing-no-question", "case": "usb-minimal"},
+    {"id": "secure-boot-unattended-refused", "case": "usb-secure-boot-off"},
+    {"id": "secure-boot-unattended-allowed-by-credential", "case": "usb-secure-boot-off"},
+    {"id": "secure-boot-console-cancel-default", "gap": "the harness refuses console installs without Secure Boot"},
+    {"id": "secure-boot-console-invalid-answer", "gap": "the harness refuses console installs without Secure Boot"},
+    {"id": "secure-boot-console-timeout", "gap": "the harness refuses console installs without Secure Boot"},
+    {"id": "secure-boot-console-enroll", "gap": "the harness has no Setup Mode console install"},
+    {"id": "secure-boot-console-continue-insecure", "gap": "the harness refuses console installs without Secure Boot"},
+    {"id": "secure-boot-console-continue-unconfirmed", "gap": "the harness refuses console installs without Secure Boot"},
+
+    {"id": "home-server-options-default", "case": "usb-home-server"},
+    {"id": "home-server-options-changed", "gap": "the harness only accepts the displayed defaults"},
+    {"id": "home-server-options-invalid", "gap": "the harness only accepts the displayed defaults"},
+    {"id": "home-server-options-cancel", "gap": "the harness only accepts the displayed defaults"},
+
+    {"id": "homelab-control-plane-template", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-node-passphrase-typed", "gap": "the Homelab harness passes the passphrase as a credential"},
+    {"id": "homelab-node-passphrase-from-template", "gap": "the Homelab harness passes the passphrase as a credential"},
+    {"id": "homelab-node-passphrase-credential", "gap": "only the separate Homelab cluster harness covers it"},
+
+    {"id": "disk-choose-one-of-two", "case": "usb-minimal"},
+    {"id": "disk-out-of-range", "case": "usb-minimal"},
+    {"id": "disk-single-enter-default", "gap": "the harness always attaches two disks"},
+    {"id": "disk-none-available", "gap": "the harness always attaches two disks"},
+    {"id": "disk-empty-answer-with-two", "gap": "the harness types only 9 and the target's number"},
+    {"id": "disk-not-a-number", "gap": "the harness types only 9 and the target's number"},
+    {"id": "disk-cancel-words", "gap": "the harness never cancels at the disk question (q, Q, quit, cancel)"},
+
+    {"id": "confirm-yes", "case": "usb-minimal"},
+    {"id": "confirm-no", "gap": "the harness only answers yes at the summary"},
+    {"id": "confirm-empty-or-invalid", "gap": "the harness only answers yes at the summary"},
+    {"id": "disk-too-small", "gap": "the harness has a fixed 16G target"},
+    {"id": "failure-before-write", "case": "usb-failed-install"},
+    {"id": "failure-after-write", "gap": "the harness only forces a failure before the first write"},
+    {"id": "done-restart-now", "case": "usb-minimal"},
+    {"id": "done-restart-after-countdown", "case": "usb-secure-boot-off"},
+
+    {"id": "root-password-empty-refused", "case": "usb-minimal"},
+    {"id": "root-password-set", "case": "usb-minimal"},
+    {"id": "root-password-mismatch", "gap": "the harness never types two different passwords"},
+    {"id": "root-password-repeated-empty", "gap": "the harness types one empty answer only"},
+    {"id": "root-password-from-credential", "case": "usb-secure-boot-off"},
+    {"id": "login-wrong-password", "case": "usb-minimal"},
+    {"id": "login-correct-password", "case": "usb-minimal"},
+    {"id": "second-boot", "case": "usb-minimal"},
+
+    {"id": "diskless-disk-erase-register-confirm", "case": "diskless-console"},
+    {"id": "diskless-keep", "gap": "the harness always answers erase"},
+    {"id": "diskless-no-firmware-entry", "gap": "the harness always registers the install in the firmware"},
+    {"id": "diskless-not-confirmed", "gap": "the harness always confirms"},
+    {"id": "diskless-update-continuation", "gap": "the harness does not combine a diskless console install with an update"}
+  ],
+  "checkpoints": [
+    {
+      "id": "boot-menu",
+      "case": "usb-minimal",
+      "instruction": "Start the machine from the USB stick. Press End within three seconds to stop the countdown in the boot menu.",
+      "image": "2-install.boot-menu-held.ppm"
+    },
+    {
+      "id": "boot-menu-minimal",
+      "case": "usb-minimal",
+      "instruction": "For the minimal installation, press Home to highlight the first entry, then press Enter.",
+      "image": "2-install.boot-menu-selected.ppm"
+    },
+    {
+      "id": "boot-menu-home-server",
+      "case": "usb-home-server",
+      "instruction": "For Bluefin Home Server, press Home and then Down to highlight its entry, then press Enter.",
+      "image": "2-install.boot-menu-selected.ppm"
+    },
+    {
+      "id": "home-server-options",
+      "case": "usb-home-server",
+      "instruction": "Home Server only: answer yes or no for each optional service. Press Enter to accept the answer shown in brackets.",
+      "gap": "the harness takes no framebuffer picture of this prompt"
+    },
+    {
+      "id": "disk-question",
+      "case": "usb-minimal",
+      "instruction": "Type the number of the disk to install to, then press Enter. The installer erases that disk completely.",
+      "gap": "the harness takes no framebuffer picture of this prompt"
+    },
+    {
+      "id": "install-summary",
+      "case": "usb-minimal",
+      "instruction": "Check that the summary names the right disk. Type yes and press Enter to start the installation.",
+      "gap": "the harness takes no framebuffer picture of this prompt"
+    },
+    {
+      "id": "install-done",
+      "case": "usb-minimal",
+      "instruction": "When the installer says Bluefin Server is installed, press Enter to restart. Remove the USB stick when the screen goes blank.",
+      "gap": "the harness takes no framebuffer picture of this prompt"
+    },
+    {
+      "id": "root-password",
+      "case": "usb-minimal",
+      "instruction": "On the first start, type a new root password and press Enter, then type it again. An empty password is refused.",
+      "gap": "the harness takes no framebuffer picture of this prompt"
+    },
+    {
+      "id": "first-login",
+      "case": "usb-minimal",
+      "instruction": "Log in as root with the new password. The lines above the login prompt show the machine's name and address.",
+      "gap": "the harness takes no framebuffer picture of this prompt"
+    },
+    {
+      "id": "diskless-install",
+      "case": "diskless-console",
+      "instruction": "From a network-booted machine, log in as root and run the documented install command. Choose the disk by number, then answer erase, yes and yes.",
+      "gap": "the harness takes no framebuffer picture of this prompt"
+    }
+  ]
+}

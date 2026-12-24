@@ -1,0 +1,60 @@
+@server_installer
+Feature: Native Bluefin Server installer
+  The real systemd-sysinstall and systemd-repart run in QEMU, driven by the
+  harness in projectbluefin/server. The log checks below read the evidence that
+  harness keeps, so a harness that stops checking an outcome cannot pass alone.
+  tests/server_installer/inventory.json maps each scenario to the installer
+  choices it covers and names the choices nothing covers yet.
+
+  Scenario: The installer still asks the questions this suite was reviewed against
+    Then the reviewed installer sources are unchanged
+
+  Scenario: Install the minimal profile from the USB stick at the console
+    When Server's installer harness runs the "usb-minimal" case
+    Then the "2-install.console-proof.log" log shows "PROBE boot-menu entry=0 "
+    And the "2-install.screen.log" log shows "There is no disk 9."
+    And the "2-install.ttyS1.log" log shows "PROBE-LOG disk-choice BLUEFIN_INSTALL_TARGET=/dev/disk/by-id/virtio-bluefin-target"
+    And the "2-install.ttyS1.log" log shows "PROBE sysinstall=success installed-slot-b=0 installed-parts=3 decoy-parts=0"
+    And the "3-first-boot.screen.log" log shows "so it is not accepted here."
+    And the "3-first-boot.screen.log" log shows "Login incorrect"
+    And the "3-first-boot.screen.log" log shows "uid=0(root) gid=0(root)"
+    And the "3-first-boot.ttyS1.log" log shows "PROBE root-password=set"
+    And the "3-first-boot.ttyS1.log" log shows "PROBE secureboot=enabled (user)"
+    And the "3-first-boot.ttyS1.log" log shows "PROBE root=xfs@bluefin-target"
+    And the "3-first-boot.ttyS1.log" log shows "PROBE failed=0"
+    And the "4-with-installer.ttyS1.log" log shows "PROBE boots=2"
+    And the screenshots of this case are saved
+
+  Scenario: Install the Home Server profile from the USB stick at the console
+    When Server's installer harness runs the "usb-home-server" case
+    Then the "2-install.console-proof.log" log shows "PROBE boot-menu entry=1 "
+    And the "2-install.screen.log" log shows "Enable Podman host engine?"
+    And the "2-install.ttyS1.log" log shows "PROBE sysinstall=success installed-slot-b=0 installed-parts=3 decoy-parts=0"
+    And the "3-first-boot.ttyS1.log" log shows "PROBE home-server=PASS"
+    And the "3-first-boot.ttyS1.log" log shows "PROBE root-password=set"
+    And the "3-first-boot.ttyS1.log" log shows "PROBE failed=0"
+    And the screenshots of this case are saved
+
+  Scenario: A failed install leaves its error on screen and both disks unchanged
+    When Server's installer harness runs the "usb-failed-install" case
+    Then the "2-install.failure.screen.txt" log shows "Failed to open kernel image"
+    And the "2-install.console-proof.log" log shows "PROBE failure-alive=no-reboot-or-halt"
+    And the "2-install.ttyS1.log" log shows "PROBE failure-parts=0 decoy-parts=0"
+    And the "2-install.screen.log" log never shows "is installed."
+
+  Scenario: An unattended install without Secure Boot needs explicit permission
+    When Server's installer harness runs the "usb-secure-boot-off" case
+    Then the "2-refused.ttyS1.log" log shows "PROBE secure-boot-check=exit-code 1"
+    And the "2-refused.ttyS1.log" log never shows "PROBE sysinstall="
+    And the "2-install.ttyS1.log" log shows "PROBE secure-boot-check=passed"
+    And the "2-install.ttyS1.log" log shows "PROBE sysinstall=success"
+    And the "2-install.screen.log" log shows "Remove the USB stick when the screen goes blank."
+    And the "3-first-boot.ttyS1.log" log shows "PROBE root-password=locked"
+    And the "3-first-boot.ttyS1.log" log shows "PROBE root=xfs@bluefin-target"
+
+  Scenario: Install to disk from a network-booted machine at the console
+    When Server's installer harness runs the "diskless-console" case
+    Then the "2-install.screen.log" log shows "virtio-bluefin-decoy"
+    And the "3-first-boot.ttyS1.log" log shows "PROBE secureboot=enabled (user)"
+    And the "3-first-boot.ttyS1.log" log shows "PROBE root=xfs@bluefin-target"
+    And the "3-first-boot.ttyS1.log" log shows "PROBE failed=0"
