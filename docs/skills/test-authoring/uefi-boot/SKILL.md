@@ -18,7 +18,7 @@ metadata:
 ---
 # UEFI Boot via OVMF + systemd-boot
 
-Load when: working on migration tests that require VM reboots, modifying the QEMU boot pipeline, debugging UEFI/systemd-boot issues in CI, or designing firmware-boot / desktop first-login qualification (see the [desktop qualification contract](references/desktop-first-login.md)).
+Load when: working on migration tests that require VM reboots, modifying the QEMU boot pipeline, debugging UEFI/systemd-boot issues in CI, or designing firmware-boot / desktop first-login qualification (see the [desktop qualification contract](references/desktop-first-login.md)). For the native Bluefin Server installer suite, read [native-server-installer.md](references/native-server-installer.md) instead.
 
 ## Why UEFI boot matters
 
