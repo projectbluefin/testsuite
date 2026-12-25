@@ -2,14 +2,14 @@
   "schema": 1,
   "reviewed_sources": {
     "elements/freedesktop-sdk.bst": "681ca73745e68a85975f1bbc7a55dacacbf9f832",
-    "elements/oci/bluefin-server-boot.bst": "eb31c0c3820eff13f0c8209362b3fbdab78b64b8",
+    "elements/oci/bluefin-server-boot.bst": "161ff8f40fc95a30daf03180f3804e70e2aabbd7",
     "files/os/libexec/bluefin-home-server-install": "1c092731776f815137b1db3c9f39c1a67e4f369b",
     "files/os/libexec/bluefin-homelab-install": "f5a6197810e900d062ad7c8f9ef31518967dd586",
     "files/os/libexec/bluefin-installer-disk": "87c10f66224e1af5671a8946c063d457d8ce11fc",
     "files/os/libexec/bluefin-installer-done": "c8a70081898e8893fd04fda07181637e1400615e",
     "files/os/libexec/bluefin-installer-secure-boot": "137d67df15fd234791fd17c7e0725040c6b84181",
     "files/os/libexec/bluefin-root-password-prompt": "e7417d606c487dd14257728576e8edd035eaa485",
-    "files/os/systemd/system/systemd-sysinstall.service.d/10-bluefin-installer.conf": "27718d3b56c87a91afeb398aca23265f205821e3"
+    "files/os/systemd/system/systemd-sysinstall.service.d/10-bluefin-installer.conf": "266acb4591c428538b42dc605c93334755e836ae"
   },
   "preflight_scenario": "The installer still asks the questions this suite was reviewed against",
   "cases": {
@@ -28,6 +28,10 @@
     "usb-declined-install": {
       "scenario": "Saying no to the install cancels it and leaves both disks unchanged",
       "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_FAILURE": "declined"}
+    },
+    "usb-cancelled-install": {
+      "scenario": "Cancelling at the disk question leaves both disks unchanged",
+      "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_FAILURE": "cancelled"}
     },
     "usb-secure-boot-off": {
       "scenario": "An unattended install without Secure Boot needs explicit permission",
@@ -71,7 +75,8 @@
     {"id": "disk-none-available", "gap": "the harness always attaches two disks"},
     {"id": "disk-empty-answer-with-two", "case": "usb-minimal"},
     {"id": "disk-not-a-number", "case": "usb-minimal"},
-    {"id": "disk-cancel-words", "gap": "the harness never cancels at the disk question (q, Q, quit, cancel)"},
+    {"id": "disk-cancel", "case": "usb-cancelled-install"},
+    {"id": "disk-cancel-words", "gap": "the harness only cancels with q at the disk question, never with Q, quit or cancel"},
 
     {"id": "confirm-yes", "case": "usb-minimal"},
     {"id": "confirm-no", "case": "usb-declined-install"},
