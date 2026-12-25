@@ -176,6 +176,9 @@ def test_cli_prints_github_output_lines():
 
 EXTENSION_PATHS = [
     "scripts/stage_extension.py",
+    "scripts/stage_price_fixtures.py",
+    "tests/shared/price_fixtures.py",
+    "tests/shared/price_fixture_server.py",
     "scripts/build_extension_artifact.py",
     ".github/workflows/extension-validation.yml",
     "tests/extensions/features/steps/lifecycle_steps.py",

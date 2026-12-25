@@ -82,11 +82,13 @@ EXTENSIONS_COVERED_PREFIXES = (
     "tests/extensions/",
     "tests/shared/extension_",
     "tests/shared/gnome_extensions_",
+    "tests/shared/price_fixture",
 )
 EXTENSIONS_COVERED_PATHS = frozenset(
     {
         "scripts/build_extension_artifact.py",
         "scripts/stage_extension.py",
+        "scripts/stage_price_fixtures.py",
         "scripts/extension_validation.py",
         "scripts/guest_accounts.py",
         "scripts/guest_session_isolation.py",

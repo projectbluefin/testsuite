@@ -133,6 +133,7 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     # (-D disposable_guest=true), so only the gnome-e2e action can boot it.
     ("tests/shared/extension_*", (ACTION,)),
     ("tests/shared/gnome_extensions_*", (ACTION,)),
+    ("tests/shared/price_fixture*", (ACTION,)),
     ("tests/shared/ssh_*", (SSH, LIFECYCLE)),
     ("tests/shared/*", (GUI, SSH)),
     # Runner images and the composed e2e overlay.
@@ -158,6 +159,7 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     # runs them, and only extension-validation.yml calls the action that way.
     ("scripts/build_extension_artifact.py", (ACTION,)),
     ("scripts/stage_extension.py", (ACTION,)),
+    ("scripts/stage_price_fixtures.py", (ACTION,)),
     (".github/workflows/extension-validation.yml", (ACTION,)),
     # Run only inside the gnome-e2e composite action, never by e2e.yml: guest
     # preflight and the canary's behave wrapper, and the isolated session's
