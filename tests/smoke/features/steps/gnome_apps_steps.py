@@ -36,6 +36,12 @@ PTYXIS_APP_NAMES = ("ptyxis", "Ptyxis")
 # GNOME 50 changed the Ptyxis window title from "Ptyxis" to "Terminal"; bash prompt titles
 # like "user@host:~" are also accepted when window_names is empty or contains shell tokens.
 PTYXIS_WINDOW_NAMES: set[str] = set()
+# `gio launch` of its .desktop file only asks D-Bus to activate Ptyxis, and on
+# some boots the bus never starts it, so no window appears.
+PTYXIS_LAUNCH_TARGETS = (
+    ("command", "ptyxis"),
+    ("desktop", "org.gnome.Ptyxis.desktop"),
+)
 FILES_APP_NAMES = ("org.gnome.Nautilus", "Files", "nautilus")
 # Dakota's Nautilus D-Bus-activates from `gio launch` of its .desktop file but
 # never maps a window; the `nautilus` command opens one on every image.
@@ -412,6 +418,7 @@ def ptyxis_terminal_launches_successfully(context) -> None:
         PTYXIS_APP_NAMES,
         PTYXIS_WINDOW_NAMES,
         "Ptyxis",
+        launch_targets=PTYXIS_LAUNCH_TARGETS,
     )
 
 
