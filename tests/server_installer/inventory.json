@@ -25,6 +25,10 @@
       "scenario": "A failed install leaves its error on screen and both disks unchanged",
       "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_FAILURE": "kernel"}
     },
+    "usb-declined-install": {
+      "scenario": "Saying no to the install cancels it and leaves both disks unchanged",
+      "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_FAILURE": "declined"}
+    },
     "usb-secure-boot-off": {
       "scenario": "An unattended install without Secure Boot needs explicit permission",
       "env": {"DOGFOOD_SECURE_BOOT": "off"}
@@ -70,8 +74,8 @@
     {"id": "disk-cancel-words", "gap": "the harness never cancels at the disk question (q, Q, quit, cancel)"},
 
     {"id": "confirm-yes", "case": "usb-minimal"},
-    {"id": "confirm-no", "gap": "the harness only answers yes at the summary"},
-    {"id": "confirm-empty-or-invalid", "gap": "the harness only answers yes at the summary"},
+    {"id": "confirm-no", "case": "usb-declined-install"},
+    {"id": "confirm-empty-or-invalid", "gap": "the harness types a wrong word at the summary but never presses Enter alone"},
     {"id": "disk-too-small", "gap": "the harness has a fixed 16G target"},
     {"id": "failure-before-write", "case": "usb-failed-install"},
     {"id": "failure-after-write", "gap": "the harness only forces a failure before the first write"},
