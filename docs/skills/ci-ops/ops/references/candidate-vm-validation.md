@@ -31,10 +31,10 @@ git diff --name-only upstream/main...HEAD | python3 scripts/vm_validation_plan.p
 | `tests/chairlift/**`, `chairlift-scheduled.yml` | `chairlift`, an advisory suite: reported under `advisory`, boots nothing |
 | `tests/server_installer/**` | `server_installer`, an advisory suite: boots Bluefin Server's own image through that repo's harness, never a candidate |
 | `tests/shared/kde_*` | `kde-smoke` |
-| `tests/shared/extension_*`, `gnome_extensions_*` | `gnome-e2e-action` |
+| `tests/shared/extension_*`, `gnome_extensions_*`, `price_fixture*` | `gnome-e2e-action` |
 | `tests/shared/ssh_*` | `common`, `lifecycle` |
 | other `tests/shared/*`, `container/` runner, `scripts/*` that `e2e.yml` runs | `smoke`, `common` |
-| `.github/actions/gnome-e2e/**`, `scripts/extension_validation.py`, `scripts/build_extension_artifact.py`, `scripts/stage_extension.py`, `scripts/guest_preflight.py`, `scripts/gnomeos_canary_behave.py`, `scripts/guest_accounts.py`, `scripts/guest_session_isolation.py`, `extension-validation.yml` | `gnome-e2e-action` (reported under `composite_action`, not `suites`) |
+| `.github/actions/gnome-e2e/**`, `scripts/extension_validation.py`, `scripts/build_extension_artifact.py`, `scripts/stage_extension.py`, `scripts/stage_price_fixtures.py`, `scripts/guest_preflight.py`, `scripts/gnomeos_canary_behave.py`, `scripts/guest_accounts.py`, `scripts/guest_session_isolation.py`, `extension-validation.yml` | `gnome-e2e-action` (reported under `composite_action`, not `suites`) |
 | `.github/workflows/e2e.yml`, `manual.yml` | `smoke`, `common`, `lifecycle` |
 | `iso-*.yml` | `lifecycle` / `installer` |
 | anything else | `smoke`, `common`, `lifecycle` (fail-closed) |
@@ -142,8 +142,8 @@ and `.../check-runs`.
      such change held `v1` until a maintainer ran the canary by hand and
      forced the move (#1140, #1188).
      Extension-staging changes (#909: `scripts/stage_extension.py`,
-     `scripts/build_extension_artifact.py`, `extension-validation.yml`,
-     `tests/extensions/**`, the shared extension helpers) and the isolated-session scripts (#908: `scripts/guest_accounts.py` and `scripts/guest_session_isolation.py`, which only `suite: extensions` runs) set `extensions=true`:
+     `scripts/build_extension_artifact.py`, `scripts/stage_price_fixtures.py`, `extension-validation.yml`,
+     `tests/extensions/**`, the shared extension and price-fixture helpers) and the isolated-session scripts (#908: `scripts/guest_accounts.py` and `scripts/guest_session_isolation.py`, which only `suite: extensions` runs) set `extensions=true`:
      the gate calls `extension-validation.yml` per profile at the merged SHA
      (#1218); on a failure the same profile re-runs with the tests at `v1` on
      the same GNOME OS build, and `scripts/v1_gate_extension_compare.py` moves

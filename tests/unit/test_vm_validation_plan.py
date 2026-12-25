@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -143,6 +144,16 @@ def test_scripts_only_the_action_runs_map_to_the_action_lane(path):
     assert result["composite_action"] == [ACTION]
 
 
+def test_every_script_only_the_action_runs_maps_to_the_action_lane():
+    pattern = re.compile(r"_testsuite/scripts/([\w-]+\.(?:py|sh))")
+    action = (REPO_ROOT / ".github/actions/gnome-e2e/action.yml").read_text()
+    e2e = (REPO_ROOT / ".github/workflows/e2e.yml").read_text()
+    scripts = [n for n in sorted(set(pattern.findall(action))) if f"scripts/{n}" not in e2e]
+    assert scripts
+    for name in scripts:
+        assert suites_for_path(f"scripts/{name}") == (ACTION,), name
+
+
 def test_composite_action_reported_outside_e2e_suites():
     result = plan(
         [".github/actions/gnome-e2e/action.yml", "scripts/extension_validation.py"]
@@ -235,6 +246,9 @@ def test_cli_accepts_path_arguments():
         "tests/shared/gnome_extensions_artifacts.py",
         "scripts/build_extension_artifact.py",
         "scripts/stage_extension.py",
+        "scripts/stage_price_fixtures.py",
+        "tests/shared/price_fixtures.py",
+        "tests/shared/price_fixture_server.py",
         ".github/workflows/extension-validation.yml",
     ],
 )
