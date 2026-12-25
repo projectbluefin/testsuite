@@ -66,6 +66,9 @@ service prompts, so the kept picture is the one taken at the last prompt.
 ## Traps
 
 - The verdict does not use `e2e_summary.is_success`: that accepts skips.
+- `*.screen.log` holds the whole screen again at every read, so a count over the
+  log means nothing. To count lines, such as a question asked again without a
+  message, count inside one snapshot (`a snapshot in the ... log shows`).
 - `dist/testsuite-installer/` in the Server checkout holds disk images, raw logs
   and password hashes. Upload the results directory only, never that one.
 - The harness runs without `GITHUB_ACTIONS`. With it, the diskless case prints
