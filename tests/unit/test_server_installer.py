@@ -35,11 +35,21 @@ BOOTED = (
     "PROBE secureboot=enabled (user)\nPROBE root=xfs@bluefin-target\nPROBE boots=1\n"
     "PROBE home-server=PASS\nPROBE root-password={password}\nPROBE failed=0 \n"
 )
+DISK_QUESTION = "Disk number (1-2), or q to cancel:"
+# One snapshot of the monitor once the disk question has had all its answers.
+DISK_SCREEN = (
+    "=== screen 42.00 rows 25 cols 80 x 0 cursor 12\n"
+    f"{DISK_QUESTION} 9\nThere is no disk 9.\n"
+    f"{DISK_QUESTION} disk\nNot a disk number: disk\n"
+    f"{DISK_QUESTION}\n"
+    f"{DISK_QUESTION} 1\n"
+)
+MISMATCH = "Entered passwords did not match, please try again."
 CONSOLE = {
-    "2-install.screen.log": "There is no disk 9.\nEnable Podman host engine? [yes], yes/no or q to cancel:\n",
+    "2-install.screen.log": DISK_SCREEN + "Enable Podman host engine? [yes], yes/no or q to cancel:\n",
     "2-install.ttyS1.log": INSTALLED
     + "PROBE-LOG disk-choice BLUEFIN_INSTALL_TARGET=/dev/disk/by-id/virtio-bluefin-target\n",
-    "3-first-boot.screen.log": "so it is not accepted here.\nLogin incorrect\nuid=0(root) gid=0(root)\n",
+    "3-first-boot.screen.log": f"so it is not accepted here.\n{MISMATCH}\nLogin incorrect\nuid=0(root) gid=0(root)\n",
     "3-first-boot.ttyS1.log": BOOTED.format(password="set"),
     "4-with-installer.ttyS1.log": "PROBE boots=2\n",
 }
@@ -299,6 +309,28 @@ def test_a_missing_outcome_fails_its_scenario(host, monkeypatch):
     statuses = {e["name"]: e["status"] for e in _run_feature(monkeypatch)[0]["elements"]}
     assert statuses.pop(INVENTORY["cases"]["usb-minimal"]["scenario"]) == "failed"
     assert set(statuses.values()) == {"passed"}
+
+
+@pytest.mark.parametrize("log, old, new", [
+    ("2-install.screen.log", "Not a disk number: disk\n", ""),
+    # Three questions is what a harness that never pressed Enter alone leaves,
+    # however many times the monitor was read.
+    ("2-install.screen.log", DISK_SCREEN, DISK_SCREEN.replace(f"{DISK_QUESTION}\n", "") * 2),
+    ("3-first-boot.screen.log", f"{MISMATCH}\n", ""),
+])
+def test_an_unchecked_wrong_answer_fails_the_minimal_scenario(host, monkeypatch, log, old, new):
+    path = host.samples / _key(INVENTORY["cases"]["usb-minimal"]["env"]) / log
+    text = path.read_text()
+    assert old in text
+    path.write_text(text.replace(old, new))
+    statuses = {e["name"]: e["status"] for e in _run_feature(monkeypatch)[0]["elements"]}
+    assert statuses.pop(INVENTORY["cases"]["usb-minimal"]["scenario"]) == "failed"
+    assert set(statuses.values()) == {"passed"}
+
+
+@pytest.mark.parametrize("choice", ["disk-empty-answer-with-two", "disk-not-a-number", "root-password-mismatch"])
+def test_wrong_answers_are_covered_by_the_minimal_case(choice):
+    assert {"id": choice, "case": "usb-minimal"} in INVENTORY["choices"]
 
 
 def test_a_hung_harness_is_stopped_with_its_children(host, tmp_path):

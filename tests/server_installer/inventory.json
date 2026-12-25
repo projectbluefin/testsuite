@@ -65,8 +65,8 @@
     {"id": "disk-out-of-range", "case": "usb-minimal"},
     {"id": "disk-single-enter-default", "gap": "the harness always attaches two disks"},
     {"id": "disk-none-available", "gap": "the harness always attaches two disks"},
-    {"id": "disk-empty-answer-with-two", "gap": "the harness types only 9 and the target's number"},
-    {"id": "disk-not-a-number", "gap": "the harness types only 9 and the target's number"},
+    {"id": "disk-empty-answer-with-two", "case": "usb-minimal"},
+    {"id": "disk-not-a-number", "case": "usb-minimal"},
     {"id": "disk-cancel-words", "gap": "the harness never cancels at the disk question (q, Q, quit, cancel)"},
 
     {"id": "confirm-yes", "case": "usb-minimal"},
@@ -80,7 +80,7 @@
 
     {"id": "root-password-empty-refused", "case": "usb-minimal"},
     {"id": "root-password-set", "case": "usb-minimal"},
-    {"id": "root-password-mismatch", "gap": "the harness never types two different passwords"},
+    {"id": "root-password-mismatch", "case": "usb-minimal"},
     {"id": "root-password-repeated-empty", "gap": "the harness types one empty answer only"},
     {"id": "root-password-from-credential", "case": "usb-secure-boot-off"},
     {"id": "login-wrong-password", "case": "usb-minimal"},

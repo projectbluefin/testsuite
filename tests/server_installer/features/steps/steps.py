@@ -1,5 +1,7 @@
 """Steps for the native Bluefin Server installer suite."""
 
+import re
+
 from behave import then, when
 
 from tests.server_installer import evidence
@@ -37,6 +39,17 @@ def step_run_case(context, case):
 @then('the "{log}" log shows "{text}"')
 def step_log_shows(context, log, text):
     assert text in _log(context, log), f"{context.case}: {log} does not show {text!r}"
+
+
+@then('a snapshot in the "{log}" log shows "{text}" on at least {count} lines')
+def step_snapshot_shows(context, log, text, count):
+    # The harness logs the whole screen each time it is read, so a line repeats
+    # across snapshots: count within one snapshot, never across the log.
+    snapshots = re.split(r"^=== screen .*$", _log(context, log), flags=re.MULTILINE)[1:]
+    most = max((sum(line.startswith(text) for line in s.splitlines()) for s in snapshots), default=0)
+    assert most >= int(count), (
+        f"{context.case}: no snapshot in {log} shows {text!r} on {count} lines (most: {most})"
+    )
 
 
 @then('the "{log}" log never shows "{text}"')

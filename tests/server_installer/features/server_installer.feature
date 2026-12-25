@@ -13,9 +13,13 @@ Feature: Native Bluefin Server installer
     When Server's installer harness runs the "usb-minimal" case
     Then the "2-install.console-proof.log" log shows "PROBE boot-menu entry=0 "
     And the "2-install.screen.log" log shows "There is no disk 9."
+    And the "2-install.screen.log" log shows "Not a disk number: disk"
+    # Asked first, then again after 9, after a word and after Enter alone.
+    And a snapshot in the "2-install.screen.log" log shows "Disk number (1-2), or q to cancel:" on at least 4 lines
     And the "2-install.ttyS1.log" log shows "PROBE-LOG disk-choice BLUEFIN_INSTALL_TARGET=/dev/disk/by-id/virtio-bluefin-target"
     And the "2-install.ttyS1.log" log shows "PROBE sysinstall=success installed-slot-b=0 installed-parts=3 decoy-parts=0"
     And the "3-first-boot.screen.log" log shows "so it is not accepted here."
+    And the "3-first-boot.screen.log" log shows "Entered passwords did not match, please try again."
     And the "3-first-boot.screen.log" log shows "Login incorrect"
     And the "3-first-boot.screen.log" log shows "uid=0(root) gid=0(root)"
     And the "3-first-boot.ttyS1.log" log shows "PROBE root-password=set"
