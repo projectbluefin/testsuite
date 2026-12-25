@@ -62,6 +62,12 @@ SAMPLES = {
         "2-install.ttyS1.log": "PROBE failure-parts=0 decoy-parts=0\n",
         "2-install.screen.log": "Failed to open kernel image\n",
     },
+    "usb-declined-install": {
+        "2-install.failure.screen.txt": "Installation not confirmed, cancelling\n",
+        "2-install.console-proof.log": "PROBE failure-alive=no-reboot-or-halt\n",
+        "2-install.ttyS1.log": "PROBE failure-parts=0 decoy-parts=0\n",
+        "2-install.screen.log": "Invalid input 'maybe'\nInstallation not confirmed, cancelling\n",
+    },
     "usb-secure-boot-off": {
         "2-refused.ttyS1.log": "PROBE secure-boot-check=exit-code 1\n",
         "2-install.ttyS1.log": "PROBE secure-boot-check=passed\nPROBE sysinstall=success 0\n",
@@ -250,7 +256,7 @@ def test_every_inventory_entry_is_covered_or_names_its_gap(kind):
 
 
 def test_a_complete_run_is_publishable_only_without_gaps(finished):
-    assert [e["status"] for e in finished.report[0]["elements"]] == ["passed"] * 6
+    assert [e["status"] for e in finished.report[0]["elements"]] == ["passed"] * 7
     good = _judge(finished)
     assert good["problems"] == [] and good["gaps"] == [] and good["publishable"] is True
     assert [s["image"] for s in good["steps"]] == [
@@ -270,7 +276,7 @@ def test_a_server_that_saves_png_files_is_accepted(host, monkeypatch):
     for ppm in list(host.samples.rglob("*.ppm")):
         _ppm_to_png(str(ppm), str(ppm.with_suffix(".png")))
         ppm.unlink()
-    assert [e["status"] for e in _run_feature(monkeypatch)[0]["elements"]] == ["passed"] * 6
+    assert [e["status"] for e in _run_feature(monkeypatch)[0]["elements"]] == ["passed"] * 7
     for checkpoint in INVENTORY["checkpoints"]:
         if "image" in checkpoint:
             state = host.samples / _key(INVENTORY["cases"][checkpoint["case"]]["env"])
@@ -311,26 +317,36 @@ def test_a_missing_outcome_fails_its_scenario(host, monkeypatch):
     assert set(statuses.values()) == {"passed"}
 
 
-@pytest.mark.parametrize("log, old, new", [
-    ("2-install.screen.log", "Not a disk number: disk\n", ""),
+@pytest.mark.parametrize("case, log, old, new", [
+    ("usb-minimal", "2-install.screen.log", "Not a disk number: disk\n", ""),
     # Three questions is what a harness that never pressed Enter alone leaves,
     # however many times the monitor was read.
-    ("2-install.screen.log", DISK_SCREEN, DISK_SCREEN.replace(f"{DISK_QUESTION}\n", "") * 2),
-    ("3-first-boot.screen.log", f"{MISMATCH}\n", ""),
+    ("usb-minimal", "2-install.screen.log", DISK_SCREEN, DISK_SCREEN.replace(f"{DISK_QUESTION}\n", "") * 2),
+    ("usb-minimal", "3-first-boot.screen.log", f"{MISMATCH}\n", ""),
+    ("usb-declined-install", "2-install.screen.log", "Invalid input 'maybe'\n", ""),
+    ("usb-declined-install", "2-install.failure.screen.txt", "Installation not confirmed, cancelling\n", ""),
+    ("usb-declined-install", "2-install.console-proof.log", "PROBE failure-alive=no-reboot-or-halt\n", ""),
+    ("usb-declined-install", "2-install.ttyS1.log", "decoy-parts=0", "decoy-parts=1"),
+    ("usb-declined-install", "2-install.screen.log", "cancelling\n", "cancelling\nBluefin Server is installed.\n"),
 ])
-def test_an_unchecked_wrong_answer_fails_the_minimal_scenario(host, monkeypatch, log, old, new):
-    path = host.samples / _key(INVENTORY["cases"]["usb-minimal"]["env"]) / log
+def test_an_unchecked_wrong_answer_fails_its_scenario(host, monkeypatch, case, log, old, new):
+    path = host.samples / _key(INVENTORY["cases"][case]["env"]) / log
     text = path.read_text()
     assert old in text
     path.write_text(text.replace(old, new))
     statuses = {e["name"]: e["status"] for e in _run_feature(monkeypatch)[0]["elements"]}
-    assert statuses.pop(INVENTORY["cases"]["usb-minimal"]["scenario"]) == "failed"
+    assert statuses.pop(INVENTORY["cases"][case]["scenario"]) == "failed"
     assert set(statuses.values()) == {"passed"}
 
 
-@pytest.mark.parametrize("choice", ["disk-empty-answer-with-two", "disk-not-a-number", "root-password-mismatch"])
-def test_wrong_answers_are_covered_by_the_minimal_case(choice):
-    assert {"id": choice, "case": "usb-minimal"} in INVENTORY["choices"]
+@pytest.mark.parametrize("choice, case", [
+    ("disk-empty-answer-with-two", "usb-minimal"),
+    ("disk-not-a-number", "usb-minimal"),
+    ("root-password-mismatch", "usb-minimal"),
+    ("confirm-no", "usb-declined-install"),
+])
+def test_wrong_and_declining_answers_are_covered(choice, case):
+    assert {"id": choice, "case": case} in INVENTORY["choices"]
 
 
 def test_a_hung_harness_is_stopped_with_its_children(host, tmp_path):
