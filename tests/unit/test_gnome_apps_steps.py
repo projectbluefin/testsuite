@@ -219,7 +219,7 @@ class TestPtyxisLaunch:
         app.findChildren = MagicMock(return_value=[frame])
         app.children = [frame]
 
-        with patch.object(m, "_launch_app"), \
+        with patch.object(m, "launch_background"), \
              patch.object(m, "_app", return_value=app), \
              patch.object(m, "_shell_eval_force_close"), \
              patch.object(m, "_wait_for_app_to_close"), \
@@ -227,6 +227,29 @@ class TestPtyxisLaunch:
             context = MagicMock()
             m.ptyxis_terminal_launches_successfully(context)
             assert context.last_launched_app_window is frame
+
+    def test_ptyxis_launches_via_ptyxis_command(self):
+        m = _import_gnome_apps()
+        frame = MagicMock()
+        frame.roleName = "frame"
+        frame.showing = True
+        frame.name = "Terminal"
+        app = MagicMock()
+        app.findChildren = MagicMock(return_value=[frame])
+
+        with patch.object(m, "_launch_app") as launch_app, \
+             patch.object(m, "launch_background") as launch_background, \
+             patch.object(m, "_app", return_value=app), \
+             patch.object(m, "_shell_eval_force_close"), \
+             patch.object(m, "_wait_for_app_to_close"), \
+             patch("subprocess.run"):
+            context = MagicMock()
+            m.ptyxis_terminal_launches_successfully(context)
+
+        launch_app.assert_not_called()
+        launch_background.assert_called_once_with(m.PTYXIS_LAUNCH_TARGETS)
+        assert m.PTYXIS_LAUNCH_TARGETS[0] == ("command", "ptyxis")
+        assert context.last_launched_app_window is frame
 
 
 class TestFilesLaunch:

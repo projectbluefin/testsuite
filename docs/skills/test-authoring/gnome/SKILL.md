@@ -358,6 +358,11 @@ log then shows `session-cN.scope: Killing process ... (nohup)`, and the test
 reports that Files or Settings was "not found via AT-SPI". Never hand-roll
 `nohup ... & disown` over SSH for a GUI app.
 
+For D-Bus-activated apps such as Files and Ptyxis, launch the app's own command
+first and keep the `.desktop` entry as the fallback. `gio launch` can return
+without the bus ever starting the app. The VM serial log then has the
+`gio launch` unit but no `Started dbus-...<app id>@0.service` line.
+
 An **exported Flatpak desktop entry is a trap**: an app ID under
 `/var/lib/flatpak/exports/share/applications/` looks like an ordinary desktop
 target, but `gio launch` / `gtk-launch` starts it inside the sandbox and silently
