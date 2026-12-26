@@ -90,7 +90,7 @@
     {"id": "root-password-empty-refused", "case": "usb-minimal"},
     {"id": "root-password-set", "case": "usb-minimal"},
     {"id": "root-password-mismatch", "case": "usb-minimal"},
-    {"id": "root-password-repeated-empty", "gap": "the harness types one empty answer only"},
+    {"id": "root-password-repeated-empty", "case": "usb-minimal"},
     {"id": "root-password-from-credential", "case": "usb-secure-boot-off"},
     {"id": "login-wrong-password", "case": "usb-minimal"},
     {"id": "login-correct-password", "case": "usb-minimal"},

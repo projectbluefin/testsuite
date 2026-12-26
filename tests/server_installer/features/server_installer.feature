@@ -19,6 +19,7 @@ Feature: Native Bluefin Server installer
     And the "2-install.ttyS1.log" log shows "PROBE-LOG disk-choice BLUEFIN_INSTALL_TARGET=/dev/disk/by-id/virtio-bluefin-target"
     And the "2-install.ttyS1.log" log shows "PROBE sysinstall=success installed-slot-b=0 installed-parts=3 decoy-parts=0"
     And the "3-first-boot.screen.log" log shows "so it is not accepted here."
+    And a snapshot in the "3-first-boot.screen.log" log shows "would lock root for good, so it is not accepted here." on at least 2 lines
     And the "3-first-boot.screen.log" log shows "Entered passwords did not match, please try again."
     And the "3-first-boot.screen.log" log shows "Login incorrect"
     And the "3-first-boot.screen.log" log shows "uid=0(root) gid=0(root)"
