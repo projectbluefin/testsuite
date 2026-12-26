@@ -45,11 +45,14 @@ DISK_SCREEN = (
     f"{DISK_QUESTION} 1\n"
 )
 MISMATCH = "Entered passwords did not match, please try again."
+REFUSAL = "would lock root for good, so it is not accepted here.\n"
+# One snapshot of the monitor once an empty root password was refused twice.
+REFUSED_SCREEN = "=== screen 90.00 rows 25 cols 80 x 0 cursor 3\n" + REFUSAL * 2
 CONSOLE = {
     "2-install.screen.log": DISK_SCREEN + "Enable Podman host engine? [yes], yes/no or q to cancel:\n",
     "2-install.ttyS1.log": INSTALLED
     + "PROBE-LOG disk-choice BLUEFIN_INSTALL_TARGET=/dev/disk/by-id/virtio-bluefin-target\n",
-    "3-first-boot.screen.log": f"so it is not accepted here.\n{MISMATCH}\nLogin incorrect\nuid=0(root) gid=0(root)\n",
+    "3-first-boot.screen.log": f"{REFUSED_SCREEN}{MISMATCH}\nLogin incorrect\nuid=0(root) gid=0(root)\n",
     "3-first-boot.ttyS1.log": BOOTED.format(password="set"),
     "4-with-installer.ttyS1.log": "PROBE boots=2\n",
 }
@@ -329,6 +332,8 @@ def test_a_missing_outcome_fails_its_scenario(host, monkeypatch):
     # Three questions is what a harness that never pressed Enter alone leaves,
     # however many times the monitor was read.
     ("usb-minimal", "2-install.screen.log", DISK_SCREEN, DISK_SCREEN.replace(f"{DISK_QUESTION}\n", "") * 2),
+    # One refusal per snapshot is what a single empty answer leaves.
+    ("usb-minimal", "3-first-boot.screen.log", REFUSED_SCREEN, REFUSED_SCREEN.replace(REFUSAL, "", 1) * 2),
     ("usb-minimal", "3-first-boot.screen.log", f"{MISMATCH}\n", ""),
     ("usb-declined-install", "2-install.screen.log", "Invalid input 'maybe'\n", ""),
     ("usb-declined-install", "2-install.failure.screen.txt", "Installation not confirmed, cancelling\n", ""),
@@ -357,6 +362,7 @@ def test_an_unchecked_wrong_answer_fails_its_scenario(host, monkeypatch, case, l
     ("disk-empty-answer-with-two", "usb-minimal"),
     ("disk-not-a-number", "usb-minimal"),
     ("root-password-mismatch", "usb-minimal"),
+    ("root-password-repeated-empty", "usb-minimal"),
     ("confirm-no", "usb-declined-install"),
     ("disk-cancel", "usb-cancelled-install"),
 ])
