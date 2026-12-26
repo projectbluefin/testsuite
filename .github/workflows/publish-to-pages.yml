@@ -164,10 +164,12 @@ jobs:
         run: |
           # Keep a freshly pulled result over the archived copy of the same run.
           # Archived sample runs (run-*.json) are not history, so leave them out.
+          # -p keeps the checkout time, which predates the pull: compile_data.py
+          # ranks runs by file time, so fresh results must stay the newest.
           for run in old-gh-pages/data/runs/*.json; do
             name=$(basename "$run")
             if [[ -f "$run" && "$name" != run-*.json && ! -e "dashboard/src/data/runs/$name" ]]; then
-              cp "$run" dashboard/src/data/runs/
+              cp -p "$run" dashboard/src/data/runs/
             fi
           done
 

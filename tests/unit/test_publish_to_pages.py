@@ -85,6 +85,18 @@ def test_archived_runs_survive_and_samples_are_dropped(published):
     assert (fresh["suite"], fresh["timestamp"]) == ("smoke", CREATED)
 
 
+def test_fresh_results_rank_above_restored_history(workspace):
+    # compile_data.py sorts by modification time and keeps the newest 200.
+    archived = workspace / "old-gh-pages/data/runs/99.json"
+    archived.parent.mkdir(parents=True)
+    archived.write_text('{"id": "99"}')
+    os.utime(archived, (1_000_000_000, 1_000_000_000))
+    run_steps(workspace, PULL, RESTORE)
+    runs = workspace / "dashboard/src/data/runs"
+    fresh = runs / "111-bluefin-testing-smoke.json"
+    assert (runs / "99.json").stat().st_mtime < fresh.stat().st_mtime
+
+
 def test_samples_stay_while_no_real_run_is_indexed(workspace):
     run_steps(workspace, RESTORE, COMPILE)
     assert run_names(workspace) == {"run-success"}

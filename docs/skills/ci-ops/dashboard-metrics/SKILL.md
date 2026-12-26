@@ -112,6 +112,8 @@ single new commit over it. `publish-to-pages.yml` therefore has to:
 - Fail if the `gh-pages` checkout or the history restore fails. Never add
   `continue-on-error` to either: the deploy would erase the history.
 - Restore from `data/runs/`, where the previous deploy archived the run files.
+  Copy with `cp -p`: `compile_data.py` ranks runs by file time and keeps 200,
+  so restored files must stay older than freshly pulled ones.
 - Name each run `<run_id>-<slug>-<suite>`, because one e2e run publishes
   several suites. A manifest without a run ID keeps the converter's
   `run_<date>_<slug>` fallback.
