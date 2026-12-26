@@ -141,7 +141,22 @@ class TestCompileData:
         compile_data.compile_dashboard_data()
 
         assert not outside.exists()
-        # Falls back to the glob-constrained source filename stem.
+        # Falls back to the source filename stem.
         assert (dist_dir / "run-evil.json").exists()
         index = json.loads((out_dir / "summary-index.json").read_text())
         assert all("/" not in r["id"] and ".." not in r["id"] for r in index["runs"])
+
+    def test_numeric_run_ids_reach_the_index(self, tmp_path, monkeypatch):
+        # convert_behave.py names a real run after its GitHub run id.
+        raw_dir = tmp_path / "runs"
+        raw_dir.mkdir()
+        run = {"id": "51763611068", "suite": "smoke", "summary": {"status": "success"}}
+        (raw_dir / "51763611068.json").write_text(json.dumps(run))
+        monkeypatch.setattr(compile_data, "RAW_DATA_DIR", str(raw_dir))
+        monkeypatch.setattr(compile_data, "OUTPUT_DIR", str(tmp_path / "compiled"))
+        monkeypatch.setattr(compile_data, "RUNS_DIST_DIR", str(raw_dir))
+
+        compile_data.compile_dashboard_data()
+
+        index = json.loads((tmp_path / "compiled" / "summary-index.json").read_text())
+        assert [r["id"] for r in index["runs"]] == ["51763611068"]
