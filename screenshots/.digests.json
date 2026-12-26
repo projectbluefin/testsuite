@@ -1,0 +1,7 @@
+{
+  "bluefin-lts-testing-smoke-latest": "sha256:8bcb5f64f08e3b4ff420204481a3186dcab652860863b35654b44bfc2740e24e",
+  "bluefin-testing-smoke-latest": "sha256:bfe0d8de3e771e9e668ff647347f6e4c58dd8a089d5b1d2d5f2272c89755670b",
+  "bluefin-testing-vanilla-gnome-latest": "sha256:5216a46bf2d9813a9ca90547287893d92c8cd3114ad1a7838fbf9bdb519b51d4",
+  "dakota-testing-smoke-latest": "sha256:875fe4b57bb9f6da200f282c91ffb000907ea4111b533887785505d8ca9b9b37",
+  "dakota-testing-vanilla-gnome-latest": "sha256:e75908aa7cafe5aac80a8d74ec25196ba382d39a6eaa13a2597137f3caf37b02"
+}
