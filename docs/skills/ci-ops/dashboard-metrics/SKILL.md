@@ -104,6 +104,26 @@ This skill guides agents through modifying, compiling, and deploying the QA dash
 | "The CNAME to qa.projectbluefin.io must be preserved on every deploy." | qa.projectbluefin.io is a redirect, not this site's domain. Writing CNAME claims a name that 301s away and 404s. Never write CNAME — serve from https://projectbluefin.github.io/testsuite/ via base: '/testsuite/'. |
 | "A dependency bump PR is green, so the dashboard still builds." | `publish-to-pages.yml` never runs on pull requests. Green PR checks say nothing about `npm ci`; run it locally before merging any `dashboard/` dependency change. |
 
+## Run history across publishes
+
+`gh-pages` is the only store of past runs, and every deploy force-pushes a
+single new commit over it. `publish-to-pages.yml` therefore has to:
+
+- Fail if the `gh-pages` checkout or the history restore fails. Never add
+  `continue-on-error` to either: the deploy would erase the history.
+- Restore from `data/runs/`, where the previous deploy archived the run files.
+- Name each run `<run_id>-<slug>-<suite>`, because one e2e run publishes
+  several suites. A manifest without a run ID keeps the converter's
+  `run_<date>_<slug>` fallback.
+- Date a run by the manifest's `org.opencontainers.image.created` annotation,
+  not by the publish time.
+- Drop a tag from `screenshots/.digests.json` when its `oras pull` fails, so
+  the next scheduled run retries it.
+- Publish the committed `run-*.json` samples only while the compiled index
+  would otherwise be empty, and never restore them from the archive.
+
+`tests/unit/test_publish_to_pages.py` runs these steps against a stub `oras`.
+
 ## Behave converter CLI
 
 `dashboard/scripts/convert_behave.py` takes seven operands: the input JSON,

@@ -32,9 +32,10 @@ jobs:
           ref: main
           fetch-depth: 0
 
+      # Must succeed: the deploy step force-pushes over gh-pages, so publishing
+      # without the previous contents would erase them for good.
       - name: Checkout Existing Screenshots (gh-pages)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        continue-on-error: true
         with:
           ref: gh-pages
           path: old-gh-pages
@@ -135,7 +136,11 @@ jobs:
                   MANIFEST=$(oras manifest fetch "${REGISTRY}:${TAG}" 2>/dev/null || echo "{}")
                   RUN_ID=$(echo "$MANIFEST" | jq -r '.annotations["io.github.projectbluefin.run_id"] // ""')
                   CALLER=$(echo "$MANIFEST" | jq -r '.annotations["io.github.projectbluefin.caller_repo"] // ""')
-                  TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+                  # Date the result by when it was produced, not by this publish.
+                  TIMESTAMP=$(echo "$MANIFEST" | jq -r '.annotations["org.opencontainers.image.created"] // ""')
+                  TIMESTAMP="${TIMESTAMP:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+                  # One run can publish several suites; keep a file for each.
+                  RUN_ID="${RUN_ID:+${RUN_ID}-${SLUG}-${SUITE}}"
 
                   python3 dashboard/scripts/convert_behave.py \
                     "$BEHAVE_JSON" \
@@ -146,23 +151,38 @@ jobs:
                     "$TIMESTAMP" \
                     "dashboard/src/data/runs/"
                 fi
+              elif [[ -f _new_digests.json ]]; then
+                # Forget a tag that failed to download, so the next run retries it.
+                jq --arg tag "$TAG" 'del(.[$tag])' _new_digests.json > _new_digests.tmp
+                mv _new_digests.tmp _new_digests.json
               fi
             done
           done
 
       - name: Copy existing historical runs if available
         if: github.event_name != 'schedule' || steps.digest-check.outputs.changed == 'true'
-        continue-on-error: true
         run: |
-          if [ -d "old-gh-pages/data" ]; then
-            # If we had JSON files in old-gh-pages, copy them over
-            cp -r old-gh-pages/data/*.json dashboard/src/data/runs/ 2>/dev/null || true
-          fi
+          # Keep a freshly pulled result over the archived copy of the same run.
+          # Archived sample runs (run-*.json) are not history, so leave them out.
+          for run in old-gh-pages/data/runs/*.json; do
+            name=$(basename "$run")
+            if [[ -f "$run" && "$name" != run-*.json && ! -e "dashboard/src/data/runs/$name" ]]; then
+              cp "$run" dashboard/src/data/runs/
+            fi
+          done
 
       - name: Compile Rollup Data Index
         if: github.event_name != 'schedule' || steps.digest-check.outputs.changed == 'true'
         run: |
+          # Publish the committed sample runs (run-*.json) only while the index
+          # has no real run: an empty index renders as a 100% pass rate.
+          mkdir -p _samples
+          find dashboard/src/data/runs -name 'run-*.json' -exec mv -t _samples {} +
           python3 dashboard/scripts/compile_data.py
+          if jq -e '.aggregates.total_runs == 0' dashboard/src/data/compiled/summary-index.json >/dev/null; then
+            find _samples -name 'run-*.json' -exec mv -t dashboard/src/data/runs {} +
+            python3 dashboard/scripts/compile_data.py
+          fi
 
       - name: Set up Node.js Environment
         if: github.event_name != 'schedule' || steps.digest-check.outputs.changed == 'true'
