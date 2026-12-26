@@ -42,7 +42,9 @@ This skill guides agents through modifying, compiling, and deploying the QA dash
    RUNS_DIR = DASHBOARD_DIR / "src" / "data" / "runs"
    ```
 
-2. **Build-Time Compilation Power**: Take full advantage of Astro's build-time static generation. Instead of loading logs client-side at runtime, import raw run JSONs in the frontmatter of your Astro pages using Vite globbing:
+2. **Build-Time Compilation Power**: Keep the compiler and Astro discovery patterns aligned. Both read `*.json` in the runs directory. Test with a numeric filename such as `51763611068.json` because `convert_behave.py` uses the GitHub run ID and sample filenames alone can hide missing results.
+
+    Take full advantage of Astro's build-time static generation. Instead of loading logs client-side at runtime, import raw run JSONs in the frontmatter of your Astro pages using Vite globbing:
    ```typescript
    const runFiles = import.meta.glob('../data/runs/*.json', { eager: true });
    const runs = Object.entries(runFiles).map(([path, content]: [string, any]) => ({

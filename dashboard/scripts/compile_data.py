@@ -38,7 +38,8 @@ def compile_dashboard_data():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     os.makedirs(RUNS_DIST_DIR, exist_ok=True)
 
-    json_files = glob.glob(os.path.join(RAW_DATA_DIR, "run-*.json")) + glob.glob(os.path.join(RAW_DATA_DIR, "run_*.json"))
+    # Real runs use the numeric GitHub run ID as the filename.
+    json_files = glob.glob(os.path.join(RAW_DATA_DIR, "*.json"))
     json_files.sort(key=os.path.getmtime, reverse=True) # newest first
 
     all_runs = []
@@ -61,7 +62,7 @@ def compile_dashboard_data():
             
         run_id = sanitize_run_id(str(run_data.get("id", "")))
         if not run_id:
-            # Fall back to the (glob-constrained) source filename so a hostile
+            # Fall back to the source filename stem so a hostile
             # id field cannot steer the write path below.
             run_id = Path(filepath).stem
         run_data["id"] = run_id
