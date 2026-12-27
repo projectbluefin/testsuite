@@ -882,6 +882,11 @@ class TestOsReleaseBluefinIdentity:
     )
     UTAH = 'NAME="Bluefin"\nID=bluefin\nID_LIKE=fedora\nVARIANT_ID=bluefin\nPRETTY_NAME="Bluefin"\n'
     UBUNTU = 'NAME="Ubuntu"\nID=ubuntu\nID_LIKE=debian\nPRETTY_NAME="Ubuntu 24.04"\n'
+    OHIO = (
+        'NAME="Ohio"\nID=ohio\nID_LIKE="org.gnome.os"\n'
+        'PRETTY_NAME="Ohio"\nIMAGE_ID="ohio"\n'
+    )
+    OHIO_WRONG_IMAGE = 'NAME="Ohio"\nID=ohio\nIMAGE_ID="other"\n'
 
     def setup_method(self):
         self.mod = _import_lifecycle_steps()
@@ -892,6 +897,13 @@ class TestOsReleaseBluefinIdentity:
     def test_dakota_and_utah_pass(self):
         self._check(self.DAKOTA)
         self._check(self.UTAH)
+
+    def test_ohio_passes(self):
+        self._check(self.OHIO)
+
+    def test_ohio_wrong_image_id_fails(self):
+        with pytest.raises(AssertionError, match="IMAGE_ID=ohio"):
+            self._check(self.OHIO_WRONG_IMAGE)
 
     def test_non_bluefin_fails(self):
         with pytest.raises(AssertionError, match="Bluefin os-release identity"):
