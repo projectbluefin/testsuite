@@ -108,6 +108,7 @@ runs:
         from datetime import datetime, timezone
         from pathlib import Path
         sys.path.insert(0, os.getcwd())
+        from scripts.e2e_summary import load_report, scenario_statuses
         from scripts.extension_baseline import classify
         results, outdir = Path(sys.argv[1]), Path(sys.argv[2])
         outdir.mkdir(parents=True, exist_ok=True)
@@ -132,9 +133,16 @@ runs:
         infra = bool(gate["passed"]) and not e2e_ok
         scenarios = []
         if results_json.is_file():
-            report = json.loads(results_json.read_text())
-            scenarios = [s.get("name", "") for f in report if isinstance(f, dict)
-                         for s in f.get("scenarios", []) if isinstance(s, dict)]
+            report, complete = load_report(results_json.read_text(encoding="utf-8"))
+            # Skipped scenarios are mostly the other profiles' inventory.
+            scenarios = [f"{name} ({status})" for name, status in scenario_statuses(
+                             [f for f in report if isinstance(f, dict)]).items()
+                         if status != "skipped"]
+            # A cut-off report means the run died, and the feature that was
+            # running is missing: nothing to attribute to the extension.
+            if not complete:
+                infra = True
+                scenarios.append("INCOMPLETE (results truncated)")
         profile = os.environ["PROFILE"]
         classification = classify({"passed": passed, "reason": reason, "infra": infra})
         outcome = {
