@@ -269,6 +269,7 @@ jobs:
             scripts/e2e_summary.py
             scripts/image_slug.py
             scripts/selinux_canary.sh
+            scripts/wait_shell_eval.sh
             scripts/selinux_collect_avc.sh
             scripts/selinux_qualify.py
             selinux_allowlist.yaml
@@ -1487,17 +1488,14 @@ jobs:
               && echo 'unsafe-mode extension enabled — Shell.Eval is active' \
               || echo 'WARNING: Failed to enable unsafe-mode extension'
           "
-          # Poll until Shell.Eval confirms unsafe_mode is active (up to 10s).
-          $SSH "
-            source /tmp/session.env
-            for i in 1 2 3 4 5; do
-              result=\$(gdbus call --session --dest org.gnome.Shell \
-                --object-path /org/gnome/Shell --method org.gnome.Shell.Eval '1' 2>&1)
-              echo \"Shell.Eval check \$i: \$result\"
-              echo \"\$result\" | grep -q '(true,' && echo 'Shell.Eval confirmed' && break
-              sleep 2
-            done
-          " || true
+          # Poll until Shell.Eval confirms unsafe_mode is active. Fails the job
+          # if GNOME Shell never answers, instead of hanging in behave (#1716).
+          # The script comes from test_ref, which can predate it (v1 baseline).
+          if [[ -f scripts/wait_shell_eval.sh ]]; then
+            $SSH 'bash -s' < scripts/wait_shell_eval.sh
+          else
+            echo 'WARNING: scripts/wait_shell_eval.sh not in test_ref; skipping the Shell.Eval check'
+          fi
 
           # Enable AT-SPI accessibility for GTK4 apps (gnome-control-center, etc.).
           # qecore-headless tries to do this with `dbus-run-session gsettings set ...`

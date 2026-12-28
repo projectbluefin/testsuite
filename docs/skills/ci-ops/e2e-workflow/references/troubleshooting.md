@@ -42,6 +42,18 @@ still belong only in a fresh disposable guest without publishing credentials.
 
 **Fix:** The `e2e.yml` "Load runner container into VM" step now adds the entries and runs `podman system migrate` before loading. If you see this on an older branch, cherry-pick PR #224.
 
+### "GNOME Shell not responding", or a GUI shard cancelled after two hours
+
+**Root cause:** GNOME Shell in the VM stopped answering D-Bus. behave then hangs with no
+output until the job timeout, which also loses `results.json`, and the `v1` gate reports
+`cancelled` (#1716).
+
+**Evidence:** `Shell.Eval check N: Error: Timeout was reached` five times in the "Install
+Python test stack" step. `scripts/wait_shell_eval.sh` now fails the job there.
+
+**Fix:** Re-run the failed job. If it repeats on the same image digest, the image's GNOME
+Shell is at fault. A Shell that answers but returns `(false, '')` only logs a warning.
+
 ### behave crashes with PermissionError: [Errno 13] at ''
 
 **Root cause:** Python 3.14 sets `sys.executable = ''` inside podman containers with `--pid=host`. Old `behave_retry.py` passed `sys.executable` directly to `subprocess.run`.
