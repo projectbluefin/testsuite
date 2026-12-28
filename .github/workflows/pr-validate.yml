@@ -73,7 +73,7 @@ jobs:
           python-version: "3.15"
 
       - name: Install linting tools
-        run: pip install ruff
+        run: pip install ruff==0.17.8
 
       - name: Python lint (ruff)
         run: ruff check tests/ scripts/ --select E,F,W --ignore E501
@@ -181,7 +181,7 @@ jobs:
           # tests/kde-smoke/features/environment.py now imports unguarded. Before
           # that import was un-swallowed, a missing selenium silently disabled the
           # whole kde-smoke suite here and this job validated nothing for it.
-          pip3 install --quiet behave qecore dogtail selenium
+          pip3 install --quiet behave==1.3.3 qecore==4.19.3 dogtail==2.0.3 selenium==4.55.0
 
       - name: Behave dry-run (step definition coverage)
         # Exits 1 if any step is undefined — catches broken imports and

@@ -35,6 +35,13 @@ basename, so composite actions under `.github/actions/<name>/action.yml` use
 `action.yml:<line>`. `tests/unit/test_zizmor_config.py` enforces that every
 `projectbluefin/actions` `# v1` pin matches `.github/zizmor.yml`.
 
+Every `pip`/`pip3`/`python -m pip install` in `.github/workflows/` and
+`Justfile` must use exact `==` version pins for every direct requirement
+(and in jobs with write tokens such as `e2e.yml`, list all transitive
+dependencies with `--no-deps`). `tests/unit/test_python_install_pins.py`
+enforces this in the `pytest` check. Renovate does not update versions
+written inline inside workflow `run:` blocks, so bump them deliberately.
+
 
 Unit tests temporarily stub shared modules in `sys.modules`; the unit-test
 fixture restores the module table after each test so pytest-xdist workers do
