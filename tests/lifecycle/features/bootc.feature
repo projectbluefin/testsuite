@@ -158,5 +158,5 @@ Feature: bootc upgrade and rollback lifecycle
   Scenario: Auto-update timer is present and not masked
     * Bluefin VM is booted and reachable over SSH
     # uupd.timer is checked by its symlink: composefs runs mask it at boot.
-    * Run SSH command: "systemctl list-timers --all --no-pager | grep -q 'bootc\|ostree' || test -L /etc/systemd/system/timers.target.wants/uupd.timer"
+    * Run SSH command: "systemctl list-timers --all --no-pager | grep -q 'bootc\|ostree' || { test -e /etc/systemd/system/timers.target.wants/uupd.timer && test $(readlink -f /etc/systemd/system/uupd.timer) != /dev/null; }"
     * SSH command return code is "0"

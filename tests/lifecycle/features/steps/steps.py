@@ -533,7 +533,10 @@ def os_release_reports_bluefin_identity(context):
     id_like = data.get("ID_LIKE", "")
     # Ohio (tuna-os/ohio) runs this suite under its own identity.
     if id_val == "ohio":
-        assert data.get("IMAGE_ID") == "ohio", f"Expected IMAGE_ID=ohio, got: {data}"
+        image_id = data.get("IMAGE_ID", "")
+        assert image_id == "ohio" or image_id.startswith("ohio-"), (
+            f"Expected IMAGE_ID=ohio or ohio-<flavor>, got: {data}"
+        )
         return
     assert (
         id_val in ("fedora", "bluefin")
