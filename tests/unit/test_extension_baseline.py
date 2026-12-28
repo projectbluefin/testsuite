@@ -12,6 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 from scripts.extension_baseline import (
@@ -167,6 +168,18 @@ def test_build_issue_body_has_marker_and_sections():
     assert CANDIDATE["digest"][:19] in body
     assert CANDIDATE["digest"] in body  # full digest, not truncated
     assert CANDIDATE["run_url"] in body
+
+
+@pytest.mark.parametrize("rerun, expected", [
+    (None, "not run yet"),
+    ({**RERUN_FAILED, "classification": "infrastructure"},
+     "inconclusive (infrastructure/harness failure)"),
+    (RERUN_FAILED, "fails"),
+    (RERUN_PASSED, "passes"),
+])
+def test_build_issue_body_result_on_baseline(rerun, expected):
+    body = build_issue_body("just-perfection", CANDIDATE, BASELINE, rerun)
+    assert f"- **Result on baseline:** {expected}\n" in body
 
 
 def test_build_issue_body_no_baseline():
