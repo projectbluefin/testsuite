@@ -901,6 +901,10 @@ class TestOsReleaseBluefinIdentity:
     def test_ohio_passes(self):
         self._check(self.OHIO)
 
+    @pytest.mark.parametrize("image_id", ["ohio-nvidia", "ohio-gaming", "ohio-nvidia-gaming"])
+    def test_ohio_flavor_passes(self, image_id):
+        self._check(self.OHIO.replace('IMAGE_ID="ohio"', f'IMAGE_ID="{image_id}"'))
+
     def test_ohio_wrong_image_id_fails(self):
         with pytest.raises(AssertionError, match="IMAGE_ID=ohio"):
             self._check(self.OHIO_WRONG_IMAGE)
