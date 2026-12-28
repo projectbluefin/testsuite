@@ -7,9 +7,12 @@ the marker lookup, and the issue body. Also covers classify() and the CLI.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
+
+import yaml
 
 from scripts.extension_baseline import (
     _create_issue,
@@ -29,6 +32,7 @@ from scripts.extension_baseline import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "extension_baseline.py"
+VALIDATE_ACTION = REPO_ROOT / ".github" / "actions" / "gnome-extension-validate" / "action.yml"
 
 DIGEST = "sha256:" + "ab" * 32
 CANDIDATE = {
@@ -406,3 +410,38 @@ def test_record_passing_builds_twice_changes_nothing():
     first = record_passing_builds({}, [_passing_build("p", "sha256:cc")])
     snapshot = json.loads(json.dumps(first))
     assert record_passing_builds(first, [_passing_build("p", "sha256:cc")]) == snapshot
+
+
+# --- the action's outcome recorder --------------------------------------------
+
+def _record_outcome(tmp_path: Path, results_text: str) -> dict:
+    """Run the action's "Record the run outcome" script on a results.json."""
+    steps = yaml.safe_load(VALIDATE_ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
+    run = next(s["run"] for s in steps if s.get("id") == "outcome")
+    script = run.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    results = tmp_path / "results"
+    results.mkdir()
+    (results / "results.json").write_text(results_text, encoding="utf-8")
+    env = {**os.environ, "PROFILE": "p", "E2E_OUTCOME": "failure"}
+    env.pop("GNOME_E2E_EXTENSION_TAG", None)
+    subprocess.run([sys.executable, "-", str(results), str(tmp_path / "outcomes")],
+                   input=script, text=True, cwd=REPO_ROOT, env=env, check=True)
+    return json.loads((tmp_path / "outcomes" / "p.json").read_text(encoding="utf-8"))
+
+
+def test_recorded_outcome_lists_the_scenarios_that_ran(tmp_path):
+    outcome = _record_outcome(tmp_path, json.dumps([{"name": "Card", "elements": [
+        {"type": "background", "name": "setup"},
+        {"type": "scenario", "name": "card is shown", "status": "failed"},
+        {"type": "scenario", "name": "add-on is found", "status": "passed"},
+        {"type": "scenario", "name": "another profile", "status": "skipped"},
+    ]}]))
+    assert outcome["scenarios"] == ["card is shown (failed)", "add-on is found (passed)"]
+    body = build_issue_body("p", outcome, None, None)
+    assert "- **Scenarios:** card is shown (failed), add-on is found (passed)" in body
+
+
+def test_truncated_results_still_record_an_outcome(tmp_path):
+    outcome = _record_outcome(tmp_path, '[{"name": "Card", "elements": [')
+    assert outcome["passed"] is False
+    assert outcome["scenarios"] == []
