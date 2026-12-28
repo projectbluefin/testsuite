@@ -17,6 +17,15 @@
       "shell_version": "51.1",
       "run_url": "https://github.com/projectbluefin/testsuite/actions/runs/50742837715",
       "date": "2026-12-21"
+    },
+    {
+      "digest": "sha256:e942672f59bfe4c422031f4647f528dc74271a0d850adc9ec646d13bf0d61b0d",
+      "devel_digest": "sha256:e942672f59bfe4c422031f4647f528dc74271a0d850adc9ec646d13bf0d61b0d",
+      "base_digest": "sha256:daef3fef31d15200e5d81c02ccbe05df5495a6c1d1537f7dee6f35b2603386a3",
+      "os_release": "Nightly (Container Image)",
+      "shell_version": "51.1",
+      "run_url": "https://github.com/projectbluefin/testsuite/actions/runs/52239446422",
+      "date": "2026-12-28"
     }
   ],
   "shade-inactive-windows": [
@@ -28,6 +37,15 @@
       "shell_version": "51.1",
       "run_url": "https://github.com/projectbluefin/testsuite/actions/runs/50742837715",
       "date": "2026-12-21"
+    },
+    {
+      "digest": "sha256:e942672f59bfe4c422031f4647f528dc74271a0d850adc9ec646d13bf0d61b0d",
+      "devel_digest": "sha256:e942672f59bfe4c422031f4647f528dc74271a0d850adc9ec646d13bf0d61b0d",
+      "base_digest": "sha256:daef3fef31d15200e5d81c02ccbe05df5495a6c1d1537f7dee6f35b2603386a3",
+      "os_release": "Nightly (Container Image)",
+      "shell_version": "51.1",
+      "run_url": "https://github.com/projectbluefin/testsuite/actions/runs/52239446422",
+      "date": "2026-12-28"
     }
   ]
 }
