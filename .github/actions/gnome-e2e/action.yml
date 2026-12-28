@@ -142,7 +142,7 @@ runs:
     # asked; setup-runner skips both freeing steps for any storage backend
     # other than btrfs or remove-software.
     - name: Free disk space and install QEMU
-      uses: projectbluefin/actions/bootc-build/setup-runner@07da70455cbb5eb9381195889fe9a95b1f141973 # v1
+      uses: projectbluefin/actions/bootc-build/setup-runner@6051b9adedddc574700caf514cc2be611d632419 # v1
       with:
         update-podman: "false"
         storage-backend: ${{ inputs.free-disk-space == 'true' && 'btrfs' || 'none' }}
