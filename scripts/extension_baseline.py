@@ -174,6 +174,19 @@ def attribution_line(profile: str, candidate: dict[str, Any], baseline: dict[str
             f"regression; the extension or its test is at fault.")
 
 
+def baseline_result(rerun: dict[str, Any] | None) -> str:
+    """Return the rerun's result, matching what attribution_line() says of it.
+
+    Only a rerun that ran the scenarios can pass or fail: a missing rerun or an
+    infrastructure failure says nothing about the baseline build.
+    """
+    if not rerun:
+        return "not run yet"
+    if rerun.get("classification") == "infrastructure":
+        return "inconclusive (infrastructure/harness failure)"
+    return "passes" if rerun.get("passed") else "fails"
+
+
 def build_issue_body(profile: str, candidate: dict[str, Any], baseline: dict[str, Any] | None,
                      rerun: dict[str, Any] | None) -> str:
     """Render the issue body: a one-line summary, the marker, then the detail."""
@@ -194,7 +207,7 @@ def build_issue_body(profile: str, candidate: dict[str, Any], baseline: dict[str
                   f"- **Baseline digest:** {_digest(baseline.get('devel_digest', baseline.get('digest')))}",
                   f"- **Base digest:** {_digest(baseline.get('base_digest'))}",
                   f"- **Date:** {baseline.get('date', 'n/a')}",
-                  f"- **Result on baseline:** {('passes' if (rerun and rerun.get('passed')) else 'fails')}",
+                  f"- **Result on baseline:** {baseline_result(rerun)}",
                   ""]
     else:
         lines += ["## Baseline build",
