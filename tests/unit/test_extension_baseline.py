@@ -444,4 +444,16 @@ def test_recorded_outcome_lists_the_scenarios_that_ran(tmp_path):
 def test_truncated_results_still_record_an_outcome(tmp_path):
     outcome = _record_outcome(tmp_path, '[{"name": "Card", "elements": [')
     assert outcome["passed"] is False
-    assert outcome["scenarios"] == []
+    assert outcome["classification"] == "infrastructure"
+    assert outcome["scenarios"] == ["INCOMPLETE (results truncated)"]
+
+
+def test_truncated_results_are_not_blamed_on_the_extension(tmp_path):
+    # One whole feature, then the cut: the feature that was running is lost.
+    whole = json.dumps({"name": "Enable", "elements": [
+        {"type": "scenario", "name": "enables again", "status": "passed"}]})
+    outcome = _record_outcome(tmp_path, f'[{whole},\n{{"name": "Card", "elements": [')
+    assert outcome["passed"] is False
+    assert outcome["classification"] == "infrastructure"
+    assert outcome["scenarios"] == ["enables again (passed)", "INCOMPLETE (results truncated)"]
+    assert "Inconclusive" in attribution_line("p", outcome, BASELINE, RERUN_PASSED)

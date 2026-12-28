@@ -91,6 +91,11 @@ renders ⚠️ rather than ✅.
 
 - `.github/actions/gnome-e2e/action.yml` — the `Summarise results` step, which
   prints `E2E INCOMPLETE` and the truncation note when `complete` is `False`.
+- `.github/actions/gnome-extension-validate/action.yml` — the `Record the run
+  outcome` step of the weekly add-on validation. When `complete` is `False` it
+  classifies the run as `infrastructure`, so the failure is not attributed to the
+  extension or GNOME OS, and ends the scenario list with
+  `INCOMPLETE (results truncated)`.
 - `.github/workflows/e2e.yml` — the `Write job summary` step.
 - `Justfile` — the `results` recipe (marks a truncated suite ⚠️ `INCOMPLETE`) and
   the `compare-results` recipe (`scenario_statuses(load_report(...)[0])`).

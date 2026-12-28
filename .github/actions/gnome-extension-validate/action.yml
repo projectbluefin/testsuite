@@ -133,11 +133,16 @@ runs:
         infra = bool(gate["passed"]) and not e2e_ok
         scenarios = []
         if results_json.is_file():
-            report, _ = load_report(results_json.read_text(encoding="utf-8"))
+            report, complete = load_report(results_json.read_text(encoding="utf-8"))
             # Skipped scenarios are mostly the other profiles' inventory.
             scenarios = [f"{name} ({status})" for name, status in scenario_statuses(
                              [f for f in report if isinstance(f, dict)]).items()
                          if status != "skipped"]
+            # A cut-off report means the run died, and the feature that was
+            # running is missing: nothing to attribute to the extension.
+            if not complete:
+                infra = True
+                scenarios.append("INCOMPLETE (results truncated)")
         profile = os.environ["PROFILE"]
         classification = classify({"passed": passed, "reason": reason, "infra": infra})
         outcome = {
