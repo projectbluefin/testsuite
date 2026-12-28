@@ -1794,7 +1794,11 @@ jobs:
           fi
 
           if [[ "${SUITE_DIR}" == "common" || "${SUITE_DIR}" == "lifecycle" || "${SUITE_DIR}" == "installer" ]]; then
-            python3 -m pip install -q --user behave
+            # This job can write packages, so nothing here may float: every
+            # dependency is named and --no-deps stops pip from adding others.
+            python3 -m pip install -q --user --no-deps behave==1.3.3 \
+              cucumber-tag-expressions==11.2.0 cucumber-expressions==20.2.0 \
+              parse==1.22.4 parse-type==0.6.6 six==1.17.0 colorama==0.4.6
             if [[ -n "${FEATURE_ARGS}" ]]; then
               LOCAL_FEATURE_ARGS="${FEATURE_ARGS}"
             else
