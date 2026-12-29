@@ -11,6 +11,7 @@ try:
 except Exception:  # noqa: BLE001
     pass
 from app_support import (
+    atspi_click,
     describe_subtree,
     launch_background,
     newest_active_frame,
@@ -132,7 +133,7 @@ def _calculator_button(name: str):
 
 @step("Calculator window is accessible")
 def calculator_window_is_accessible(context) -> None:
-    for _ in range(20):
+    for _ in range(40):
         try:
             context.calculator_window = _calculator_window()
             if _calculator_button("1"):
@@ -180,7 +181,7 @@ def calculator_is_no_longer_running(context) -> None:
 @step('Click calculator button "{name}"')
 def click_calculator_button(context, name: str) -> None:
     button = _calculator_button(name)
-    button.click()
+    atspi_click(button)
     context.last_calculator_button = name
     sleep(0.1)
 
@@ -235,7 +236,7 @@ def calculator_display_is_cleared(context) -> None:
 def clear_calculator_display(context) -> None:
     for candidate in ("clear", "C", "AC"):
         try:
-            _calculator_button(candidate).click()
+            atspi_click(_calculator_button(candidate))
             sleep(0.1)
             return
         except Exception:  # noqa: BLE001

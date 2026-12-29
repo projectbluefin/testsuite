@@ -140,6 +140,10 @@ def text_editor_window_has_editable_text_area(context) -> None:
             context.text_editor_area = area
             context.text_editor_initial_buffer = _buffer_text(area)
             try:
+                area.grabFocus()
+            except Exception:  # noqa: BLE001
+                pass
+            try:
                 area.click()
             except Exception:  # noqa: BLE001
                 pass

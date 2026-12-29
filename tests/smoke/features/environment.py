@@ -173,8 +173,35 @@ def _emit_characters_to_device(device, characters: str) -> None:
             device.emit(_KEY_LEFTSHIFT, 0)
 
 
+_RAWINPUT_KEY_MAP = {
+    "return": "Return",
+    "enter": "Return",
+    "esc": "Escape",
+    "escape": "Escape",
+    "tab": "Tab",
+    "backspace": "BackSpace",
+    "space": "space",
+}
+
+
 def _patched_keyboard_character_input(characters_to_write: str) -> None:
-    """Type characters via uinput without crashing on shifted or punctuation keys."""
+    """Type characters via dogtail.rawinput in container lanes, else uinput.
+
+    Headless mutter (``--headless``) ignores kernel ``/dev/uinput`` events;
+    ``dogtail.rawinput`` routes through ``org.gnome.PonytailDaemon`` ->
+    ``org.gnome.Mutter.RemoteDesktop`` instead.
+    """
+    if in_container_lane():
+        try:
+            from dogtail.rawinput import typeText
+
+            typeText(str(characters_to_write))
+            return
+        except Exception as exc:  # noqa: BLE001
+            print(
+                f"WARNING: rawinput typeText failed ({exc}); falling back to uinput",
+                flush=True,
+            )
     try:
         import qecore.utility as qu
         qu.check_uinput_availability()
@@ -198,7 +225,19 @@ _KEY_NAME_MAP = {
 
 
 def _patched_keyboard_key_input(key_to_press: str) -> None:
-    """Press a key via uinput, mapping aliases like 'Return' to 'ENTER'."""
+    """Press a key via dogtail.rawinput in container lanes, else uinput."""
+    if in_container_lane():
+        try:
+            from dogtail.rawinput import pressKey
+
+            raw_key = _RAWINPUT_KEY_MAP.get(str(key_to_press).lower(), str(key_to_press))
+            pressKey(raw_key)
+            return
+        except Exception as exc:  # noqa: BLE001
+            print(
+                f"WARNING: rawinput pressKey failed ({exc}); falling back to uinput",
+                flush=True,
+            )
     try:
         import qecore.utility as qu
         qu.check_uinput_availability()
@@ -224,6 +263,16 @@ try:
         _orig_keyboard_key_combo_input = _qecore_cs.keyboard_key_combo_input
 
         def _patched_keyboard_key_combo_input(combo):
+            if in_container_lane():
+                try:
+                    from dogtail.rawinput import keyCombo
+
+                    return keyCombo(combo)
+                except Exception as exc:  # noqa: BLE001
+                    print(
+                        f"WARNING: rawinput keyCombo failed ({exc}); falling back to uinput",
+                        flush=True,
+                    )
             return _orig_keyboard_key_combo_input(_normalize_key_combo(combo))
 
         _qecore_cs.keyboard_key_combo_input = _patched_keyboard_key_combo_input
@@ -346,6 +395,7 @@ def _detect_image_family(context) -> None:
     image name is matched, so the "projectbluefin" org cannot false-positive.
     """
     image_ref = _image_ref(context)
+    context.image_under_test = image_ref
     _detect_composed_common_image(context)
     if image_ref:
         context.is_bluefin_image = is_bluefin_image(image_ref)
@@ -652,12 +702,13 @@ def before_scenario(context, scenario) -> None:
         return
 
     # Skip @bluefin scenarios on non-Bluefin images (e.g. dakota).
+    detected_image = getattr(context, "image_under_test", "") or os.environ.get("IMAGE", "unknown")
     if not getattr(context, "is_bluefin_image", True):
         if "bluefin" in scenario_tags:
             try:
                 scenario.skip(
                     f"Skipping @bluefin scenario on non-Bluefin image "
-                    f"(IMAGE={os.environ.get('IMAGE', 'unknown')})"
+                    f"(IMAGE={detected_image})"
                 )
             except TypeError:
                 scenario.skip()
@@ -669,7 +720,7 @@ def before_scenario(context, scenario) -> None:
             try:
                 scenario.skip(
                     f"Skipping @dakota_only scenario on non-Dakota image "
-                    f"(IMAGE={os.environ.get('IMAGE', 'unknown')})"
+                    f"(IMAGE={detected_image})"
                 )
             except TypeError:
                 scenario.skip()
@@ -705,7 +756,7 @@ def before_scenario(context, scenario) -> None:
         try:
             scenario.skip(
                 f"Skipping {family_skip} "
-                f"(IMAGE={os.environ.get('IMAGE', 'unknown')})"
+                f"(IMAGE={detected_image})"
             )
         except TypeError:
             scenario.skip()

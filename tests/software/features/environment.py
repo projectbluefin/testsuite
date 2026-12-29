@@ -6,13 +6,16 @@ a Bazaar kill afterwards. CLI/config scenarios never wait on AT-SPI.
 """
 import os
 import subprocess
+import sys
 import traceback
 
 from qecore.sandbox import TestSandbox
 from qecore.common_steps import *  # noqa: F401,F403
 
 from tests.shared.failed_setup import record_failed_setup
-from tests.shared.ssh_config import populate_ssh_context, ssh_argv
+from tests.shared.image_family import image_under_test
+from tests.shared.runtime_env import in_container_lane
+from tests.shared.ssh_config import is_local_target, populate_ssh_context, ssh_argv
 
 try:
     from tests.shared.timing import record_end, record_start
@@ -67,6 +70,7 @@ def _image_ref(context) -> str:
         os.environ.get("BASE_IMAGE")
         or context.config.userdata.get("image", "")
         or os.environ.get("IMAGE", "")
+        or image_under_test(context.config.userdata)
     )
 
 
@@ -80,8 +84,19 @@ def _tags(scenario) -> set:
     return set(scenario.tags) | set(scenario.feature.tags)
 
 
+def _run_target(context, cmd: str, *, timeout: int = 30) -> subprocess.CompletedProcess:
+    """Run ``cmd`` locally in a container lane, or over SSH on a VM target."""
+    if is_local_target(context):
+        return subprocess.run(
+            ["bash", "-c", cmd], capture_output=True, text=True, timeout=timeout,
+        )
+    return subprocess.run(
+        ssh_argv(context, quiet=True) + [cmd], capture_output=True, text=True, timeout=timeout,
+    )
+
+
 def _has_bazaar(context) -> bool:
-    """Return whether Bazaar is installed on the VM.
+    """Return whether Bazaar is installed on the target.
 
     Fails closed: an SSH or flatpak failure raises (a scenario HOOK-ERROR)
     instead of reading as "absent" (silent skip) or "present".
@@ -90,9 +105,7 @@ def _has_bazaar(context) -> bool:
         "apps=$(flatpak list --app --columns=application) || exit 2; "
         f"printf '%s\\n' \"$apps\" | grep -qx {BAZAAR_APP_ID}"
     )
-    result = subprocess.run(
-        ssh_argv(context, quiet=True) + [probe], capture_output=True, text=True, timeout=30,
-    )
+    result = _run_target(context, probe, timeout=30)
     if result.returncode not in (0, 1):
         raise RuntimeError(
             f"Bazaar presence probe failed (rc={result.returncode}): {result.stderr.strip()}"
@@ -103,10 +116,7 @@ def _has_bazaar(context) -> bool:
 def _stop_bazaar(context) -> None:
     """Kill the Bazaar instance (GUI + daemon) a GUI scenario left behind."""
     try:
-        subprocess.run(
-            ssh_argv(context, quiet=True) + [f"flatpak kill {BAZAAR_APP_ID} 2>/dev/null || true"],
-            capture_output=True, text=True, timeout=30,
-        )
+        _run_target(context, f"flatpak kill {BAZAAR_APP_ID} 2>/dev/null || true", timeout=30)
     except Exception as exc:  # noqa: BLE001 - cleanup must not mask the real failure
         print(f"WARNING: stopping Bazaar failed: {exc}", flush=True)
 
@@ -138,6 +148,13 @@ def before_scenario(context, scenario) -> None:
     if skip_quarantine(scenario):
         return
     tags = _tags(scenario)
+    if "vm_only" in tags and in_container_lane():
+        try:
+            scenario.skip(reason="Skipping @vm_only scenario in a container lane")
+        except TypeError:
+            scenario.skip()
+        print(f"Skipping {scenario.name}: @vm_only scenario in a container lane", flush=True)
+        return
     if SKIP_BLUEFIN_TAG in tags and _is_bluefin_image(_image_ref(context)):
         try:
             scenario.skip(reason=SKIP_BLUEFIN_REASON)
@@ -218,6 +235,22 @@ def after_scenario(context, scenario) -> None:
             context.sandbox.after_scenario(context, scenario)
         except Exception as exc:
             print(f"WARNING: sandbox.after_scenario raised {type(exc).__name__}: {exc}", flush=True)
+
+
+def after_step(context, step) -> None:
+    """Print full traceback for errored steps in Argo/CI logs."""
+    if step.status.name in ("error", "failed") and step.exception is not None:
+        print(
+            f"\nSTEP_ERROR [{step.name!r}]: "
+            f"{type(step.exception).__name__}: {step.exception}",
+            flush=True,
+        )
+        traceback.print_exception(
+            type(step.exception),
+            step.exception,
+            step.exception.__traceback__,
+            file=sys.stderr,
+        )
 
 
 def after_all(context) -> None:

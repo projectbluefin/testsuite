@@ -219,3 +219,27 @@ Load these when you hit the specific topic:
 - [qecore-headless restarts GDM — the session bus socket is replaced](references/qecore-headless-restarts-gdm-bus-socket-churn.md)
 - [Coverage snapshot is generated — never hand-edit scenario counts](references/coverage-snapshot-generated.md)
 - [Which candidate-VM suites a testsuite PR must boot before `v1` distributes it](references/candidate-vm-validation.md)
+
+## Container-lane QA (`run-container-tests`)
+
+When suites run inside a nested bootc container (`run-container-tests`), there
+is no SSH target, no booted ostree/bootc deployment, no `/var/swap/swapfile`,
+and no FUSE document portal (`fusermount3: Permission denied`).
+
+- **Image detection:** `tests/shared/image_family.py:image_under_test()` falls
+  back to `/etc/os-release` (`IMAGE_ID`, `IMAGE_NAME`, `ID`) only when both
+  `/run/.containerenv` and `/usr/bin/bootc` exist and no explicit `BASE_IMAGE`,
+  `IMAGE`, or `-D image=` is set.
+- **Local hooks:** Suite `environment.py` hooks must use
+  `tests/shared/ssh_config.py:is_local_target(context)` instead of importing
+  `tests/shared/ssh_steps.py` (which would register `@step` decorators).
+- **Headless input:** `gnome-shell --headless` ignores `/dev/uinput`. Smoke
+  keyboard patches route through `dogtail.rawinput`
+  (`org.gnome.PonytailDaemon`) when `in_container_lane()` is True; Calculator
+  buttons use `atspi_click()` rather than coordinate clicks.
+- **`@vm_only`:** Scenarios that need a booted deployment, swapfile, or FUSE
+  portal carry `@vm_only` and are skipped by `smoke`, `common`, and `software`
+  in container lanes.
+- **All-skipped suites:** Clear `context.sandbox._scenario_skipped = False`
+  before early app-availability skips (`dx`, `smoke`, `developer`) so qecore's
+  `after_all` does not assert `No scenario matched tags`.

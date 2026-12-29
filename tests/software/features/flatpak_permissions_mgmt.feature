@@ -53,7 +53,10 @@ Feature: Flatpak per-app permission management
     # @pending.
     * Every installed flatpak app exposes a parsable permission set
 
-  @software @flatpak_cli @flatpak_permissions_mgmt
+  # org.freedesktop.portal.Documents.GetMountPoint requires xdg-document-portal
+  # FUSE mounting, which fails with fusermount3: Permission denied in nested
+  # containers (same reason common skips portal scenarios there).
+  @vm_only @software @flatpak_cli @flatpak_permissions_mgmt
   Scenario: Portal permission store backing Flatseal is queryable
     * Flatpak portal permission store is queryable
     * Flatpak permissions table "documents" is queryable

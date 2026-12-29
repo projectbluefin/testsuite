@@ -516,6 +516,21 @@ class TestSoftwareEnvironment:
             with pytest.raises(RuntimeError, match="Connection refused"):
                 env._has_bazaar(MagicMock())
 
+    def test_probe_runs_locally_when_target_is_local(self):
+        env = _import_software_environment()
+        ctx = types.SimpleNamespace(vm_ip="")
+        with patch("subprocess.run", return_value=_completed(rc=0)) as mock_run:
+            assert env._has_bazaar(ctx) is True
+        assert mock_run.call_args[0][0][:2] == ["bash", "-c"]
+
+    def test_vm_only_scenario_skips_in_container_lane(self):
+        env = _import_software_environment()
+        ctx = types.SimpleNamespace(sandbox=MagicMock(_scenario_skipped=True))
+        scenario = _scenario("software", "flatpak_cli", "vm_only")
+        with patch.object(env, "in_container_lane", return_value=True):
+            env.before_scenario(ctx, scenario)
+        scenario.skip.assert_called_once()
+
     def test_cli_scenario_skips_gui_hooks(self):
         env = _import_software_environment()
         ctx = types.SimpleNamespace(sandbox=MagicMock(_scenario_skipped=True))

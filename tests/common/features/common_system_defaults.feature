@@ -17,6 +17,8 @@ Feature: Bluefin system defaults
     * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) test ! -e /sys/block/zram0 ;; *) true ;; esac"
     * SSH command return code is "0"
 
+  # Containers do not mount /var/swap/swapfile.
+  @vm_only
   Scenario: The disk swapfile is in use
     * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) grep -q '^/var/swap/swapfile[[:space:]]' /proc/swaps ;; *) true ;; esac"
     * SSH command return code is "0"

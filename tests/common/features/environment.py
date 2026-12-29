@@ -6,6 +6,8 @@ GSettings-focused checks over SSH against a live Bluefin session.
 """
 import os
 import shlex
+import sys
+import traceback
 
 from tests.shared.image_family import (
     image_under_test,
@@ -14,6 +16,7 @@ from tests.shared.image_family import (
     is_dakota_image as _is_dakota_image,
     is_utah_image as _is_utah_image,
 )
+from tests.shared.runtime_env import in_container_lane
 from tests.shared.ssh_config import _first_value
 from tests.shared.ssh_steps import *  # noqa: F401,F403
 from tests.shared.ssh_steps import run_ssh
@@ -145,6 +148,7 @@ def before_all(context):
     # the derived ghcr.io/<owner>/testsuite-e2e:run-<id> ref, which carries
     # neither the family nor the org of the image under test (#907).
     image_ref = image_under_test(userdata)
+    context.image_under_test = image_ref
     context.is_bluefin_image = _is_bluefin_image(image_ref) if image_ref else True
     context.is_dakota_image = _is_dakota_image(image_ref) if image_ref else False
     context.is_projectbluefin_image = _is_projectbluefin_image(image_ref)
@@ -223,14 +227,22 @@ def before_scenario(context, scenario):
     if skip_quarantine(scenario):
         return
     scenario_tags = _scenario_tags(scenario)
+    # Skip @vm_only scenarios in container targets (no booted deployment, swap,
+    # or SSH host).
+    if "vm_only" in scenario_tags and (
+        in_container_lane() or _is_container_target(context)
+    ):
+        scenario.skip("Skipping @vm_only scenario in a container target")
+        return
     # Skip @bluefin scenarios when running against an image outside the Common contract.
     # Both Bluefin-family images and Dakota run Common's @bluefin scenarios.
     is_bluefin = getattr(context, "is_bluefin_image", True)
     is_dakota = getattr(context, "is_dakota_image", False)
+    detected_image = getattr(context, "image_under_test", "") or os.environ.get("IMAGE", "unknown")
     if not is_bluefin and not is_dakota and "bluefin" in scenario_tags:
         scenario.skip(
             f"Skipping @bluefin scenario on non-Bluefin image "
-            f"(IMAGE={os.environ.get('IMAGE', 'unknown')})"
+            f"(IMAGE={detected_image})"
         )
         return
     if is_dakota and "bluefin_classic" in scenario_tags:
@@ -242,7 +254,7 @@ def before_scenario(context, scenario):
     if not getattr(context, "is_dakota_image", False) and "dakota_only" in scenario_tags:
         scenario.skip(
             f"Skipping @dakota_only scenario on non-Dakota image "
-            f"(IMAGE={os.environ.get('IMAGE', 'unknown')})"
+            f"(IMAGE={detected_image})"
         )
         return
     # Common's composed image copies Common's own uupd timer and config over the
@@ -311,6 +323,22 @@ def before_scenario(context, scenario):
     context.last_ssh_result = None
     context.ssh_rc = 0
     record_start(context)
+
+
+def after_step(context, step):
+    """Print full traceback for errored steps in Argo/CI logs."""
+    if step.status.name in ("error", "failed") and step.exception is not None:
+        print(
+            f"\nSTEP_ERROR [{step.name!r}]: "
+            f"{type(step.exception).__name__}: {step.exception}",
+            flush=True,
+        )
+        traceback.print_exception(
+            type(step.exception),
+            step.exception,
+            step.exception.__traceback__,
+            file=sys.stderr,
+        )
 
 
 def after_scenario(context, scenario):

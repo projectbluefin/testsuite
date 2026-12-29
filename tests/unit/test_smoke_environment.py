@@ -268,3 +268,20 @@ def test_family_tags_scope_scenarios_to_their_image_family(
         env.before_scenario(context, scenario)
     reasons = [str(call.args[0]) for call in scenario.skip.call_args_list if call.args]
     assert any(f"@{tag} scenario" in r for r in reasons) == expected_skip, reasons
+
+
+def test_rawinput_used_in_container_lane_for_character_and_key_input(monkeypatch):
+    _setup_stubs()
+    rawinput_stub = types.ModuleType("dogtail.rawinput")
+    rawinput_stub.typeText = MagicMock()
+    rawinput_stub.pressKey = MagicMock()
+    rawinput_stub.keyCombo = MagicMock()
+    monkeypatch.setitem(sys.modules, "dogtail.rawinput", rawinput_stub)
+    env = importlib.import_module("tests.smoke.features.environment")
+    monkeypatch.setattr(env, "in_container_lane", lambda: True)
+
+    env._patched_keyboard_character_input("hello")
+    env._patched_keyboard_key_input("enter")
+
+    rawinput_stub.typeText.assert_called_once_with("hello")
+    rawinput_stub.pressKey.assert_called_once_with("Return")

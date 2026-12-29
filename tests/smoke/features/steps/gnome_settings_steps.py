@@ -30,10 +30,10 @@ SETTINGS_APP_NAMES = ("gnome-control-center", "Settings")
 SETTINGS_A11Y_ENV = {
     "XDG_CURRENT_DESKTOP": "GNOME",
     "GNOME_ACCESSIBILITY": "1",
-    "AT_SPI_BUS_ADDRESS": os.environ.get(
-        "AT_SPI_BUS_ADDRESS", f"unix:path=/run/user/{os.getuid()}/at-spi/bus"
-    ),
 }
+_atspi_env = os.environ.get("AT_SPI_BUS_ADDRESS", "")
+if _atspi_env and _atspi_env != os.environ.get("DBUS_SESSION_BUS_ADDRESS", ""):
+    SETTINGS_A11Y_ENV["AT_SPI_BUS_ADDRESS"] = _atspi_env
 SETTINGS_LAUNCH_TARGETS = (
     ("command", "gnome-control-center"),
     ("desktop", "org.gnome.Settings.desktop"),
@@ -71,16 +71,19 @@ def _settings_app(timeout: int = 15):
     import time
     deadline = time.monotonic() + timeout
     last_error = None
+    registered: list[str] = []
     while True:
         try:
+            registered = []
             if callable(getattr(tree.root, "applications", None)):
                 for app in tree.root.applications():
                     name = getattr(app, "name", None) or (app.get_name() if hasattr(app, "get_name") else None)
                     if isinstance(name, str):
                         clean = name.strip("'\" ")
+                        registered.append(clean)
                         if clean in SETTINGS_APP_NAMES or "settings" in clean.lower() or "control-center" in clean.lower():
                             return app
-            last_error = f"none of {SETTINGS_APP_NAMES} registered"
+            last_error = f"none of {SETTINGS_APP_NAMES} registered (found: {sorted(registered)})"
         except Exception as exc:  # noqa: BLE001
             last_error = exc
         remaining = deadline - time.monotonic()

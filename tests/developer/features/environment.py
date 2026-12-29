@@ -94,6 +94,12 @@ def before_scenario(context, scenario) -> None:
 
     if skip_quarantine(scenario):
         return
+    # qecore only clears _scenario_skipped inside sandbox.before_scenario(),
+    # so clearing it here prevents after_all from asserting "No scenario matched
+    # tags" when every scenario skips on app-availability gates (e.g. Dakota,
+    # which ships Ghostty instead of Ptyxis and omits Podman Desktop).
+    if getattr(context, "sandbox", None) is not None:
+        context.sandbox._scenario_skipped = False
     if getattr(context, 'failed_setup', None):
         try:
             scenario.skip(reason=context.failed_setup)
