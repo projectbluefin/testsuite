@@ -44,15 +44,11 @@ still belong only in a fresh disposable guest without publishing credentials.
 
 ### "GNOME Shell not responding", or a GUI shard cancelled after two hours
 
-**Root cause:** GNOME Shell in the VM stopped answering D-Bus. behave then hangs with no
-output until the job timeout, which also loses `results.json`, and the `v1` gate reports
-`cancelled` (#1716).
+**Root cause:** GNOME Shell in the VM stopped answering D-Bus. behave then hangs with no output until the job timeout, which also loses `results.json`, and the `v1` gate reports `cancelled` (#1716).
 
-**Evidence:** `Shell.Eval check N: Error: Timeout was reached` five times in the "Install
-Python test stack" step. `scripts/wait_shell_eval.sh` now fails the job there.
+**Evidence:** `Shell.Eval check N: Error: Timeout was reached` five times in the "Install Python test stack" step. Before emitting the error and exiting 1, `scripts/wait_shell_eval.sh` prints the frozen `gnome-shell` thread list (`ps -L`), aborts it with `SIGABRT`, waits up to one minute for `systemd-coredump`, and prints `coredumpctl info` thread stacks under `== gnome-shell <pid> threads ==` and `== gnome-shell <pid> stacks ==` (#1735). Because the end-of-run QEMU screenshot is captured after this step and the Shell has been aborted, that screenshot will no longer show the frozen desktop.
 
-**Fix:** Re-run the failed job. If it repeats on the same image digest, the image's GNOME
-Shell is at fault. A Shell that answers but returns `(false, '')` only logs a warning.
+**Fix:** Inspect `== gnome-shell <pid> stacks ==` in the "Install Python test stack" log to distinguish a known deadlock (such as the gjs/GSettings freeze in `projectbluefin/utah#2361`) from a new freeze, then re-run the failed job; if it repeats on the same image digest, the image's GNOME Shell is at fault. A Shell that answers with an error (such as `(false, '')`) is never aborted and only logs a warning.
 
 ### behave crashes with PermissionError: [Errno 13] at ''
 
