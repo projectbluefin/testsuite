@@ -2,7 +2,7 @@
   "schema": 1,
   "reviewed_sources": {
     "elements/freedesktop-sdk.bst": "681ca73745e68a85975f1bbc7a55dacacbf9f832",
-    "elements/oci/bluefin-server-boot.bst": "161ff8f40fc95a30daf03180f3804e70e2aabbd7",
+    "elements/oci/bluefin-server-boot.bst": "ebae2983b507a8ced3f9b0cd65757fbb567e71d7",
     "files/os/libexec/bluefin-home-server-install": "1c092731776f815137b1db3c9f39c1a67e4f369b",
     "files/os/libexec/bluefin-homelab-install": "f5a6197810e900d062ad7c8f9ef31518967dd586",
     "files/os/libexec/bluefin-installer-disk": "87c10f66224e1af5671a8946c063d457d8ce11fc",
@@ -28,6 +28,10 @@
     "usb-declined-install": {
       "scenario": "Saying no to the install cancels it and leaves both disks unchanged",
       "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_FAILURE": "declined"}
+    },
+    "usb-unanswered-install": {
+      "scenario": "Pressing Enter alone at the summary cancels the install and leaves both disks unchanged",
+      "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_FAILURE": "unanswered"}
     },
     "usb-cancelled-install": {
       "scenario": "Cancelling at the disk question leaves both disks unchanged",
@@ -80,7 +84,7 @@
 
     {"id": "confirm-yes", "case": "usb-minimal"},
     {"id": "confirm-no", "case": "usb-declined-install"},
-    {"id": "confirm-empty-or-invalid", "gap": "the harness types a wrong word at the summary but never presses Enter alone"},
+    {"id": "confirm-empty-or-invalid", "case": "usb-unanswered-install"},
     {"id": "disk-too-small", "gap": "the harness has a fixed 16G target"},
     {"id": "failure-before-write", "case": "usb-failed-install"},
     {"id": "failure-after-write", "gap": "the harness only forces a failure before the first write"},
