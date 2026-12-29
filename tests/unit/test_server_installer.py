@@ -84,6 +84,13 @@ SAMPLES = {
         "PROBE failure-parts=0 decoy-parts=0\n",
         "2-install.screen.log": "Installation cancelled: no disk was chosen.\n",
     },
+    "usb-only-disk-install": {
+        "2-install.screen.log": "=== screen 42.00 rows 25 cols 80 x 0 cursor 12\n"
+        "  1) 16G      virtio-bluefin-target\nDisk number [1], or q to cancel:\n",
+        "2-install.ttyS1.log": "PROBE sysinstall=success installed-slot-b=0 installed-parts=3 decoy-parts=none\n"
+        "PROBE-LOG disk-choice BLUEFIN_INSTALL_TARGET=/dev/disk/by-id/virtio-bluefin-target\n",
+        "3-first-boot.ttyS1.log": BOOTED.format(password="set"),
+    },
     "usb-secure-boot-off": {
         "2-refused.ttyS1.log": "PROBE secure-boot-check=exit-code 1\n",
         "2-install.ttyS1.log": "PROBE secure-boot-check=passed\nPROBE sysinstall=success 0\n",
@@ -107,7 +114,7 @@ SCREENS = {
 # The stub finds its case by the settings it was given, as the real one does.
 STUB_HARNESS = """#!/usr/bin/env bash
 env > "${DOGFOOD_STATE}.env"
-key="${DOGFOOD_INSTALL:-}-${DOGFOOD_PROFILE:-}-${DOGFOOD_CONSOLE_FAILURE:-}-${DOGFOOD_SECURE_BOOT:-}"
+key="${DOGFOOD_INSTALL:-}-${DOGFOOD_PROFILE:-}-${DOGFOOD_CONSOLE_FAILURE:-}-${DOGFOOD_SECURE_BOOT:-}-${DOGFOOD_CONSOLE_DISKS:-}"
 rm -rf "${DOGFOOD_STATE}" && cp -r "${STUB_SAMPLES}/${key}" "${DOGFOOD_STATE}" || exit 1
 echo "PASS: stub"
 """
@@ -132,7 +139,8 @@ def _png(*rows: bytes, colour: int = 2, packed: bytes | None = None) -> bytes:
 
 
 def _key(env: dict[str, str]) -> str:
-    names = ("DOGFOOD_INSTALL", "DOGFOOD_PROFILE", "DOGFOOD_CONSOLE_FAILURE", "DOGFOOD_SECURE_BOOT")
+    names = ("DOGFOOD_INSTALL", "DOGFOOD_PROFILE", "DOGFOOD_CONSOLE_FAILURE", "DOGFOOD_SECURE_BOOT",
+             "DOGFOOD_CONSOLE_DISKS")
     return "-".join(env.get(name, "") for name in names)
 
 
@@ -272,7 +280,7 @@ def test_every_inventory_entry_is_covered_or_names_its_gap(kind):
 
 
 def test_a_complete_run_is_publishable_only_without_gaps(finished):
-    assert [e["status"] for e in finished.report[0]["elements"]] == ["passed"] * 9
+    assert [e["status"] for e in finished.report[0]["elements"]] == ["passed"] * 10
     good = _judge(finished)
     assert good["problems"] == [] and good["gaps"] == [] and good["publishable"] is True
     assert [s["image"] for s in good["steps"]] == [
@@ -292,7 +300,7 @@ def test_a_server_that_saves_png_files_is_accepted(host, monkeypatch):
     for ppm in list(host.samples.rglob("*.ppm")):
         _ppm_to_png(str(ppm), str(ppm.with_suffix(".png")))
         ppm.unlink()
-    assert [e["status"] for e in _run_feature(monkeypatch)[0]["elements"]] == ["passed"] * 9
+    assert [e["status"] for e in _run_feature(monkeypatch)[0]["elements"]] == ["passed"] * 10
     for checkpoint in INVENTORY["checkpoints"]:
         if "image" in checkpoint:
             state = host.samples / _key(INVENTORY["cases"][checkpoint["case"]]["env"])
@@ -359,6 +367,13 @@ def test_a_missing_outcome_fails_its_scenario(host, monkeypatch):
     ("usb-cancelled-install", "2-install.ttyS1.log", "cancel-disks=2", "cancel-disks=1"),
     ("usb-cancelled-install", "2-install.ttyS1.log", "decoy-parts=0", "decoy-parts=1"),
     ("usb-cancelled-install", "2-install.screen.log", "chosen.\n", "chosen.\nBluefin Server is installed.\n"),
+    ("usb-only-disk-install", "2-install.screen.log", "Disk number [1], or q", "Disk number (1-2), or q"),
+    ("usb-only-disk-install", "2-install.screen.log", "cancel:\n", "cancel: 1\n"),
+    ("usb-only-disk-install", "2-install.screen.log", "target\n", "target\n  2) 8G       virtio-bluefin-decoy\n"),
+    ("usb-only-disk-install", "2-install.ttyS1.log", "virtio-bluefin-target\n", "virtio-bluefin-other\n"),
+    ("usb-only-disk-install", "2-install.ttyS1.log", "decoy-parts=none", "decoy-parts=0"),
+    ("usb-only-disk-install", "3-first-boot.ttyS1.log", "root=xfs@bluefin-target", "root=xfs@bluefin-installer"),
+    ("usb-only-disk-install", "3-first-boot.ttyS1.log", "failed=0", "failed=1"),
 ])
 def test_an_unchecked_wrong_answer_fails_its_scenario(host, monkeypatch, case, log, old, new):
     path = host.samples / _key(INVENTORY["cases"][case]["env"]) / log
@@ -381,6 +396,10 @@ def test_an_unchecked_wrong_answer_fails_its_scenario(host, monkeypatch, case, l
 ])
 def test_wrong_and_declining_answers_are_covered(choice, case):
     assert {"id": choice, "case": case} in INVENTORY["choices"]
+
+
+def test_the_only_disk_default_is_covered():
+    assert {"id": "disk-single-enter-default", "case": "usb-only-disk-install"} in INVENTORY["choices"]
 
 
 def test_a_hung_harness_is_stopped_with_its_children(host, tmp_path):

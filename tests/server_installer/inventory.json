@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "reviewed_sources": {
-    "elements/freedesktop-sdk.bst": "681ca73745e68a85975f1bbc7a55dacacbf9f832",
-    "elements/oci/bluefin-server-boot.bst": "ebae2983b507a8ced3f9b0cd65757fbb567e71d7",
+    "elements/freedesktop-sdk.bst": "a219ca5714a847405fb8a55cb82acc93656a4a86",
+    "elements/oci/bluefin-server-boot.bst": "4ff98f157549a0d12d8be8ac7456aec0e6505753",
     "files/os/libexec/bluefin-home-server-install": "1c092731776f815137b1db3c9f39c1a67e4f369b",
     "files/os/libexec/bluefin-homelab-install": "f5a6197810e900d062ad7c8f9ef31518967dd586",
     "files/os/libexec/bluefin-installer-disk": "87c10f66224e1af5671a8946c063d457d8ce11fc",
@@ -36,6 +36,10 @@
     "usb-cancelled-install": {
       "scenario": "Cancelling at the disk question leaves both disks unchanged",
       "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_FAILURE": "cancelled"}
+    },
+    "usb-only-disk-install": {
+      "scenario": "Pressing Enter alone picks the only disk and installs to it",
+      "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_DISKS": "1"}
     },
     "usb-secure-boot-off": {
       "scenario": "An unattended install without Secure Boot needs explicit permission",
@@ -75,8 +79,8 @@
 
     {"id": "disk-choose-one-of-two", "case": "usb-minimal"},
     {"id": "disk-out-of-range", "case": "usb-minimal"},
-    {"id": "disk-single-enter-default", "gap": "the harness always attaches two disks"},
-    {"id": "disk-none-available", "gap": "the harness always attaches two disks"},
+    {"id": "disk-single-enter-default", "case": "usb-only-disk-install"},
+    {"id": "disk-none-available", "gap": "the harness always attaches the target disk"},
     {"id": "disk-empty-answer-with-two", "case": "usb-minimal"},
     {"id": "disk-not-a-number", "case": "usb-minimal"},
     {"id": "disk-cancel", "case": "usb-cancelled-install"},
