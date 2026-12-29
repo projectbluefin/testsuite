@@ -167,6 +167,7 @@ def test_before_all_keeps_variant_defaults_without_qecore(monkeypatch):
     context = SimpleNamespace()
 
     with patch("time.sleep"), \
+         patch("subprocess.run", return_value=MagicMock(returncode=0, stdout="(true, 'true')")), \
          patch("tests.shared.ssh_config.populate_ssh_context"), \
          patch("builtins.open", MagicMock()):
         env.before_all(context)
@@ -197,6 +198,7 @@ def test_qecore_less_run_still_skips_uupd_check_on_composed_image(
     context = SimpleNamespace(failed_setup=None)
 
     with patch("time.sleep"), \
+         patch("subprocess.run", return_value=MagicMock(returncode=0, stdout="(true, 'true')")), \
          patch("tests.shared.ssh_config.populate_ssh_context"), \
          patch("builtins.open", MagicMock()):
         env.before_all(context)
