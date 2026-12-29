@@ -37,6 +37,10 @@
       "scenario": "Cancelling at the disk question leaves both disks unchanged",
       "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_FAILURE": "cancelled"}
     },
+    "usb-no-disk": {
+      "scenario": "Without a disk to install to the installer says so and stops",
+      "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_FAILURE": "no-disk"}
+    },
     "usb-only-disk-install": {
       "scenario": "Pressing Enter alone picks the only disk and installs to it",
       "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_DISKS": "1"}
@@ -80,7 +84,7 @@
     {"id": "disk-choose-one-of-two", "case": "usb-minimal"},
     {"id": "disk-out-of-range", "case": "usb-minimal"},
     {"id": "disk-single-enter-default", "case": "usb-only-disk-install"},
-    {"id": "disk-none-available", "gap": "the harness always attaches the target disk"},
+    {"id": "disk-none-available", "case": "usb-no-disk"},
     {"id": "disk-empty-answer-with-two", "case": "usb-minimal"},
     {"id": "disk-not-a-number", "case": "usb-minimal"},
     {"id": "disk-cancel", "case": "usb-cancelled-install"},

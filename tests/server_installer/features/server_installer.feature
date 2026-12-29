@@ -74,6 +74,17 @@ Feature: Native Bluefin Server installer
     And the "2-install.ttyS1.log" log shows "PROBE failure-parts=0 decoy-parts=0"
     And the "2-install.screen.log" log never shows "is installed."
 
+  Scenario: Without a disk to install to the installer says so and stops
+    When Server's installer harness runs the "usb-no-disk" case
+    Then the "2-install.failure.screen.txt" log shows "Installation cancelled: no disk to install to was found"
+    And the "2-install.failure.screen.txt" log shows "No disk was changed."
+    # The stick is never offered, so there is nothing to choose.
+    And the "2-install.screen.log" log never shows "Disk number"
+    And the "2-install.console-proof.log" log shows "PROBE failure-alive=no-reboot-or-halt"
+    And the "2-install.ttyS1.log" log shows "PROBE cancel-sysinstall-state=inactive"
+    And the "2-install.ttyS1.log" log shows "PROBE cancel-disks=0"
+    And the "2-install.screen.log" log never shows "is installed."
+
   Scenario: Pressing Enter alone picks the only disk and installs to it
     When Server's installer harness runs the "usb-only-disk-install" case
     Then the "2-install.screen.log" log shows "Disk number [1], or q to cancel:"
