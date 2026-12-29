@@ -21,8 +21,12 @@ representative `e2e.yml` suites. Rules live in its `RULES` table; tests in
 `tests/unit/test_vm_validation_plan.py`.
 
 ```bash
-git diff --name-only upstream/main...HEAD | python3 scripts/vm_validation_plan.py
+git diff --no-renames --name-only upstream/main...HEAD | python3 scripts/vm_validation_plan.py
 ```
+
+Always pass `--no-renames` when listing changed files for the plan. Otherwise Git
+lists only the new path of a moved file, so moving a file out of a tested folder
+can skip the VM boot (#1732).
 
 | Changed path | Suites to boot |
 |---|---|

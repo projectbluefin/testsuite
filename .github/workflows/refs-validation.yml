@@ -153,7 +153,7 @@ jobs:
           SHA: ${{ steps.plan.outputs.sha }}
         run: |
           set -euo pipefail
-          git diff --name-only "${SHA}^1" "${SHA}" > changed.txt
+          git diff --no-renames --name-only "${SHA}^1" "${SHA}" > changed.txt
           python3 scripts/vm_validation_plan.py < changed.txt > vm-plan.json
           python3 scripts/v1_gate.py < vm-plan.json > decision.txt
           cat decision.txt
