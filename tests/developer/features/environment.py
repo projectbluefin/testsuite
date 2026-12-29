@@ -10,6 +10,7 @@ Pattern: modehnal/GNOMETerminalAutomation features/environment.py
 import traceback
 
 from tests.shared.failed_setup import record_failed_setup
+from tests.shared.image_family import image_under_test, is_dakota_family_image
 
 from qecore.sandbox import TestSandbox
 from qecore.common_steps import *  # noqa: F401,F403
@@ -64,6 +65,10 @@ def before_all(context) -> None:
 
         # Ptyxis is only present on systems with GNOME + terminal; skip gracefully when absent.
         try:
+            # get_application() does not raise when the desktop file is absent
+            # (Dakota ships Ghostty, not Ptyxis), so gate on the image family.
+            if is_dakota_family_image(image_under_test(getattr(context, "config", None) and context.config.userdata)):
+                raise RuntimeError("Dakota-family image ships Ghostty, not Ptyxis")
             context.ptyxis = context.sandbox.get_application(
                 name="ptyxis",
                 a11y_app_name="ptyxis",
