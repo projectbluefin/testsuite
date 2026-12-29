@@ -55,6 +55,15 @@ Feature: Native Bluefin Server installer
     And the "2-install.ttyS1.log" log shows "PROBE failure-parts=0 decoy-parts=0"
     And the "2-install.screen.log" log never shows "is installed."
 
+  Scenario: Pressing Enter alone at the summary cancels the install and leaves both disks unchanged
+    When Server's installer harness runs the "usb-unanswered-install" case
+    Then the "2-install.screen.log" log shows "Invalid input 'maybe'"
+    # The full stop keeps "Installation cancelled: no disk was chosen." out.
+    And the "2-install.failure.screen.txt" log shows "Installation cancelled."
+    And the "2-install.console-proof.log" log shows "PROBE failure-alive=no-reboot-or-halt"
+    And the "2-install.ttyS1.log" log shows "PROBE failure-parts=0 decoy-parts=0"
+    And the "2-install.screen.log" log never shows "is installed."
+
   Scenario: Cancelling at the disk question leaves both disks unchanged
     When Server's installer harness runs the "usb-cancelled-install" case
     Then the "2-install.failure.screen.txt" log shows "Installation cancelled: no disk was chosen."

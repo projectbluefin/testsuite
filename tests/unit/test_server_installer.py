@@ -71,6 +71,12 @@ SAMPLES = {
         "2-install.ttyS1.log": "PROBE failure-parts=0 decoy-parts=0\n",
         "2-install.screen.log": "Invalid input 'maybe'\nInstallation not confirmed, cancelling\n",
     },
+    "usb-unanswered-install": {
+        "2-install.failure.screen.txt": "Installation cancelled.\n",
+        "2-install.console-proof.log": "PROBE failure-alive=no-reboot-or-halt\n",
+        "2-install.ttyS1.log": "PROBE failure-parts=0 decoy-parts=0\n",
+        "2-install.screen.log": "Invalid input 'maybe'\nInstallation cancelled.\n",
+    },
     "usb-cancelled-install": {
         "2-install.failure.screen.txt": "Installation cancelled: no disk was chosen.\nNo disk was changed.\n",
         "2-install.console-proof.log": "PROBE failure-alive=no-reboot-or-halt\n",
@@ -266,7 +272,7 @@ def test_every_inventory_entry_is_covered_or_names_its_gap(kind):
 
 
 def test_a_complete_run_is_publishable_only_without_gaps(finished):
-    assert [e["status"] for e in finished.report[0]["elements"]] == ["passed"] * 8
+    assert [e["status"] for e in finished.report[0]["elements"]] == ["passed"] * 9
     good = _judge(finished)
     assert good["problems"] == [] and good["gaps"] == [] and good["publishable"] is True
     assert [s["image"] for s in good["steps"]] == [
@@ -286,7 +292,7 @@ def test_a_server_that_saves_png_files_is_accepted(host, monkeypatch):
     for ppm in list(host.samples.rglob("*.ppm")):
         _ppm_to_png(str(ppm), str(ppm.with_suffix(".png")))
         ppm.unlink()
-    assert [e["status"] for e in _run_feature(monkeypatch)[0]["elements"]] == ["passed"] * 8
+    assert [e["status"] for e in _run_feature(monkeypatch)[0]["elements"]] == ["passed"] * 9
     for checkpoint in INVENTORY["checkpoints"]:
         if "image" in checkpoint:
             state = host.samples / _key(INVENTORY["cases"][checkpoint["case"]]["env"])
@@ -340,6 +346,12 @@ def test_a_missing_outcome_fails_its_scenario(host, monkeypatch):
     ("usb-declined-install", "2-install.console-proof.log", "PROBE failure-alive=no-reboot-or-halt\n", ""),
     ("usb-declined-install", "2-install.ttyS1.log", "decoy-parts=0", "decoy-parts=1"),
     ("usb-declined-install", "2-install.screen.log", "cancelling\n", "cancelling\nBluefin Server is installed.\n"),
+    ("usb-unanswered-install", "2-install.screen.log", "Invalid input 'maybe'\n", ""),
+    ("usb-unanswered-install", "2-install.failure.screen.txt", "Installation cancelled.\n", ""),
+    ("usb-unanswered-install", "2-install.failure.screen.txt", "Installation cancelled.\n", "Installation cancelled: no disk was chosen.\n"),
+    ("usb-unanswered-install", "2-install.console-proof.log", "PROBE failure-alive=no-reboot-or-halt\n", ""),
+    ("usb-unanswered-install", "2-install.ttyS1.log", "decoy-parts=0", "decoy-parts=1"),
+    ("usb-unanswered-install", "2-install.screen.log", "cancelled.\n", "cancelled.\nBluefin Server is installed.\n"),
     ("usb-cancelled-install", "2-install.failure.screen.txt", "Installation cancelled: no disk was chosen.\n", ""),
     ("usb-cancelled-install", "2-install.failure.screen.txt", "No disk was changed.\n", ""),
     ("usb-cancelled-install", "2-install.console-proof.log", "PROBE failure-alive=no-reboot-or-halt\n", ""),
@@ -364,6 +376,7 @@ def test_an_unchecked_wrong_answer_fails_its_scenario(host, monkeypatch, case, l
     ("root-password-mismatch", "usb-minimal"),
     ("root-password-repeated-empty", "usb-minimal"),
     ("confirm-no", "usb-declined-install"),
+    ("confirm-empty-or-invalid", "usb-unanswered-install"),
     ("disk-cancel", "usb-cancelled-install"),
 ])
 def test_wrong_and_declining_answers_are_covered(choice, case):
