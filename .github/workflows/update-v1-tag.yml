@@ -125,7 +125,7 @@ jobs:
           if [ -n "${PREVIOUS}" ] && git merge-base --is-ancestor "${PREVIOUS}" "${SHA}"; then
             # A file in the gnome-e2e action whose only change is pinned-SHA
             # swaps in `uses:` lines (Renovate digest bumps) needs no VM.
-            git diff --name-only "${PREVIOUS}" "${SHA}" \
+            git diff --no-renames --name-only "${PREVIOUS}" "${SHA}" \
               | python3 scripts/v1_gate_pins.py "${PREVIOUS}" "${SHA}" 2> pins.txt > changed.txt
             # Changed action steps the GNOME OS canary skips: a canary pass
             # does not cover them, so they keep the hold.

@@ -18,10 +18,10 @@ bootc reboots or result propagation (testsuite#1027, parent #1021).
 
 `scripts/vm_validation_plan.py` maps changed paths to the minimal
 representative `e2e.yml` suites. Rules live in its `RULES` table; tests in
-`tests/unit/test_vm_validation_plan.py`.
+`tests/unit/test_vm_validation_plan.py`. `--no-renames` keeps a moved file's old path (#1732).
 
 ```bash
-git diff --name-only upstream/main...HEAD | python3 scripts/vm_validation_plan.py
+git diff --no-renames --name-only upstream/main...HEAD | python3 scripts/vm_validation_plan.py
 ```
 
 | Changed path | Suites to boot |
