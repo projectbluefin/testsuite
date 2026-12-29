@@ -84,6 +84,13 @@ SAMPLES = {
         "PROBE failure-parts=0 decoy-parts=0\n",
         "2-install.screen.log": "Installation cancelled: no disk was chosen.\n",
     },
+    "usb-no-disk": {
+        "2-install.failure.screen.txt": "Installation cancelled: no disk to install to was found "
+        "(the USB stick itself is never offered).\nNo disk was changed.\n",
+        "2-install.console-proof.log": "PROBE failure-alive=no-reboot-or-halt\n",
+        "2-install.ttyS1.log": "PROBE cancel-sysinstall-state=inactive invocation=\nPROBE cancel-disks=0\n",
+        "2-install.screen.log": "Installation cancelled: no disk to install to was found\n",
+    },
     "usb-only-disk-install": {
         "2-install.screen.log": "=== screen 42.00 rows 25 cols 80 x 0 cursor 12\n"
         "  1) 16G      virtio-bluefin-target\nDisk number [1], or q to cancel:\n",
@@ -280,7 +287,7 @@ def test_every_inventory_entry_is_covered_or_names_its_gap(kind):
 
 
 def test_a_complete_run_is_publishable_only_without_gaps(finished):
-    assert [e["status"] for e in finished.report[0]["elements"]] == ["passed"] * 10
+    assert [e["status"] for e in finished.report[0]["elements"]] == ["passed"] * 11
     good = _judge(finished)
     assert good["problems"] == [] and good["gaps"] == [] and good["publishable"] is True
     assert [s["image"] for s in good["steps"]] == [
@@ -300,7 +307,7 @@ def test_a_server_that_saves_png_files_is_accepted(host, monkeypatch):
     for ppm in list(host.samples.rglob("*.ppm")):
         _ppm_to_png(str(ppm), str(ppm.with_suffix(".png")))
         ppm.unlink()
-    assert [e["status"] for e in _run_feature(monkeypatch)[0]["elements"]] == ["passed"] * 10
+    assert [e["status"] for e in _run_feature(monkeypatch)[0]["elements"]] == ["passed"] * 11
     for checkpoint in INVENTORY["checkpoints"]:
         if "image" in checkpoint:
             state = host.samples / _key(INVENTORY["cases"][checkpoint["case"]]["env"])
@@ -367,6 +374,13 @@ def test_a_missing_outcome_fails_its_scenario(host, monkeypatch):
     ("usb-cancelled-install", "2-install.ttyS1.log", "cancel-disks=2", "cancel-disks=1"),
     ("usb-cancelled-install", "2-install.ttyS1.log", "decoy-parts=0", "decoy-parts=1"),
     ("usb-cancelled-install", "2-install.screen.log", "chosen.\n", "chosen.\nBluefin Server is installed.\n"),
+    ("usb-no-disk", "2-install.failure.screen.txt", "Installation cancelled: no disk to install to was found", "Installation cancelled"),
+    ("usb-no-disk", "2-install.failure.screen.txt", "No disk was changed.\n", ""),
+    ("usb-no-disk", "2-install.screen.log", "found\n", "found\nDisk number [1], or q to cancel:\n"),
+    ("usb-no-disk", "2-install.console-proof.log", "PROBE failure-alive=no-reboot-or-halt\n", ""),
+    ("usb-no-disk", "2-install.ttyS1.log", "sysinstall-state=inactive", "sysinstall-state=failed"),
+    ("usb-no-disk", "2-install.ttyS1.log", "cancel-disks=0", "cancel-disks=1"),
+    ("usb-no-disk", "2-install.screen.log", "found\n", "found\nBluefin Server is installed.\n"),
     ("usb-only-disk-install", "2-install.screen.log", "Disk number [1], or q", "Disk number (1-2), or q"),
     ("usb-only-disk-install", "2-install.screen.log", "cancel:\n", "cancel: 1\n"),
     ("usb-only-disk-install", "2-install.screen.log", "target\n", "target\n  2) 8G       virtio-bluefin-decoy\n"),
@@ -400,6 +414,10 @@ def test_wrong_and_declining_answers_are_covered(choice, case):
 
 def test_the_only_disk_default_is_covered():
     assert {"id": "disk-single-enter-default", "case": "usb-only-disk-install"} in INVENTORY["choices"]
+
+
+def test_having_no_disk_is_covered():
+    assert {"id": "disk-none-available", "case": "usb-no-disk"} in INVENTORY["choices"]
 
 
 def test_a_hung_harness_is_stopped_with_its_children(host, tmp_path):
