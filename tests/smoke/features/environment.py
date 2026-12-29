@@ -43,6 +43,11 @@ try:
 except ImportError:
     from tests.smoke.features.steps.app_support import launch_target_available
 
+from tests.shared.headless_input import (
+    rawinput_key_combo,
+    rawinput_press_key,
+    rawinput_type_text,
+)
 from tests.shared.runtime_env import in_container_lane
 
 # ── qecore keyboard key mapping patch ────────────────────────────────────────
@@ -174,7 +179,9 @@ def _emit_characters_to_device(device, characters: str) -> None:
 
 
 def _patched_keyboard_character_input(characters_to_write: str) -> None:
-    """Type characters via uinput without crashing on shifted or punctuation keys."""
+    """Type characters via dogtail.rawinput in container lanes, else uinput."""
+    if rawinput_type_text(characters_to_write):
+        return
     try:
         import qecore.utility as qu
         qu.check_uinput_availability()
@@ -198,7 +205,9 @@ _KEY_NAME_MAP = {
 
 
 def _patched_keyboard_key_input(key_to_press: str) -> None:
-    """Press a key via uinput, mapping aliases like 'Return' to 'ENTER'."""
+    """Press a key via dogtail.rawinput in container lanes, else uinput."""
+    if rawinput_press_key(key_to_press):
+        return
     try:
         import qecore.utility as qu
         qu.check_uinput_availability()
@@ -224,6 +233,8 @@ try:
         _orig_keyboard_key_combo_input = _qecore_cs.keyboard_key_combo_input
 
         def _patched_keyboard_key_combo_input(combo):
+            if rawinput_key_combo(combo):
+                return None
             return _orig_keyboard_key_combo_input(_normalize_key_combo(combo))
 
         _qecore_cs.keyboard_key_combo_input = _patched_keyboard_key_combo_input
@@ -242,6 +253,15 @@ try:
         _qecore_util.keyboard_character_input = _patched_keyboard_character_input
     if hasattr(_qecore_util, "keyboard_key_input"):
         _qecore_util.keyboard_key_input = _patched_keyboard_key_input
+    if hasattr(_qecore_util, "keyboard_key_combo_input"):
+        _orig_util_combo_input = _qecore_util.keyboard_key_combo_input
+
+        def _patched_util_combo_input(combo):
+            if rawinput_key_combo(combo):
+                return None
+            return _orig_util_combo_input(_normalize_key_combo(combo))
+
+        _qecore_util.keyboard_key_combo_input = _patched_util_combo_input
 except Exception as _e:  # noqa: BLE001
     pass
 
@@ -346,6 +366,7 @@ def _detect_image_family(context) -> None:
     image name is matched, so the "projectbluefin" org cannot false-positive.
     """
     image_ref = _image_ref(context)
+    context.image_under_test = image_ref
     _detect_composed_common_image(context)
     if image_ref:
         context.is_bluefin_image = is_bluefin_image(image_ref)
@@ -652,12 +673,13 @@ def before_scenario(context, scenario) -> None:
         return
 
     # Skip @bluefin scenarios on non-Bluefin images (e.g. dakota).
+    detected_image = getattr(context, "image_under_test", "") or os.environ.get("IMAGE", "unknown")
     if not getattr(context, "is_bluefin_image", True):
         if "bluefin" in scenario_tags:
             try:
                 scenario.skip(
                     f"Skipping @bluefin scenario on non-Bluefin image "
-                    f"(IMAGE={os.environ.get('IMAGE', 'unknown')})"
+                    f"(IMAGE={detected_image})"
                 )
             except TypeError:
                 scenario.skip()
@@ -669,7 +691,7 @@ def before_scenario(context, scenario) -> None:
             try:
                 scenario.skip(
                     f"Skipping @dakota_only scenario on non-Dakota image "
-                    f"(IMAGE={os.environ.get('IMAGE', 'unknown')})"
+                    f"(IMAGE={detected_image})"
                 )
             except TypeError:
                 scenario.skip()
@@ -705,7 +727,7 @@ def before_scenario(context, scenario) -> None:
         try:
             scenario.skip(
                 f"Skipping {family_skip} "
-                f"(IMAGE={os.environ.get('IMAGE', 'unknown')})"
+                f"(IMAGE={detected_image})"
             )
         except TypeError:
             scenario.skip()

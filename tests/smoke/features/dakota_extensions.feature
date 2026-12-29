@@ -37,7 +37,7 @@ Feature: Dakota GNOME Shell extension presence and configuration
     * GNOME Shell is accessible via AT-SPI
     * GNOME extension "custom-command-list@storageb.github.com" is enabled
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/menuoptions-setting" has value "2"
-    * Dconf path "/org/gnome/shell/extensions/custom-command-list/menuicon-setting" has value "'ublue-logo-symbolic'"
+    * Dconf path "/org/gnome/shell/extensions/custom-command-list/menuicon-setting" matches the shipped Bluefin logo icon
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/menulocation-setting" has value "1"
     * Dconf path "/org/gnome/shell/extensions/custom-command-list/command-order" has value "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]"
 

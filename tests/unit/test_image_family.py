@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.shared.image_family import (
+    _image_from_os_release,
     image_name,
     image_under_test,
     is_bluefin_image,
@@ -161,3 +162,44 @@ def test_dakota_family_follows_dakota_defaults_by_image_name(image, expected):
 def test_composed_common_image_matches_the_candidate_name_only(image, expected):
     """Common's composed image overlays Common's files on its base image (#1404)."""
     assert is_composed_common_image(image) is expected
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ('ID="bluefin-dakota"\nIMAGE_ID="dakota-nvidia"\nIMAGE_NAME="dakota-nvidia"\n', "dakota-nvidia"),
+        ('ID="bluefin-dakota"\nIMAGE_NAME="dakota"\n', "dakota"),
+        ("ID='bluefin-dakota'\n", "bluefin-dakota"),
+        ("# comment\nNAME=Bluefin\n", ""),
+    ],
+)
+def test_image_from_os_release_prefers_image_id_then_name_then_id(tmp_path, content, expected):
+    os_release = tmp_path / "os-release"
+    os_release.write_text(content, encoding="utf-8")
+    assert _image_from_os_release(str(os_release)) == expected
+
+
+def test_image_from_os_release_missing_file_returns_empty(tmp_path):
+    assert _image_from_os_release(str(tmp_path / "missing")) == ""
+
+
+def test_image_under_test_falls_back_to_os_release_only_in_bootc_container(monkeypatch):
+    monkeypatch.setattr("tests.shared.image_family.in_container_lane", lambda: True)
+    monkeypatch.setattr("os.path.isfile", lambda path: path == "/usr/bin/bootc")
+    monkeypatch.setattr("tests.shared.image_family._image_from_os_release", lambda: "dakota")
+    assert image_under_test() == "dakota"
+
+    # Explicit env var still takes precedence over os-release.
+    monkeypatch.setenv("IMAGE", "ghcr.io/projectbluefin/utah:testing")
+    assert image_under_test() == "ghcr.io/projectbluefin/utah:testing"
+
+
+def test_image_under_test_ignores_os_release_outside_bootc_container(monkeypatch):
+    monkeypatch.setattr("tests.shared.image_family.in_container_lane", lambda: True)
+    monkeypatch.setattr("os.path.isfile", lambda path: False)
+    monkeypatch.setattr("tests.shared.image_family._image_from_os_release", lambda: "fedora")
+    assert image_under_test() == ""
+
+    monkeypatch.setattr("tests.shared.image_family.in_container_lane", lambda: False)
+    monkeypatch.setattr("os.path.isfile", lambda path: path == "/usr/bin/bootc")
+    assert image_under_test() == ""

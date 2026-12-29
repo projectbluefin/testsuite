@@ -36,7 +36,8 @@ Feature: Power status color extension alerts
     And Quick Settings power button does not have style class "power-status-reboot"
     When the power status color extension stops simulating uptime overdue and re-evaluates status
     And file "/run/reboot-required" is removed from the host
-    Then Quick Settings power button has no power status alert style classes
+    Then Quick Settings power button does not have style class "power-status-reboot" within 5 seconds
+    And Quick Settings power button has no power status alert style classes
 
   @extensions @power_status @regression
   Scenario: Extension cleans up style classes and timers on disable

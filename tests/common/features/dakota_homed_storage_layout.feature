@@ -1,4 +1,6 @@
-@common @dakota_only
+# systemd-homed activation, LUKS, PAM, and separate /var storage require a
+# booted VM; nested containers wedge systemd-homed in creating/inactive.
+@common @dakota_only @vm_only
 Feature: systemd-homed account storage on a bootc Dakota system
   bootc replaces /usr and merges /etc on every upgrade and rollback, and it
   keeps /var. On Dakota /home is a bind mount of /var/home. A homed account

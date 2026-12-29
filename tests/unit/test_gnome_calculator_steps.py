@@ -28,6 +28,7 @@ def _import_calculator_steps(tree_available: bool = True):
     sys.modules["qecore.common_steps"] = qecore_common_stub
 
     app_support_stub = types.ModuleType("app_support")
+    app_support_stub.atspi_click = MagicMock()
     app_support_stub.launch_background = MagicMock()
     from tests.shared import app_support as shared_app_support  # noqa: PLC0415
     app_support_stub.describe_subtree = shared_app_support.describe_subtree
@@ -370,3 +371,23 @@ class TestCalculatorDisplayIsCleared:
 
     def test_history_label_is_ignored(self):
         self._check(_Node("frame", children=[_Node("list", children=[_Node("label", name="8+1")]), _Node("text", text="")]))
+
+
+class TestCalculatorUsesAtspiClick:
+    def test_click_button_uses_atspi_click(self):
+        m = _import_calculator_steps()
+        button = _Node("button", name="1")
+        with patch.object(m, "_calculator_button", return_value=button), \
+             patch.object(m, "atspi_click") as click, \
+             patch.object(m, "sleep"):
+            m.click_calculator_button(MagicMock(), "1")
+        click.assert_called_once_with(button)
+
+    def test_clear_display_uses_atspi_click(self):
+        m = _import_calculator_steps()
+        clear_btn = _Node("button", name="C")
+        with patch.object(m, "_calculator_button", return_value=clear_btn), \
+             patch.object(m, "atspi_click") as click, \
+             patch.object(m, "sleep"):
+            m.clear_calculator_display(MagicMock())
+        click.assert_called_once_with(clear_btn)

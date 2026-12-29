@@ -14,6 +14,7 @@ try:
 except Exception:  # noqa: BLE001
     pass
 from app_support import launch_background
+from tests.shared.runtime_env import in_container_lane
 
 
 def _skip_if_no_atspi(context) -> bool:
@@ -30,10 +31,10 @@ SETTINGS_APP_NAMES = ("gnome-control-center", "Settings")
 SETTINGS_A11Y_ENV = {
     "XDG_CURRENT_DESKTOP": "GNOME",
     "GNOME_ACCESSIBILITY": "1",
-    "AT_SPI_BUS_ADDRESS": os.environ.get(
-        "AT_SPI_BUS_ADDRESS", f"unix:path=/run/user/{os.getuid()}/at-spi/bus"
-    ),
 }
+_atspi_env = os.environ.get("AT_SPI_BUS_ADDRESS", "")
+if _atspi_env and _atspi_env != os.environ.get("DBUS_SESSION_BUS_ADDRESS", ""):
+    SETTINGS_A11Y_ENV["AT_SPI_BUS_ADDRESS"] = _atspi_env
 SETTINGS_LAUNCH_TARGETS = (
     ("command", "gnome-control-center"),
     ("desktop", "org.gnome.Settings.desktop"),
@@ -66,21 +67,39 @@ SETTINGS_PANEL_IDS = {
 }
 
 
-def _settings_app(timeout: int = 15):
+def _find_settings_app_now():
+    """Return the Settings AT-SPI app if currently registered, else None."""
+    if not callable(getattr(tree.root, "applications", None)):
+        return None
+    for app in tree.root.applications():
+        name = getattr(app, "name", None) or (app.get_name() if hasattr(app, "get_name") else None)
+        if isinstance(name, str):
+            clean = name.strip("'\" ")
+            if clean in SETTINGS_APP_NAMES or "settings" in clean.lower() or "control-center" in clean.lower():
+                return app
+    return None
+
+
+def _settings_app(timeout: int | None = None):
     """Find the Settings app in the AT-SPI tree, retrying for up to ``timeout`` seconds."""
     import time
+    if timeout is None:
+        timeout = 45 if in_container_lane() else 15
     deadline = time.monotonic() + timeout
     last_error = None
+    registered: list[str] = []
     while True:
         try:
+            registered = []
             if callable(getattr(tree.root, "applications", None)):
                 for app in tree.root.applications():
                     name = getattr(app, "name", None) or (app.get_name() if hasattr(app, "get_name") else None)
                     if isinstance(name, str):
                         clean = name.strip("'\" ")
+                        registered.append(clean)
                         if clean in SETTINGS_APP_NAMES or "settings" in clean.lower() or "control-center" in clean.lower():
                             return app
-            last_error = f"none of {SETTINGS_APP_NAMES} registered"
+            last_error = f"none of {SETTINGS_APP_NAMES} registered (found: {sorted(registered)})"
         except Exception as exc:  # noqa: BLE001
             last_error = exc
         remaining = deadline - time.monotonic()
@@ -108,6 +127,10 @@ def _settings_window(timeout: int = 10):
 @step("Launch Settings via command")
 def launch_settings_via_command(context) -> None:
     if _skip_if_no_atspi(context):
+        return
+    # In container lanes, reuse an already-registered Settings instance instead
+    # of killing it and paying a ~30s cold-start penalty on every scenario.
+    if in_container_lane() and _find_settings_app_now() is not None:
         return
     # Kill any pre-running daemon — it may have started before toolkit-accessibility
     # was enabled and therefore won't be registered with AT-SPI. The fresh launch
@@ -256,12 +279,13 @@ def navigate_to_settings_panel(context, name: str) -> None:
         # dies with the session and never registers on AT-SPI.
         _ssh_launch(f"gnome-control-center {panel_id}", SETTINGS_A11Y_ENV)
     else:
-        try:
-            if shutil.which("pkill"):
-                subprocess.run(["pkill", "-9", "gnome-control-c"], capture_output=True, text=True)
-        except Exception:  # noqa: BLE001
-            pass
-        sleep(0.5)
+        if not (in_container_lane() and _find_settings_app_now() is not None):
+            try:
+                if shutil.which("pkill"):
+                    subprocess.run(["pkill", "-9", "gnome-control-c"], capture_output=True, text=True)
+            except Exception:  # noqa: BLE001
+                pass
+            sleep(0.5)
         local_env = {**os.environ, **SETTINGS_A11Y_ENV}
         subprocess.Popen(
             ["gnome-control-center", panel_id],

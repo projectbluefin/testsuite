@@ -1,4 +1,6 @@
-@common @dakota_only
+# systemd-homed activation, LUKS, PAM, and separate /var storage require a
+# booted VM; nested containers wedge systemd-homed in creating/inactive.
+@common @dakota_only @vm_only
 Feature: Dakota's login stacks with a systemd-homed account
   GDM's password login and sshd go through password-auth, and Dakota's
   system-auth puts pam_fprintd before pam_systemd_home. These scenarios run

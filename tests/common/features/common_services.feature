@@ -8,6 +8,8 @@ Feature: Bluefin common systemd service health
   # Dakota and Utah delete rechunker-group-fix.service, and systemctl reports
   # Result=success for a unit that does not exist, so there they check the
   # boot-time image record instead. Other images keep the rechunker check.
+  # Containers have no booted deployment for ublue-booted-image.service.
+  @vm_only
   Scenario: Boot-time image record service completed successfully
     * Run SSH command: ". /etc/os-release; case $IMAGE_ID in dakota*|utah) systemctl is-active --quiet ublue-booted-image.service && test -s /run/ublue-os/booted-image ;; *) test $(systemctl show rechunker-group-fix.service --property=Result --value) = success && ! systemctl list-units --state=failed --plain --no-legend | grep -qF rechunker-group-fix.service ;; esac"
     * SSH command return code is "0"

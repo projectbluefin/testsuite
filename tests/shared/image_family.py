@@ -1,10 +1,38 @@
 """Image-family selection for variant-tagged behave scenarios."""
 import os
 
+from tests.shared.runtime_env import in_container_lane
+
 _BLUEFIN_FAMILY_NAMES = ("bluefin", "bazzite", "utah", "common")
 # Images that follow Dakota's desktop defaults, such as its default-enabled
 # GNOME Shell extension set (Utah since projectbluefin/utah#1252).
 _DAKOTA_FAMILY_NAMES = ("dakota", "utah")
+_OS_RELEASE_KEYS = ("IMAGE_ID", "IMAGE_NAME", "ID")
+
+
+def _image_from_os_release(path: str = "/etc/os-release") -> str:
+    """Read the image identity from os-release inside a nested bootc container.
+
+    Checks ``IMAGE_ID``, then ``IMAGE_NAME``, then ``ID``. Returns ``""`` when
+    the file is missing, unreadable, or lacks those keys.
+    """
+    values: dict[str, str] = {}
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for raw_line in handle:
+                line = raw_line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                key = key.strip()
+                if key in _OS_RELEASE_KEYS:
+                    values[key] = value.strip().strip('"').strip("'")
+    except OSError:
+        return ""
+    for key in _OS_RELEASE_KEYS:
+        if values.get(key):
+            return values[key]
+    return ""
 
 
 def image_name(image: str) -> str:
@@ -18,12 +46,22 @@ def image_under_test(userdata=None) -> str:
     Precedence is BASE_IMAGE, then IMAGE, then ``-D image=`` (userdata), as
     the common suite has always resolved it. This differs from the software
     suite, which checks ``-D image=`` before IMAGE.
+
+    In a nested bootc container lane (``/run/.containerenv`` and
+    ``/usr/bin/bootc`` both present), fall back to ``/etc/os-release`` when
+    none of those sources are set so Dakota/Utah images are not misread as
+    unknown.
     """
-    return (
+    configured = (
         os.environ.get("BASE_IMAGE")
         or os.environ.get("IMAGE")
         or (userdata or {}).get("image", "")
     )
+    if configured:
+        return configured
+    if in_container_lane() and os.path.isfile("/usr/bin/bootc"):
+        return _image_from_os_release()
+    return ""
 
 
 def is_bluefin_image(image: str) -> bool:
