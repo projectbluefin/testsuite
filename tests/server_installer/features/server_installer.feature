@@ -74,6 +74,17 @@ Feature: Native Bluefin Server installer
     And the "2-install.ttyS1.log" log shows "PROBE failure-parts=0 decoy-parts=0"
     And the "2-install.screen.log" log never shows "is installed."
 
+  Scenario: Pressing Enter alone picks the only disk and installs to it
+    When Server's installer harness runs the "usb-only-disk-install" case
+    Then the "2-install.screen.log" log shows "Disk number [1], or q to cancel:"
+    # Enter was pressed alone: no number was typed.
+    And the "2-install.screen.log" log never shows "Disk number [1], or q to cancel: 1"
+    And the "2-install.screen.log" log never shows "virtio-bluefin-decoy"
+    And the "2-install.ttyS1.log" log shows "PROBE-LOG disk-choice BLUEFIN_INSTALL_TARGET=/dev/disk/by-id/virtio-bluefin-target"
+    And the "2-install.ttyS1.log" log shows "PROBE sysinstall=success installed-slot-b=0 installed-parts=3 decoy-parts=none"
+    And the "3-first-boot.ttyS1.log" log shows "PROBE root=xfs@bluefin-target"
+    And the "3-first-boot.ttyS1.log" log shows "PROBE failed=0"
+
   Scenario: An unattended install without Secure Boot needs explicit permission
     When Server's installer harness runs the "usb-secure-boot-off" case
     Then the "2-refused.ttyS1.log" log shows "PROBE secure-boot-check=exit-code 1"
