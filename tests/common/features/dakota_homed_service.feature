@@ -1,4 +1,6 @@
-@common @dakota_only
+# systemd-homed activation, LUKS, PAM, and separate /var storage require a
+# booted VM; nested containers wedge systemd-homed in creating/inactive.
+@common @dakota_only @vm_only
 Feature: systemd-homed keeps working through a restart and refused requests on Dakota
   systemd-homed keeps each account's record in /var/lib/systemd/home and
   reads it again when it starts. These scenarios prove that a restart keeps

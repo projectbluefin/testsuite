@@ -1,4 +1,6 @@
-@common @dakota_only
+# systemd-homed activation, LUKS, PAM, and separate /var storage require a
+# booted VM; nested containers wedge systemd-homed in creating/inactive.
+@common @dakota_only @vm_only
 Feature: systemd-homed directory accounts on Dakota
   Dakota runs systemd-homed (systemd 262.1, enabled by systemd's own preset)
   and lists pam_systemd_home in its login stacks. Each scenario creates a

@@ -1,4 +1,6 @@
-@common @dakota_only
+# systemd-homed activation, LUKS, PAM, and separate /var storage require a
+# booted VM; nested containers wedge systemd-homed in creating/inactive.
+@common @dakota_only @vm_only
 Feature: systemd-homed administrator accounts on Dakota
   On Dakota an administrator is a member of wheel, and the image's sudoers
   grants wheel "ALL=(ALL) ALL". A homed account's groups come from its own

@@ -72,3 +72,28 @@ class TestDconfPathHasValue:
                     "/org/gnome/shell/extensions/custom-command-list/menuicon-setting",
                     "'ublue-logo-symbolic'",
                 )
+
+
+class TestDconfPathMatchesShippedLogoIcon:
+    @pytest.mark.parametrize(
+        ("vendor", "expected_icon"),
+        [
+            ("Framework\n", "'framework-logo-symbolic'"),
+            ("QEMU\n", "'ublue-logo-symbolic'"),
+            ("", "'ublue-logo-symbolic'"),
+        ],
+    )
+    def test_selects_expected_icon_from_dmi_vendor(self, vendor, expected_icon):
+        context = MagicMock()
+        with patch.object(ges, "_run_host", return_value=(vendor, 0, "")) as run_host, \
+             patch.object(ges, "dconf_path_has_value") as check_dconf:
+            ges.dconf_path_matches_shipped_logo_icon(
+                context,
+                "/org/gnome/shell/extensions/custom-command-list/menuicon-setting",
+            )
+        run_host.assert_called_once()
+        check_dconf.assert_called_once_with(
+            context,
+            "/org/gnome/shell/extensions/custom-command-list/menuicon-setting",
+            expected_icon,
+        )

@@ -466,6 +466,17 @@ class TestWelcomeModal:
         _with_apps(m, _node("bazaar", descendants=[_node("Skip", "push button")]))
         assert m._welcome_skip_buttons() == []
 
+    def test_escape_uses_rawinput_in_container_lane(self):
+        m = _import_software_steps()
+        skip = _node("Skip", "push button")
+        self._shell(m, skip)
+        modules, key = self._keyboard()
+        with modules, patch("tests.shared.headless_input.rawinput_press_key",
+                            side_effect=lambda _: (setattr(skip, "showing", False), True)[1]) as raw:
+            m.dismiss_bluefin_welcome_dialog()
+        raw.assert_called_once_with("Escape")
+        key.assert_not_called()
+
 
 class TestVmCoredumpStep:
     def test_no_entries_passes(self):

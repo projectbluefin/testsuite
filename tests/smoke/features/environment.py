@@ -43,6 +43,11 @@ try:
 except ImportError:
     from tests.smoke.features.steps.app_support import launch_target_available
 
+from tests.shared.headless_input import (
+    rawinput_key_combo,
+    rawinput_press_key,
+    rawinput_type_text,
+)
 from tests.shared.runtime_env import in_container_lane
 
 # ── qecore keyboard key mapping patch ────────────────────────────────────────
@@ -173,35 +178,10 @@ def _emit_characters_to_device(device, characters: str) -> None:
             device.emit(_KEY_LEFTSHIFT, 0)
 
 
-_RAWINPUT_KEY_MAP = {
-    "return": "Return",
-    "enter": "Return",
-    "esc": "Escape",
-    "escape": "Escape",
-    "tab": "Tab",
-    "backspace": "BackSpace",
-    "space": "space",
-}
-
-
 def _patched_keyboard_character_input(characters_to_write: str) -> None:
-    """Type characters via dogtail.rawinput in container lanes, else uinput.
-
-    Headless mutter (``--headless``) ignores kernel ``/dev/uinput`` events;
-    ``dogtail.rawinput`` routes through ``org.gnome.PonytailDaemon`` ->
-    ``org.gnome.Mutter.RemoteDesktop`` instead.
-    """
-    if in_container_lane():
-        try:
-            from dogtail.rawinput import typeText
-
-            typeText(str(characters_to_write))
-            return
-        except Exception as exc:  # noqa: BLE001
-            print(
-                f"WARNING: rawinput typeText failed ({exc}); falling back to uinput",
-                flush=True,
-            )
+    """Type characters via dogtail.rawinput in container lanes, else uinput."""
+    if rawinput_type_text(characters_to_write):
+        return
     try:
         import qecore.utility as qu
         qu.check_uinput_availability()
@@ -226,18 +206,8 @@ _KEY_NAME_MAP = {
 
 def _patched_keyboard_key_input(key_to_press: str) -> None:
     """Press a key via dogtail.rawinput in container lanes, else uinput."""
-    if in_container_lane():
-        try:
-            from dogtail.rawinput import pressKey
-
-            raw_key = _RAWINPUT_KEY_MAP.get(str(key_to_press).lower(), str(key_to_press))
-            pressKey(raw_key)
-            return
-        except Exception as exc:  # noqa: BLE001
-            print(
-                f"WARNING: rawinput pressKey failed ({exc}); falling back to uinput",
-                flush=True,
-            )
+    if rawinput_press_key(key_to_press):
+        return
     try:
         import qecore.utility as qu
         qu.check_uinput_availability()
@@ -263,16 +233,8 @@ try:
         _orig_keyboard_key_combo_input = _qecore_cs.keyboard_key_combo_input
 
         def _patched_keyboard_key_combo_input(combo):
-            if in_container_lane():
-                try:
-                    from dogtail.rawinput import keyCombo
-
-                    return keyCombo(combo)
-                except Exception as exc:  # noqa: BLE001
-                    print(
-                        f"WARNING: rawinput keyCombo failed ({exc}); falling back to uinput",
-                        flush=True,
-                    )
+            if rawinput_key_combo(combo):
+                return None
             return _orig_keyboard_key_combo_input(_normalize_key_combo(combo))
 
         _qecore_cs.keyboard_key_combo_input = _patched_keyboard_key_combo_input
@@ -291,6 +253,15 @@ try:
         _qecore_util.keyboard_character_input = _patched_keyboard_character_input
     if hasattr(_qecore_util, "keyboard_key_input"):
         _qecore_util.keyboard_key_input = _patched_keyboard_key_input
+    if hasattr(_qecore_util, "keyboard_key_combo_input"):
+        _orig_util_combo_input = _qecore_util.keyboard_key_combo_input
+
+        def _patched_util_combo_input(combo):
+            if rawinput_key_combo(combo):
+                return None
+            return _orig_util_combo_input(_normalize_key_combo(combo))
+
+        _qecore_util.keyboard_key_combo_input = _patched_util_combo_input
 except Exception as _e:  # noqa: BLE001
     pass
 

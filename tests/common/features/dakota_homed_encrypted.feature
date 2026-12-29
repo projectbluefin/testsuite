@@ -1,4 +1,6 @@
-@common @dakota_only
+# systemd-homed activation, LUKS, PAM, and separate /var storage require a
+# booted VM; nested containers wedge systemd-homed in creating/inactive.
+@common @dakota_only @vm_only
 Feature: systemd-homed encrypted (LUKS) accounts on Dakota
   A homed account with LUKS storage keeps its home in an encrypted image
   file, /home/USER.home, with a btrfs file system inside. The account's

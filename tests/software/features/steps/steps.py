@@ -68,7 +68,7 @@ def _run_in_session(context, cmd: str, timeout: int = 15) -> subprocess.Complete
     the runner container does not have, so the command is forwarded over SSH
     with `/tmp/session.env` sourced first.
     """
-    full = f"source /tmp/session.env 2>/dev/null; {cmd}"
+    full = f"if [ -f /tmp/session.env ]; then . /tmp/session.env; fi; {cmd}"
     if _IN_CONTAINER:
         return subprocess.run(
             ssh_argv(context) + [full],
@@ -213,9 +213,12 @@ def dismiss_bluefin_welcome_dialog(timeout: float = 5) -> None:
     """
     if not _welcome_skip_buttons():
         return
-    from qecore.utility import keyboard_key_input
+    from tests.shared.headless_input import rawinput_press_key
 
-    keyboard_key_input("ESC")
+    if not rawinput_press_key("Escape"):
+        from qecore.utility import keyboard_key_input
+
+        keyboard_key_input("ESC")
     _poll("Bluefin welcome dialog dismissed", timeout, lambda: not _welcome_skip_buttons())
 
 

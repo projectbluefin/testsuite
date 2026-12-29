@@ -190,6 +190,18 @@ def dconf_path_has_value(context, path: str, expected_value: str) -> None:
     )
 
 
+@step('Dconf path "{path}" matches the shipped Bluefin logo icon')
+def dconf_path_matches_shipped_logo_icon(context, path: str) -> None:
+    """Expect Framework's logo on Framework DMI hardware, else ublue's."""
+    vendor, _, _ = _run_host("cat /sys/class/dmi/id/sys_vendor 2>/dev/null || true")
+    expected = (
+        "'framework-logo-symbolic'"
+        if "framework" in (vendor or "").lower()
+        else "'ublue-logo-symbolic'"
+    )
+    dconf_path_has_value(context, path, expected)
+
+
 def _extensions_app():
     last_error = None
     for name in EXTENSIONS_APP_NAMES:

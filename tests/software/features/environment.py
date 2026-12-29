@@ -13,9 +13,12 @@ from qecore.sandbox import TestSandbox
 from qecore.common_steps import *  # noqa: F401,F403
 
 from tests.shared.failed_setup import record_failed_setup
+from tests.shared.headless_input import install_container_keyboard_hooks
 from tests.shared.image_family import image_under_test
 from tests.shared.runtime_env import in_container_lane
 from tests.shared.ssh_config import is_local_target, populate_ssh_context, ssh_argv
+
+install_container_keyboard_hooks()
 
 try:
     from tests.shared.timing import record_end, record_start

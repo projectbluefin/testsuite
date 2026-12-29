@@ -277,8 +277,9 @@ def test_rawinput_used_in_container_lane_for_character_and_key_input(monkeypatch
     rawinput_stub.pressKey = MagicMock()
     rawinput_stub.keyCombo = MagicMock()
     monkeypatch.setitem(sys.modules, "dogtail.rawinput", rawinput_stub)
+    from tests.shared import headless_input as hi
+    monkeypatch.setattr(hi, "in_container_lane", lambda: True)
     env = importlib.import_module("tests.smoke.features.environment")
-    monkeypatch.setattr(env, "in_container_lane", lambda: True)
 
     env._patched_keyboard_character_input("hello")
     env._patched_keyboard_key_input("enter")

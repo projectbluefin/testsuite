@@ -233,13 +233,20 @@ and no FUSE document portal (`fusermount3: Permission denied`).
 - **Local hooks:** Suite `environment.py` hooks must use
   `tests/shared/ssh_config.py:is_local_target(context)` instead of importing
   `tests/shared/ssh_steps.py` (which would register `@step` decorators).
-- **Headless input:** `gnome-shell --headless` ignores `/dev/uinput`. Smoke
-  keyboard patches route through `dogtail.rawinput`
-  (`org.gnome.PonytailDaemon`) when `in_container_lane()` is True; Calculator
-  buttons use `atspi_click()` rather than coordinate clicks.
-- **`@vm_only`:** Scenarios that need a booted deployment, swapfile, or FUSE
-  portal carry `@vm_only` and are skipped by `smoke`, `common`, and `software`
-  in container lanes.
+- **Headless input:** `gnome-shell --headless` ignores `/dev/uinput`.
+  `tests/shared/headless_input.py` routes synthetic typing, key presses, and
+  combos through `dogtail.rawinput` (`org.gnome.PonytailDaemon`) in container
+  lanes, normalizing `<Ctrl><Q>` / `<LEFTCTRL><Q>` to `<Control>q` so rawinput
+  does not inject Shift; both `qecore.common_steps` and `qecore.utility` are
+  hooked. Calculator buttons use `atspi_click()` rather than coordinate clicks.
+- **POSIX shell env sourcing:** Use `if [ -f /tmp/session.env ]; then . /tmp/session.env; fi;`
+  in `_run_in_session()` helpers instead of `source`, which fails under `/bin/sh`
+  when `/tmp/session.env` is absent.
+- **Settings reuse:** In container lanes, `gnome_settings_steps.py` waits up to
+  45s for cold-start registration and reuses the running Settings instance.
+- **`@vm_only`:** Scenarios that need a booted deployment, swapfile, FUSE
+  portal, or `systemd-homed` (`dakota_homed_*.feature`) carry `@vm_only` and
+  are skipped by `smoke`, `common`, and `software` in container lanes.
 - **All-skipped suites:** Clear `context.sandbox._scenario_skipped = False`
   before early app-availability skips (`dx`, `smoke`, `developer`) so qecore's
   `after_all` does not assert `No scenario matched tags`.
