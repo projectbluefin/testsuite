@@ -159,3 +159,55 @@ def test_dakota_only_scenarios_skip_elsewhere(monkeypatch, image, skipped):
     scenario = MagicMock(effective_tags=["security", "apparmor", "dakota_only"])
     environment.before_scenario(context, scenario)
     assert scenario.skip.called is skipped
+
+
+@pytest.mark.parametrize("modules, skipped", [
+    ("capability,apparmor", True),
+    ("capability,selinux", False),
+    ("capability,apparmor,selinux", False),
+    ("capability", False),
+])
+def test_selinux_gate(monkeypatch, modules, skipped):
+    monkeypatch.setattr(environment, "run_ssh", lambda context, cmd: (modules, 0))
+    scenario = MagicMock(effective_tags=["security", "selinux"])
+    environment.before_scenario(MagicMock(), scenario)
+    assert scenario.skip.called is skipped
+
+
+def test_selinux_probe_failure_is_not_a_skip(monkeypatch):
+    monkeypatch.setattr(environment, "run_ssh", lambda context, cmd: ("", 255))
+    with pytest.raises(AssertionError, match="rc=255"):
+        environment.before_scenario(MagicMock(), MagicMock(effective_tags=["selinux"]))
+
+
+def test_dakota_profiles_require_all_baselines_and_lxc_variants(monkeypatch):
+    names = (*steps.DAKOTA_PROFILES, "lxc-container-default-with-nesting")
+    loaded = "\n".join(f"{name} (enforce)" for name in names)
+    _fake_vm(monkeypatch, {steps.LOADED_PROFILES: loaded})
+    steps.dakota_profiles_enforced(MagicMock())
+    for name in names:
+        line = f"{name} (enforce)"
+        replacements = ["", f"{name} (complain)"] if name in steps.DAKOTA_PROFILES else [f"{name} (complain)"]
+        for replacement in replacements:
+            _fake_vm(monkeypatch, {steps.LOADED_PROFILES: loaded.replace(line, replacement)})
+            with pytest.raises(AssertionError, match=name):
+                steps.dakota_profiles_enforced(MagicMock())
+
+
+def test_boot_denials_include_early_events(monkeypatch):
+    _fake_vm(monkeypatch, {"journalctl": f"{STATUS}\n{DENIED}"})
+    with pytest.raises(AssertionError, match="mount"):
+        steps.no_denials_since_boot(MagicMock())
+
+
+def test_reload_requires_local_rule_and_success(monkeypatch):
+    replies = {"bootc": '{"status":{"booted":{"composefs":{"verity":"abc"}}}}',
+               "findmnt": "ro,relatime"}
+    commands = _fake_vm(monkeypatch, replies)
+    steps.reload_on_composefs(MagicMock())
+    assert commands[-2:] == ["sudo -n systemctl reload apparmor.service",
+                             "sudo -n systemctl is-active apparmor.service"]
+    for failure in ("test -s", "reload"):
+        _fake_vm(monkeypatch, {**replies, failure: ("", 1)})
+        with pytest.raises(AssertionError, match=failure):
+            steps.reload_on_composefs(MagicMock())

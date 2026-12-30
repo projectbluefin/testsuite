@@ -2,6 +2,7 @@
 Feature: SELinux enforcing mode validation
   Validates that Bluefin runs correctly with SELinux enforcing and
   that no AVC denials are generated during normal desktop operation.
+  The security suite skips these scenarios when only AppArmor is active.
   Runner: plain SSH behave (runs inside the VM after boot).
   Known-acceptable AVC denials are documented in selinux_allowlist.yaml.
 
