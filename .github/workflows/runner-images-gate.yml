@@ -4,6 +4,16 @@ on:
   pull_request:
     branches: [main]
   merge_group:
+  workflow_call:
+    inputs:
+      export_images:
+        type: boolean
+        default: false
+    outputs:
+      runner:
+        value: ${{ jobs.runner-images.outputs.runner }}
+      kde:
+        value: ${{ jobs.runner-images.outputs.kde }}
 
 permissions:
   contents: read
@@ -12,18 +22,26 @@ jobs:
   runner-images:
     name: Runner images
     runs-on: ubuntu-latest
+    outputs:
+      runner: ${{ steps.changes.outputs.runner }}
+      kde: ${{ steps.changes.outputs.kde }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ inputs.export_images && 2 || 0 }}
           persist-credentials: false
 
       - name: Detect changed images
         id: changes
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-        run: bash scripts/runner-image-changes.sh "$BASE_SHA" >> "$GITHUB_OUTPUT"
+        run: |
+          # Match the VM plan's merge parent even if main moved.
+          if [[ "${{ inputs.export_images }}" == "true" ]]; then
+            BASE_SHA=HEAD^1
+          fi
+          bash scripts/runner-image-changes.sh "$BASE_SHA" >> "$GITHUB_OUTPUT"
 
       - name: No runner changes
         if: steps.changes.outputs.runner != 'true' && steps.changes.outputs.kde != 'true'
@@ -41,6 +59,18 @@ jobs:
           file: container/Containerfile.runner
           push: false
           platforms: linux/amd64
+          tags: localhost/testsuite:runner
+          outputs: ${{ inputs.export_images && format('type=docker,dest={0}/runner.tar', runner.temp) || '' }}
+
+      - name: Upload runner for VM checks
+        if: inputs.export_images && steps.changes.outputs.runner == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pr-runner
+          path: ${{ runner.temp }}/runner.tar
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
 
       - name: Build KDE runner
         if: steps.changes.outputs.kde == 'true'
@@ -50,3 +80,15 @@ jobs:
           file: container/Containerfile.kde-runner
           push: false
           platforms: linux/amd64
+          tags: localhost/testsuite:kde-runner
+          outputs: ${{ inputs.export_images && format('type=docker,dest={0}/kde-runner.tar', runner.temp) || '' }}
+
+      - name: Upload kde-runner for VM checks
+        if: inputs.export_images && steps.changes.outputs.kde == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pr-kde-runner
+          path: ${{ runner.temp }}/kde-runner.tar
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true

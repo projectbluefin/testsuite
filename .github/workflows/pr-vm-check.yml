@@ -88,9 +88,16 @@ jobs:
           echo "image=${NAME}@${DIGEST}" >> "$GITHUB_OUTPUT"
           echo "VM check image: \`${NAME}@${DIGEST}\`" >> "$GITHUB_STEP_SUMMARY"
 
+  runner-images:
+    needs: plan
+    if: needs.plan.outputs.action == 'gate'
+    uses: ./.github/workflows/runner-images-gate.yml
+    with:
+      export_images: true
+
   boot:
     name: Boot affected suites
-    needs: plan
+    needs: [plan, runner-images]
     if: needs.plan.outputs.action == 'gate'
     # e2e.yml's jobs ask for packages: write (screenshot push); a called
     # workflow cannot be granted less than its jobs request.
@@ -101,6 +108,8 @@ jobs:
     with:
       image: ${{ needs.plan.outputs.image }}
       suites: ${{ needs.plan.outputs.suites }}
+      pr_runner: ${{ needs.runner-images.outputs.runner == 'true' }}
+      pr_kde_runner: ${{ needs.runner-images.outputs.kde == 'true' }}
       test_ref: ${{ github.sha }}
       test_repository: ${{ github.repository }}
 
