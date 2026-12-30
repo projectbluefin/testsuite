@@ -1,0 +1,25 @@
+# Known-acceptable AppArmor denials for test VMs.
+#
+# Each entry documents an apparmor="DENIED" record observed during CI runs
+# that is either:
+#   - a known upstream issue with an open tracker, or
+#   - benign in the test-VM context (e.g. hardware paths that don't exist
+#     in QEMU).
+#
+# Format (field names are the ones in the audit record):
+#   - profile: the confining profile (required)
+#     operation: the denied operation, e.g. open, exec, capable (required)
+#     comm: the process comm field (required)
+#     name: the path or object; required when the record has one
+#     denied_mask: the denied access, e.g. r; required when the record has one
+#     capname: the capability; required when the record has one
+#     family: network family; required when the record has one
+#     sock_type: network socket type; required when the record has one
+#     reason: why this denial is acceptable (required)
+#     tracking: link to the issue or PR that tracks it (required)
+#
+# Every value matches exactly; there are no wildcards. An entry that matches
+# the testsuite_apparmor_canary profile defeats the canary. Prefer filing the
+# denial in the owning image repo over adding an entry here.
+
+allowed_denials: []
