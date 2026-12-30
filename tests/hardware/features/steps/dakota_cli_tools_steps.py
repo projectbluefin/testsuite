@@ -6,10 +6,13 @@ from behave import step
 
 from tests.shared.ssh_steps import run_ssh
 
-# Present only while at least one system extension is merged into /usr. This is
-# how a modular (sysext) build is told apart from a native one on the booted
-# system: a freshly installed native image has no merged extension.
-MERGED_SYSEXT_PROBE = "ls /usr/lib/extension-release.d/extension-release.*"
+# Present on modular (sysext) builds (/usr/lib/dakota-catalog or merged
+# extensions under /usr/lib/extension-release.d/). A native Dakota image has
+# neither.
+MODULAR_SYSEXT_PROBE = (
+    "test -d /usr/lib/dakota-catalog -o -x /usr/libexec/dakota-catalog "
+    "&& echo dakota-catalog || ls /usr/lib/extension-release.d/extension-release.*"
+)
 
 
 def _with_sbin(command: str) -> str:
@@ -41,7 +44,7 @@ def dakota_cli_tool_runs(context, command, code, marker):
 def native_dakota_cli_tool_runs(context, command, code, marker):
     tool = shlex.split(command)[0]
     if not _is_installed(context, tool):
-        extensions, rc = run_ssh(context, MERGED_SYSEXT_PROBE)
+        extensions, rc = run_ssh(context, MODULAR_SYSEXT_PROBE)
         if rc == 0 and extensions:
             context.scenario.skip(
                 f"{tool} is built into native Dakota images only, and this is a "
