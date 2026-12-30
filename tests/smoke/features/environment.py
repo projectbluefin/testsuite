@@ -785,6 +785,13 @@ def before_scenario(context, scenario) -> None:
 def after_scenario(context, scenario) -> None:
     if getattr(context, 'failed_setup', None):
         return
+    # A failed step skips the offline scenarios' restore step; put the default
+    # route back so later features still have a network.
+    try:
+        from steps.offline_boot_steps import restore_dropped_default_route
+        restore_dropped_default_route(context)
+    except Exception as e:  # noqa: BLE001
+        print(f"WARNING: default route cleanup failed: {e}", flush=True)
     # Ensure display scaling tests leave the session at 1.0 scale and restore
     # any gsettings changes, even when the scenario itself failed.
     try:

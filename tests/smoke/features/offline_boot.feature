@@ -5,10 +5,10 @@ Feature: Offline and degraded-network boot
   without an internet connection — any hard network dependency in the critical
   boot path is a regression.
 
-  Scenarios tagged @offline_simulation drop the default route and block outbound
-  traffic via iptables before asserting, then restore it in the teardown hook in
-  environment.py.  Scenarios tagged @post_boot_analysis inspect the booted
-  state without altering network configuration.
+  Scenarios tagged @offline_simulation drop the default route before asserting,
+  then restore it in their last step.  If an earlier step fails, the teardown
+  hook in environment.py restores it.  Scenarios tagged @post_boot_analysis
+  inspect the booted state without altering network configuration.
 
   Runner: plain SSH behave (no qecore — no GUI interaction needed).
 
@@ -69,8 +69,7 @@ Feature: Offline and degraded-network boot
   @smoke @offline @offline_simulation
   Scenario: graphical.target stays active after dropping default route
     # Drop the default route, verify graphical target is still active,
-    # then restore networking.  Environment teardown restores route via
-    # `ip route add default`.
+    # then restore networking.
     * Drop the default route on the VM
     * Run SSH command: "systemctl is-active graphical.target"
     * SSH command return code is "0"

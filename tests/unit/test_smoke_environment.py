@@ -288,3 +288,86 @@ def test_rawinput_used_in_container_lane_for_character_and_key_input(monkeypatch
 
     rawinput_stub.typeText.assert_called_once_with("hello")
     rawinput_stub.pressKey.assert_called_once_with("Return")
+
+
+@pytest.fixture
+def route_cleanup(monkeypatch):
+    """after_scenario wired to the real offline steps with a fake VM."""
+    with patch.dict(sys.modules):
+        _setup_stubs()
+        sys.modules["tests.shared.ssh_steps"] = types.ModuleType("tests.shared.ssh_steps")
+        sys.modules.pop("tests.smoke.features.steps.offline_boot_steps", None)
+        offline = importlib.import_module("tests.smoke.features.steps.offline_boot_steps")
+        sys.modules["steps.offline_boot_steps"] = offline
+        env = importlib.import_module("tests.smoke.features.environment")
+        for name in ("record_end", "configure_screenshot_context", "take_screenshot"):
+            monkeypatch.setattr(env, name, MagicMock())
+        monkeypatch.setattr(offline.time, "sleep", MagicMock())
+        run = MagicMock(return_value=("default via 10.0.2.2 dev eth0", 0, ""))
+        monkeypatch.setattr(offline, "_run_host", run)
+        context = SimpleNamespace(sandbox=MagicMock())
+        scenario = SimpleNamespace(name="offline", status=SimpleNamespace(name="failed"))
+        yield SimpleNamespace(env=env, steps=offline, run=run, context=context, scenario=scenario)
+
+
+def test_after_scenario_restores_the_route_after_a_failed_offline_scenario(route_cleanup):
+    r = route_cleanup
+    r.steps.drop_default_route(r.context)
+    r.run.reset_mock()
+
+    r.env.after_scenario(r.context, r.scenario)
+
+    r.run.assert_called_once()
+    assert "ip route add default via 10.0.2.2 dev eth0" in r.run.call_args.args[0]
+    assert r.context.offline_route_pending is False
+
+
+def test_after_scenario_does_not_restore_the_route_twice(route_cleanup):
+    r = route_cleanup
+    r.steps.drop_default_route(r.context)
+    r.steps.restore_default_route(r.context)
+    r.run.reset_mock()
+
+    r.env.after_scenario(r.context, r.scenario)
+
+    r.run.assert_not_called()
+
+
+def test_after_scenario_leaves_the_route_alone_if_it_was_never_dropped(route_cleanup):
+    r = route_cleanup
+
+    r.env.after_scenario(r.context, r.scenario)
+
+    r.run.assert_not_called()
+
+
+def test_after_scenario_restores_the_route_when_the_delete_timed_out(route_cleanup):
+    r = route_cleanup
+    r.run.side_effect = [("", 2, "lookup failed"), subprocess.TimeoutExpired("ssh", 30)]
+    with pytest.raises(subprocess.TimeoutExpired):
+        r.steps.drop_default_route(r.context)
+    r.run.reset_mock(side_effect=True)
+
+    r.env.after_scenario(r.context, r.scenario)
+
+    assert "nmcli device connect" in r.run.call_args.args[0]
+    assert r.context.offline_route_pending is False
+
+
+@pytest.mark.parametrize(
+    "failure", [subprocess.TimeoutExpired("ssh", 30), [("", 1, "unreachable")]],
+    ids=["raises", "route-still-missing"],
+)
+def test_after_scenario_reports_a_failed_route_restore_and_carries_on(
+    route_cleanup, capsys, failure,
+):
+    r = route_cleanup
+    r.steps.drop_default_route(r.context)
+    r.run.side_effect = failure
+
+    r.env.after_scenario(r.context, r.scenario)
+
+    assert r.context.offline_route_pending is True
+    assert "WARNING: default route cleanup failed" in capsys.readouterr().out
+    r.env.record_end.assert_called_once_with(r.context, r.scenario)
+    r.context.sandbox.after_scenario.assert_called_once_with(r.context, r.scenario)

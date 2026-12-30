@@ -91,6 +91,9 @@ def drop_default_route(context) -> None:
     )
     # Store the default route for restoration
     context.offline_default_route = output.strip() if rc == 0 else None
+    # Set before deleting, so a timed-out delete is still cleaned up. The saved
+    # route can be None after a failed lookup, so it cannot serve as the marker.
+    context.offline_route_pending = True
 
     _, rc, _ = _run_host("sudo ip route del default 2>/dev/null || true")
     # Allow 1 second for route deletion to propagate
@@ -101,11 +104,24 @@ def drop_default_route(context) -> None:
 def restore_default_route(context) -> None:
     route = getattr(context, "offline_default_route", None)
     if route:
-        _run_host(f"sudo ip route add {route} 2>/dev/null || true")
+        command = f"sudo ip route add {route} 2>/dev/null"
     else:
         # Best-effort: try to bring the default interface back via DHCP
-        _run_host("sudo nmcli device connect $(nmcli -t -f DEVICE device status | head -1 | cut -d: -f1) 2>/dev/null || true")
+        command = "sudo nmcli device connect $(nmcli -t -f DEVICE device status | head -1 | cut -d: -f1) >/dev/null 2>&1"
+    output, _, _ = _run_host(f"{command}; sudo ip route show default")
+    # The restore stays pending until a default route is actually listed.
+    if any(line.startswith("default") for line in output.splitlines()):
+        context.offline_route_pending = False
     time.sleep(2)
+
+
+def restore_dropped_default_route(context) -> None:
+    """Restore the route if the scenario dropped it and it is still missing."""
+    if not getattr(context, "offline_route_pending", False):
+        return
+    restore_default_route(context)
+    if context.offline_route_pending:
+        raise RuntimeError("the VM still has no default route")
 
 
 @step("Bluefin VM boots with all network interfaces administratively down")
