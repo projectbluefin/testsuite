@@ -229,6 +229,27 @@ class TestIsDakotaImage:
         assert m._is_dakota_image("ghcr.io/dakota/bluefin:testing") is False
 
 
+@pytest.mark.parametrize(
+    ("image", "runs"),
+    [
+        ("ghcr.io/projectbluefin/dakota-gaming:testing", True),
+        ("dakota-nvidia-gaming@sha256:abc", True),
+        ("dakota:gaming", False),
+        ("dakota-nvidia:testing", False),
+        ("utah-gaming:testing", False),
+        ("", False),
+    ],
+)
+def test_dakota_gaming_gate(image, runs):
+    m = _import_common_environment()
+    context = _ctx(image_under_test=image, is_container_target=False)
+    scenario = _Scenario(["dakota_gaming", "vm_only"])
+
+    m.before_scenario(context, scenario)
+
+    assert (scenario.skip_message is None) == runs
+
+
 class TestCommonEnvironmentDakotaOnly:
     def test_skips_dakota_only_on_non_dakota_image(self):
         m = _import_common_environment()
