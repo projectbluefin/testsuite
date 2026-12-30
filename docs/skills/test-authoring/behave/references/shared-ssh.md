@@ -125,7 +125,7 @@ false failures in QEMU CI even when the service ran correctly.
 
 **Keep `@quarantine`** for services that are masked or disabled in the CI
 `KERNEL_ARGS` (e.g. `flatpak-preinstall.service`) — those cannot be unquarantined
-until the image-level masking is removed.
+until the image-level masking is removed. For UEFI, Secure Boot and kernel arguments see [firmware-gates](firmware-gates.md).
 
 When a scenario is meant to fail on a bad command, never append `; true` (or
 similar success-forcing trailers) to the SSH command. That masks the real exit
