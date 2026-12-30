@@ -119,6 +119,9 @@ entry. An entry broad enough to match the canary defeats the canary.
 
 ## Known gaps
 
+- AppArmor-only images are `unsupported` here, so their denial gate is skipped.
+  The helper for them exists but is not wired in yet; see
+  [apparmor-qualification.md](apparmor-qualification.md).
 - Not yet proven on a hosted run; dispatch `manual.yml` with `smoke` and a
   `lifecycle` suite before relying on it.
 - The security suite (`tests/security`) has its own SELinux scenarios; its
