@@ -29,7 +29,8 @@ The account password is generated per run in this process's memory. It is
 never printed, written to a file or passed in a process argument, no frame is
 kept from the account, password or summary pages or of the greeter's password
 prompt, and before exiting every retained file is scanned for it; a hit
-deletes the evidence and fails the run ("credential-exposure").
+deletes the evidence and fails the run ("credential-exposure"). An unexpected
+error in the driver is reported as "harness-error" after the same scan.
 
 Usage: first_login_journey.py CASE OUTDIR MONITOR_SOCKET SERIAL_LOG SSH_KEY
 """
@@ -40,6 +41,7 @@ import string
 import subprocess
 import sys
 import time
+import traceback
 from pathlib import Path
 
 try:
@@ -497,6 +499,9 @@ def run(case, outdir, sock, serial, key, guest=None):
         verdict["failure"] = None
     except JourneyFailure as failure:
         verdict.update(failure=failure.kind, reason=failure.reason)
+    except Exception as exc:  # the workflow uploads OUTDIR anyway: still scan it
+        traceback.print_exc()
+        verdict.update(failure="harness-error", reason=f"the driver stopped on {type(exc).__name__}")
     finally:
         collect(guest, out)
     hits = scan_for(password, out)
