@@ -122,7 +122,7 @@ def before_scenario(context, scenario):
     # instead of failing on tools it was never meant to have.
     scenario_tags = set(getattr(scenario, "effective_tags", scenario.tags))
     if "dakota_only" in scenario_tags and not getattr(context, "is_dakota_image", False):
-        scenario.skip("Incus coverage requires Dakota")
+        scenario.skip("Skipping @dakota_only scenario on non-Dakota image")
         return
     if not getattr(context, "is_developer_edition_image", False) and "dx_only" in scenario_tags:
         from tests.shared.dx_image import image_under_test as _dx_image_under_test

@@ -10,7 +10,7 @@ Feature: Incus on Dakota
     * SSH command return code is "0"
 
   Scenario: LXCFS serves virtual memory information
-    * Run DX SSH command: "command -v lxcfs && sudo -n systemctl start lxcfs.service && systemctl is-active --quiet lxcfs.service && mountpoint -q /var/lib/lxcfs && grep -Eq '^MemTotal: +[1-9][0-9]* kB$' /var/lib/lxcfs/proc/meminfo"
+    * Run DX SSH command: "command -v lxcfs && sudo -n systemctl start lxcfs.service && systemctl is-active --quiet lxcfs.service && for _ in $(seq 30); do mountpoint -q /var/lib/lxcfs && break; sleep 0.2; done && mountpoint -q /var/lib/lxcfs && grep -Eq '^MemTotal: +[1-9][0-9]* kB$' /var/lib/lxcfs/proc/meminfo"
     * SSH command return code is "0"
 
   Scenario: Incus initializes and runs a minimal unprivileged container
