@@ -247,6 +247,9 @@ and no FUSE document portal (`fusermount3: Permission denied`).
 - **`@vm_only`:** Scenarios that need a booted deployment, swapfile, FUSE
   portal, or `systemd-homed` (`dakota_homed_*.feature`) carry `@vm_only` and
   are skipped by `smoke`, `common`, and `software` in container lanes.
+- **Lane detection:** `/run/.containerenv` alone does not mean a container
+  lane: `e2e.yml` runs GUI suites in a podman runner container inside the VM.
+  Use `in_container_lane()`, which also requires `/usr/bin/bootc`.
 - **All-skipped suites:** Clear `context.sandbox._scenario_skipped = False`
   before early app-availability skips (`dx`, `smoke`, `developer`) so qecore's
   `after_all` does not assert `No scenario matched tags`.
