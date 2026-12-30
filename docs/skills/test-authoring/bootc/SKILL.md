@@ -138,6 +138,37 @@ results, and on non-dakota images without an explicit `MIGRATION_TARGET`
 `If bootc upgrade output indicates image was staged, reboot VM and wait for
 SSH` shares the same staged markers (`_UPGRADE_STAGED_MARKERS`) as the gate.
 
+### `bootc switch` is gated on an alternate image
+
+The `@switch` scenario in `bootc.feature` switches to a second image, reboots
+into it, rolls back and checks the original digest. It works on ostree and
+composefs deployments, and runs only when both conditions hold (otherwise it
+skips with the reason in the results):
+
+| Condition | Why |
+|---|---|
+| `MIGRATION_TARGET` is set (`e2e.yml` input `migration-target`) | It is the only input that carries an alternate image to this suite. The scenario never falls back to the homed migration default, `dakota:next` |
+| `TARGET_IMAGE` is empty | A targeted run qualifies an upgrade between two images, and a switch adds a third |
+
+Give a full reference exactly as bootc reports it (`ghcr.io/<org>/<image>:<tag>`),
+to an image whose digest differs from the booted one: an unchanged digest fails
+the scenario. `manual.yml` does not forward `migration-target`, so today only a
+workflow that calls `e2e.yml` with it can run the scenario; `extra-tags: switch`
+limits that run to it. The same input also enables the homed migration scenarios.
+
+On composefs, `bootc switch` refuses an image that matches any existing
+deployment, including the rollback one ("Target image has the same fs-verity
+digest as the existing ... deployment"). The scenario therefore ends with
+`Discard the switched deployment left by the rollback`. Do the same in any new
+scenario that switches and rolls back.
+
+### Backend-specific scenarios
+
+`e2e.yml` exports `COMPOSEFS=true` when it installs with `--composefs-backend`
+(dakota). `@ostree_only` scenarios skip there; `@composefs_only` scenarios run
+only there. Prefer `bootc status` checks that hold on both backends, and use
+these tags only for state that one backend lacks.
+
 ## ostree admin status parsing
 
 ```

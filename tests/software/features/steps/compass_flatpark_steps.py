@@ -148,8 +148,10 @@ def flatpak_system_app_filesystems_include(context, app_id: str, grant: str) -> 
     )
 
 
-@step('Flatpak system app "{app_id}" has no home filesystem grant')
-def flatpak_system_app_has_no_home_grant(context, app_id: str) -> None:
+@step('Flatpak system app "{app_id}" has at most read-only home access')
+def flatpak_system_app_has_at_most_read_only_home_access(context, app_id: str) -> None:
     output = _permissions(context, app_id)
     grants = home_grants(context_values(output, "filesystems"))
-    assert not grants, f"{app_id} grants home access via {grants}:\n{output}"
+    assert all(grant == "home:ro" for grant in grants), (
+        f"{app_id} grants more than read-only home access via {grants}:\n{output}"
+    )

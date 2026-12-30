@@ -115,6 +115,7 @@ needed:
   `tests/smoke/features/steps/steps.py`): it flags `host-os:ro`, a legitimate
   read-only grant. Parse `flatpak info --system --show-permissions` with
   `context_values` and compare the grant name before `:` (`home`, `~`, `host`).
+  Compass allows `home:ro` and rejects writable home or broad host grants.
 - **Data survives uninstall.** Write a marker under `~/.var/app/<id>/` before
   `flatpak uninstall` without `--delete-data`, then read it back.
 - **Image defaults differ.** common main enables `compass@tunaos.org` in its Bluefin

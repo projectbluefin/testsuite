@@ -25,3 +25,15 @@ other images.
   first.
 - Limit denials to the scenario with a journal cursor
   (`journalctl --show-cursor`, then `--after-cursor`).
+
+## Dakota boot checks
+
+Run `behave tests/security/features/apparmor.feature -D image=ghcr.io/projectbluefin/dakota:testing`
+on a Dakota VM with AppArmor enabled and a composefs deployment. For the
+baseline, read the whole boot journal after reload. A cursor would miss
+earlier denials. Use the shipped `local/usr.lib.libvirt.virt-aa-helper`
+override and recheck enforcement after reload without editing guest policy.
+
+The security hook skips `@selinux` only when the guest's
+`/sys/kernel/security/lsm` lists AppArmor without SELinux. A missing
+`getenforce` command or an SSH failure cannot establish that distinction.

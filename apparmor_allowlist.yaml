@@ -1,0 +1,30 @@
+# AppArmor baseline and known-acceptable denials for Bluefin test VMs.
+# Read by scripts/apparmor_qualify.py.
+#
+# baseline_profiles: profiles that must be loaded and enforcing on every image
+# expected to run AppArmor. A baseline profile that is missing or only
+# complains fails qualification. These are the profiles Dakota's own boot test
+# requires (projectbluefin/dakota#2271, scripts/iso_smoke_boot.py).
+#
+# allowed_denials: each entry documents an apparmor="DENIED" record that is
+# either a known upstream issue or benign in the test VM.
+#   - profile, operation, reason: required
+#     name, denied_mask, comm, capname, family, sock_type, peer, namespace,
+#     bus, path, interface, member: required when the denial carries them; an
+#     entry that leaves one out does not match. For D-Bus records, use profile
+#     for `label`, denied_mask for `mask` and peer for `peer_label`.
+#     upstream_bug: link to upstream tracker (if any)
+#
+# Values match exactly. In name, path and peer, "*" matches within one path
+# component, for example /proc/*/status. Prefer filing the denial in the
+# owning image repo over adding an entry here.
+
+baseline_profiles:
+  - avahi-daemon
+  - dnsmasq
+  - unix-chkpwd
+  - virt-aa-helper
+  - virtqemud
+  - /usr/bin/lxc-start
+
+allowed_denials: []

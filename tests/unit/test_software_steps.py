@@ -22,7 +22,6 @@ def _import_software_steps(in_container: bool = False):
     sys.modules["qecore.common_steps"] = qecore_common_stub
 
     ssh_steps_stub = types.ModuleType("tests.shared.ssh_steps")
-    sys.modules["tests.shared"] = sys.modules.get("tests.shared", types.ModuleType("tests.shared"))
     sys.modules["tests.shared.ssh_steps"] = ssh_steps_stub
 
 
@@ -230,6 +229,16 @@ class TestBazaarLookup:
 
         with patch.object(m, "POLL_INTERVAL", 0):
             assert m._poll("x", 5, probe) == "ok"
+
+    def test_bazaar_cancels_locked_keyring_prompt_before_checking_content(self):
+        m = _import_software_steps()
+        prompt = _node("The keyring Login is locked", "label")
+        panel = _node("Library", "panel", descendants=[_node("Calculator", "label")])
+        window = _node("Bazaar", "frame", descendants=[panel])
+        _with_apps(m, _node("gnome-shell", descendants=[prompt]), _node("bazaar", children=[window]))
+        with patch.object(m, "_press_escape", side_effect=lambda: setattr(prompt, "showing", False)) as escape:
+            assert m._bazaar_ready() == ("Library", panel)
+        escape.assert_called_once()
 
     def test_refreshing_window_shows_no_view(self):
         """Header chrome is showing while every view page is still hidden."""

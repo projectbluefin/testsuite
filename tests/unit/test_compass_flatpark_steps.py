@@ -165,10 +165,15 @@ def test_permission_contract_on_real_output():
             context, m.COMPASS_APP_ID, "Session Bus Policy", "org.freedesktop.Flatpak", "talk"
         )
         m.flatpak_system_app_filesystems_include(context, m.COMPASS_APP_ID, "host-os:ro")
-        m.flatpak_system_app_has_no_home_grant(context, m.COMPASS_APP_ID)
+        m.flatpak_system_app_has_at_most_read_only_home_access(context, m.COMPASS_APP_ID)
 
 
-def test_home_grant_fails_the_contract():
-    fake, _ = _ssh({"--show-permissions": (PERMISSIONS.replace("host-os:ro;", "host-os:ro;home:ro;"), 0)})
-    with patch.object(m, "run_ssh", fake), pytest.raises(AssertionError):
-        m.flatpak_system_app_has_no_home_grant(MagicMock(), m.COMPASS_APP_ID)
+@pytest.mark.parametrize("grant", ["home:ro", "home", "host:ro", "~:create"])
+def test_home_access_contract(grant):
+    fake, _ = _ssh({"--show-permissions": (PERMISSIONS.replace("host-os:ro;", f"host-os:ro;{grant};"), 0)})
+    with patch.object(m, "run_ssh", fake):
+        if grant == "home:ro":
+            m.flatpak_system_app_has_at_most_read_only_home_access(MagicMock(), m.COMPASS_APP_ID)
+        else:
+            with pytest.raises(AssertionError):
+                m.flatpak_system_app_has_at_most_read_only_home_access(MagicMock(), m.COMPASS_APP_ID)
