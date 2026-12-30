@@ -5,6 +5,7 @@ and in-VM checks (SELinux, run over SSH).
 """
 import os
 
+from tests.shared.image_family import image_under_test, is_dakota_image
 from tests.shared.ssh_steps import *  # noqa: F401,F403
 
 
@@ -17,12 +18,17 @@ def before_all(context):
     context.cosign_identity = None
     context.cosign_output = None
     context.cosign_error = None
+    context.is_dakota_image = is_dakota_image(image_under_test(context.config.userdata))
 
 
 def before_scenario(context, scenario):
     from tests.shared.quarantine import skip_quarantine
 
     if skip_quarantine(scenario):
+        return
+    tags = getattr(scenario, "effective_tags", scenario.tags)
+    if "dakota_only" in tags and not context.is_dakota_image:
+        scenario.skip("@dakota_only scenario on a non-Dakota image")
         return
     context.command_stdout = ""
     context.ssh_rc = None
