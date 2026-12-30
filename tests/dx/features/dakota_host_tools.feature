@@ -19,7 +19,7 @@ Feature: Dakota host developer and Wayland command line tools
 
   @plain_ssh
   Scenario: flatpak-builder is built into native Dakota
-    * Native-build Dakota host tool "flatpak-builder --version" prints "flatpak-builder "
+    * Native-build Dakota host tool "flatpak-builder --version" prints "flatpak-builder-"
 
   @plain_ssh
   Scenario: debuginfod is built into native Dakota
