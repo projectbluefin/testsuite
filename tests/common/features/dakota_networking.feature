@@ -23,11 +23,12 @@ Feature: Dakota networking, discovery, file sharing and proxy services
   Scenario: firewalld has a zone for virtual machine networks
     * Dakota networking: firewalld has the libvirt zone when virtualization is installed
 
-  # pkaction starts polkit, which then loads every rules file. The "Finished
-  # loading" line proves the journal being searched for errors has that load.
+  # polkitd 128 logs "Started polkitd" at startup rather than "Finished loading,
+  # compiling and executing". Confirm the actions and rule files exist, polkit
+  # is active and logging to the journal, and no rule file logged an error.
   @vm_only
   Scenario: NetworkManager polkit rules are installed and load without errors
-    * Run SSH command: "pkaction --action-id org.freedesktop.NetworkManager.network-control >/dev/null || exit 1; files=$(sudo -n grep -rlF org.freedesktop.NetworkManager /usr/share/polkit-1/rules.d /etc/polkit-1/rules.d); [[ -n $files ]] || exit 1; log=$(sudo -n journalctl -b --no-pager -u polkit) && grep -qF 'Finished loading, compiling and executing' <<<$log && for f in $files; do if grep -F $f <<<$log | grep -qiE 'error|exception'; then echo bad rule $f; exit 1; fi; done"
+    * Run SSH command: "pkaction --action-id org.freedesktop.NetworkManager.settings.modify.system >/dev/null && pkaction --action-id org.freedesktop.NetworkManager.network-control >/dev/null || exit 1; files=$(sudo -n grep -rlF org.freedesktop.NetworkManager /usr/share/polkit-1/rules.d /etc/polkit-1/rules.d 2>/dev/null); [[ -n $files ]] || { echo 'missing NetworkManager polkit rules'; exit 1; }; systemctl is-active --quiet polkit.service || { echo 'polkit.service is not active'; exit 1; }; log=$(sudo -n journalctl -b --no-pager -u polkit.service) && grep -qF 'Started polkitd' <<<$log || { echo 'polkit startup record missing from journal'; exit 1; }; for f in $files; do base=$(basename \"$f\"); if grep -F -e \"$f\" -e \"$base\" <<<$log | grep -qiE 'error|exception|syntax'; then echo bad rule $f; grep -F -e \"$f\" -e \"$base\" <<<$log; exit 1; fi; done"
     * SSH command return code is "0"
 
   Scenario: iPhone and iPad access tools are installed
