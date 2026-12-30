@@ -79,9 +79,11 @@ def before_all(context):
     # BASE_IMAGE before IMAGE, matching the other image-family skips.
     from tests.shared.dx_image import image_under_test, is_developer_edition_image
 
-    context.is_developer_edition_image = is_developer_edition_image(
-        image_under_test(context.config.userdata)
-    )
+    from tests.shared.image_family import is_dakota_image
+
+    image = image_under_test(context.config.userdata)
+    context.is_developer_edition_image = is_developer_edition_image(image)
+    context.is_dakota_image = is_dakota_image(image)
     context.sandbox = None
     context.shell = None
 
@@ -119,6 +121,9 @@ def before_scenario(context, scenario):
     # image that ships no developer edition (for example Dakota) stays green
     # instead of failing on tools it was never meant to have.
     scenario_tags = set(getattr(scenario, "effective_tags", scenario.tags))
+    if "dakota_only" in scenario_tags and not getattr(context, "is_dakota_image", False):
+        scenario.skip("Skipping @dakota_only scenario on non-Dakota image")
+        return
     if not getattr(context, "is_developer_edition_image", False) and "dx_only" in scenario_tags:
         from tests.shared.dx_image import image_under_test as _dx_image_under_test
 
@@ -136,7 +141,7 @@ def before_scenario(context, scenario):
     context.ssh_rc = 0
     record_start(context)
 
-    if 'plain_ssh' in scenario.tags:
+    if "plain_ssh" in scenario_tags:
         return
 
     configure_screenshot_context(context, SUITE_NAME, scenario.name)
@@ -155,7 +160,7 @@ def before_scenario(context, scenario):
 
 def after_scenario(context, scenario):
     record_end(context, scenario)
-    if 'plain_ssh' in scenario.tags:
+    if "plain_ssh" in getattr(scenario, "effective_tags", scenario.tags):
         return
     if scenario.status.name in ('passed', 'failed'):
         configure_screenshot_context(context, SUITE_NAME, scenario.name)

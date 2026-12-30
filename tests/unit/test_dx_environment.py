@@ -67,3 +67,21 @@ def test_a_dx_only_skip_clears_qecore_scenario_skipped():
         env.before_scenario(context, scenario)
     assert skipped, "@dx_only scenario should be skipped on a non-dx image"
     assert context.sandbox._scenario_skipped is False
+
+
+@pytest.mark.parametrize("dakota", [True, False])
+def test_incus_feature_tags_gate_ssh_without_a_desktop(dakota):
+    env = importlib.import_module("tests.dx.features.environment")
+    skipped = []
+    scenario = SimpleNamespace(
+        tags=[], effective_tags=["plain_ssh", "dakota_only"],
+        skip=lambda reason=None: skipped.append(reason),
+    )
+    context = SimpleNamespace(
+        sandbox=None, is_developer_edition_image=False, is_dakota_image=dakota,
+        config=SimpleNamespace(userdata={}),
+    )
+    env.before_scenario(context, scenario)
+    assert bool(skipped) is not dakota
+    if dakota:
+        assert context.scenario is scenario
