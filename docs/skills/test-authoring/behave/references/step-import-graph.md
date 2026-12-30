@@ -32,6 +32,8 @@ neither environment.
   script add the repo root to `sys.path` before importing it
   (`tests/shared/startup_evidence.py`, imported by
   `scripts/startup_lane.py`).
+- Never import another suite's steps (`tests.common.*` from `tests/security`):
+  the guest does not have them. Example: [AppArmor password checks](apparmor-avahi-pam.md).
 - Import optional dependencies inside the function that uses them, not at
   module scope (`import yaml` in `tests/software/features/steps/steps.py`).
 

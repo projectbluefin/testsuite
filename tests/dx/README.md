@@ -11,7 +11,17 @@ with:
   suites: dx
 ```
 
+On Dakota, `dakota_virtualization.feature` checks libvirt, QEMU, polkit access,
+virtiofsd and swtpm. The developer-edition scenarios skip there:
+
+```yaml
+with:
+  image: ghcr.io/projectbluefin/dakota:testing
+  suites: dx
+```
+
 ## Related skills
 
 - Skill router: `docs/SKILL.md`
 - `test-authoring/behave/SKILL.md`
+- [Dakota virtualization checks](../../docs/skills/test-authoring/behave/references/dakota-virtualization.md)

@@ -42,6 +42,13 @@ updating the inventory in the same PR.
   `brew install`/dnf installs. Those substitutes must not satisfy startup
   assertions.
 
+## Checking a daemon that CI masks
+
+`e2e.yml` boots VMs with `systemd.mask=` kernel arguments (avahi-daemon,
+firewalld and others), so those units cannot be active in CI. Do not skip the
+check. `tests/common/features/steps/dakota_networking_steps.py` lifts the mask
+for one SSH command and restores it from an exit trap.
+
 ## Startup-qualification lane
 
 `.github/workflows/startup-qualification.yml` boots a fresh disk of one image
