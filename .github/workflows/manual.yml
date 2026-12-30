@@ -1,7 +1,7 @@
 # Manual test trigger — run any suite against any bootc image from the
 # Actions UI. No self-hosted runners required.
 #
-# Supported suites: smoke, developer, dx, software, vanilla-gnome, bazzite, lifecycle
+# Supported suites: every suite the `suites` input of e2e.yml names.
 
 name: Manual Test Run
 
@@ -13,7 +13,7 @@ on:
         required: true
         default: "ghcr.io/projectbluefin/dakota:testing"
       suites:
-        description: "Comma-separated suites: smoke,developer,dx,software,vanilla-gnome,bazzite,lifecycle"
+        description: "Comma-separated suites: smoke,developer,dx,software,vanilla-gnome,bazzite,common,lifecycle,installer,kde-smoke,chairlift,hardware,nvidia,security"
         required: true
         default: "smoke"
       chunked_enabled:

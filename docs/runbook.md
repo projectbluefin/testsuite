@@ -52,6 +52,11 @@ gh workflow run manual.yml --repo <image-org>/testsuite --ref main \
   -f image=ghcr.io/<image-org>/bluefin:testing \
   -f suites=installer
 
+# Hardware and security suites: no pull request or v1 gate run boots these
+gh workflow run manual.yml --repo projectbluefin/testsuite --ref main \
+  -f image=ghcr.io/projectbluefin/dakota:testing \
+  -f suites=hardware,security
+
 # Manual ISO validation (smoke + unattended install)
 gh workflow run iso-manual.yml --repo projectbluefin/testsuite --ref main \
   -f iso_url=https://example.invalid/candidate.iso \
