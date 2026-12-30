@@ -146,8 +146,9 @@ jobs:
         run: |
           mkdir -p results
           # The journey copies the serial log and journal itself and scans
-          # them for the password; these are only for a run that died first.
-          [ -f results/serial.log ] || sudo cp "${RUN_DIR}/serial.log" results/ 2>/dev/null || true
+          # them for the password; this copy is only for a run that died before
+          # its verdict. With a verdict, a missing log was deleted on purpose.
+          [ -f results/verdict.json ] || sudo cp "${RUN_DIR}/serial.log" results/ 2>/dev/null || true
           cp "${RUN_DIR}"/disk/{disk.json,esp.txt,disk-users.txt,bootc-install.log} results/ 2>/dev/null || true
           for ppm in results/*.ppm; do
             [ -f "$ppm" ] && python3 -c 'import sys; from tests.shared.qemu_screendump import _ppm_to_png; _ppm_to_png(sys.argv[1], sys.argv[1][:-4] + ".png")' "$ppm" || true

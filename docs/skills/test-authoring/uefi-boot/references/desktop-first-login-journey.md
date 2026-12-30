@@ -63,7 +63,10 @@ printed, written or passed as an argument. No frame is kept from the
 account, password or summary pages or of the greeter's password prompt.
 Before exit the driver copies the serial log and every boot's journal into
 the results and scans every retained file for the password; a hit deletes
-the evidence and fails the run as `credential-exposure`.
+the evidence and fails the run as `credential-exposure`. An unexpected error
+in the driver, such as a closed QEMU monitor socket, gets the same scan and
+fails every case as `harness-error`. The workflow copies the raw serial log
+itself only when there is no `verdict.json`, so it never restores a deleted one.
 
 Dispatch with `cases` (a JSON list) to run a subset, for example
 `gh workflow run first-login-probe.yml -f cases='["happy"]'`.

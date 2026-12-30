@@ -371,6 +371,45 @@ def test_a_leaked_password_deletes_the_evidence_and_fails(tmp_path):
     assert [p.name for p in out.iterdir()] == ["verdict.json"]
 
 
+def test_a_driver_error_is_a_named_failure_with_a_verdict(tmp_path):
+    guest = FakeGuest(tmp_path)
+
+    def closed_monitor(name, pause=0.25):
+        raise ConnectionRefusedError("monitor socket")
+
+    guest.press = closed_monitor
+    rc, verdict, out = run_case(tmp_path, "happy", guest)
+    assert rc == 1
+    assert verdict["failure"] == "harness-error" and not verdict["passed"]
+    assert "ConnectionRefusedError" in verdict["reason"]
+    assert (out / "serial.log").exists()
+
+
+def test_a_driver_error_after_typing_the_password_still_scans_the_evidence(tmp_path):
+    guest = FakeGuest(tmp_path)
+    original = guest.screendump
+
+    def leak_then_die(path):
+        if "handoff" not in str(path):
+            return original(path)
+        guest.serial.write_text(guest.password)
+        raise ConnectionRefusedError("monitor socket")
+
+    guest.screendump = leak_then_die
+    rc, verdict, out = run_case(tmp_path, "happy", guest)
+    assert rc == 1
+    assert verdict["failure"] == "credential-exposure"
+    assert [p.name for p in out.iterdir()] == ["verdict.json"]
+
+
+def test_workflow_does_not_restore_a_deleted_serial_log():
+    steps = {s.get("name"): s for s in WORKFLOW["jobs"]["journey"]["steps"]}
+    run = steps["Collect evidence and stop the VM"]["run"]
+    copies = [line.strip() for line in run.splitlines() if "/serial.log" in line and "cp " in line]
+    assert len(copies) == 1
+    assert copies[0].startswith("[ -f results/verdict.json ] || ")
+
+
 def test_evidence_is_collected_on_failure_too(tmp_path):
     rc, verdict, out = run_case(tmp_path, "no-loader", FakeGuest(tmp_path, loader=False))
     assert (out / "serial.log").exists()
