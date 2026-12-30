@@ -10,6 +10,7 @@ import sys
 import traceback
 
 from tests.shared.image_family import (
+    image_name,
     image_under_test,
     is_bluefin_image as _is_bluefin_image,
     is_composed_common_image as _is_composed_common_image,
@@ -227,6 +228,11 @@ def before_scenario(context, scenario):
     if skip_quarantine(scenario):
         return
     scenario_tags = _scenario_tags(scenario)
+    if "dakota_gaming" in scenario_tags:
+        image = getattr(context, "image_under_test", "")
+        if image_name(image) not in {"dakota-gaming", "dakota-nvidia-gaming"}:
+            scenario.skip(f"Skipping @dakota_gaming on {image or 'unknown image'}")
+            return
     # Skip @vm_only scenarios in container targets (no booted deployment, swap,
     # or SSH host).
     if "vm_only" in scenario_tags and (
