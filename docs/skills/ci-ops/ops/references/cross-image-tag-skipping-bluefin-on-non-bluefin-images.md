@@ -74,6 +74,10 @@ extension is *enabled* by default, check Dakota's
 `disable-ext-validator.bst`; if the extension is not in it, tag the scenario
 `@bluefin_classic`.
 
+The family covers desktop defaults only, not which apps are installed. Utah
+ships Ptyxis and Dakota does not, so gate an app's absence on
+`is_dakota_image()`, never on `is_dakota_family_image()`.
+
 The smoke suite runs inside the GUI runner container, so it only sees
 `BASE_IMAGE` if `e2e.yml` passes it into that container (`-e BASE_IMAGE` and
 `-D image=`). Without them, composed smoke runs still report the run-scoped ref
