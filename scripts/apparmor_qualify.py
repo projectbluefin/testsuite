@@ -35,7 +35,7 @@ import sys
 from pathlib import Path
 
 MODES = ("enforcing", "complain", "unsupported")
-CANARY_PROFILE = "testsuite-canary"
+CANARY_PROFILE = "testsuite_apparmor_canary"
 
 # "kill" blocks like "enforce" and also kills the task.
 ENFORCED_MODES = frozenset({"enforce", "kill"})
@@ -300,16 +300,17 @@ def canary_failure(result: dict, diagnostics: dict[str, str] | None) -> tuple[st
             "no canary diagnostics were supplied, so it is unknown whether the canary "
             "ran or its denial was not collected"
         )
+    output = f"Output: {diagnostics.get('load_output') or diagnostics.get('canary_output') or diagnostics.get('canary_stderr') or 'no output'}"
+    load_rc = diagnostics.get("load_rc", diagnostics.get("profile_load_rc", "0"))
+    if load_rc != "0":
+        return "not-run", (
+            "the canary could not run: its profile did not load "
+            f"(apparmor_parser exit {load_rc}). {output}"
+        )
     if "canary_rc" not in diagnostics:
         return "not-run", (
             "the canary could not run: the guest returned no canary diagnostics "
             f"(ssh/sudo exit {diagnostics.get('canary_ssh_rc') or '?'})"
-        )
-    output = f"Output: {diagnostics.get('canary_stderr') or 'no output'}"
-    if diagnostics.get("profile_load_rc", "0") != "0":
-        return "not-run", (
-            "the canary could not run: its profile did not load "
-            f"(apparmor_parser exit {diagnostics['profile_load_rc']}). {output}"
         )
     if diagnostics.get("collect_rc", "0") != "0":
         return "not-collected", (

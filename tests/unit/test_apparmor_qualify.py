@@ -46,7 +46,7 @@ DBUS = (
 )
 CANARY = (
     'audit: type=1400 audit(1761555100.500:900): apparmor="DENIED" operation="open" '
-    'class="file" profile="testsuite-canary" name="/etc/shadow" pid=1234 comm="cat" '
+    'class="file" profile="testsuite_apparmor_canary" name="/etc/shadow" pid=1234 comm="cat" '
     'requested_mask="r" denied_mask="r" fsuid=0 ouid=0'
 )
 
@@ -58,7 +58,7 @@ ALLOW_SHADOW = {
     "comm": "dnsmasq",
     "reason": "test fixture",
 }
-ALLOW_CANARY = {**ALLOW_SHADOW, "profile": "testsuite-canary", "comm": "cat"}
+ALLOW_CANARY = {**ALLOW_SHADOW, "profile": "testsuite_apparmor_canary", "comm": "cat"}
 
 
 def _write(path: Path, text: str) -> str:
@@ -364,7 +364,7 @@ def test_canary_detected_when_new_denial_fails_gate(tmp_path):
 
 
 def test_canary_uses_the_profile_named_in_diagnostics(tmp_path):
-    after = CANARY.replace("testsuite-canary", "probe")
+    after = CANARY.replace("testsuite_apparmor_canary", "probe")
     assert _canary(tmp_path, "", after, diagnostics="canary_profile=probe\n")[0] == 0
     assert _canary(tmp_path, "", after)[0] == 1
 
@@ -382,8 +382,10 @@ def test_canary_ignores_old_and_unrelated_denials(tmp_path):
         ("", [], None, "unknown"),
         ("", [], "canary_ssh_rc=255\nfree text\n", "not-run"),
         ("", [], "canary_rc=1\nprofile_load_rc=1\n", "not-run"),
+        ("", [], "load_rc=1\nload_output=parse error\n", "not-run"),
+        ("", [], "load_rc=none\n", "not-run"),
         ("", [], "canary_rc=1\ncollect_rc=1\n", "not-collected"),
-        ("", [], "canary_rc=0\ncollect_rc=0\n", "unknown"),
+        ("", [], "canary_rc=0\ncanary_output=canary\ncollect_rc=0\n", "unknown"),
         ("", [], "canary_rc=1\ncollect_rc=0\n", "unknown"),
     ],
 )

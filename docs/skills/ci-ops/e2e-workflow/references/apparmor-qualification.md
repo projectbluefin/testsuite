@@ -47,7 +47,8 @@ allowlisted.
 
 ## Canary input
 
-The canary should run under a profile named `testsuite-canary`, or name its
-own in the diagnostics. The helper reads these `key=value` lines:
-`canary_profile`, `canary_rc`, `canary_stderr`, `profile_load_rc`,
-`collect_rc` and `canary_ssh_rc`.
+The canary script (`scripts/apparmor_canary.sh`) runs under a
+profile named `testsuite_apparmor_canary`, or names its own in the diagnostics.
+The helper reads these `key=value` lines: `canary_profile`, `load_rc`,
+`load_output`, `canary_rc`, `canary_output`, `collect_rc`, and `canary_ssh_rc`
+(and still accepts the older `profile_load_rc` and `canary_stderr` aliases).
