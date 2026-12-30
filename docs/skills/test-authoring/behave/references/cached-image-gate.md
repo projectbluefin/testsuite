@@ -102,3 +102,10 @@ that has the image pre-pulled:
 python3 -m pytest tests/unit/test_image_cache.py -q
 podman pull registry.fedoraproject.org/fedora-toolbox:latest   # on the DUT
 ```
+
+## Dakota gaming images
+
+For Dakota gaming checks in common, use `@dakota_gaming @vm_only`. Match
+`dakota-gaming` and `dakota-nvidia-gaming` by base image name, independent of
+the registry tag. Checking for Steam or an OGC kernel in the hook would skip
+the very regressions the scenarios need to catch.
