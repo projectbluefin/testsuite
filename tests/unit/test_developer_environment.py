@@ -1,10 +1,12 @@
-"""Unit tests for the developer suite's before_scenario hook."""
+"""Unit tests for the developer suite's environment hooks."""
 
 import importlib
 import sys
 import types
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+
+import pytest
 
 
 def _import_developer_environment():
@@ -35,3 +37,26 @@ def test_app_availability_skip_clears_qecore_scenario_skipped():
         env.before_scenario(context, scenario)
     assert skipped
     assert context.sandbox._scenario_skipped is False
+
+
+@pytest.mark.parametrize(
+    ("image", "has_ptyxis"),
+    [
+        ("ghcr.io/projectbluefin/dakota:testing", False),
+        ("ghcr.io/projectbluefin/utah:testing", True),
+        ("ghcr.io/projectbluefin/bluefin:testing", True),
+    ],
+)
+def test_ptyxis_is_unavailable_only_on_dakota(monkeypatch, image, has_ptyxis):
+    env = _import_developer_environment()
+    monkeypatch.setenv("BASE_IMAGE", image)
+    sandbox = MagicMock()
+    monkeypatch.setattr(env, "TestSandbox", MagicMock(return_value=sandbox))
+    monkeypatch.setattr(env, "configure_screenshot_context", MagicMock())
+    context = SimpleNamespace(config=None)
+
+    env.before_all(context)
+
+    assert getattr(context, "failed_setup", None) is None
+    expected = sandbox.get_application.return_value if has_ptyxis else None
+    assert context.ptyxis is expected
