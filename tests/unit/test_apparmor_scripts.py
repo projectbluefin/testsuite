@@ -116,4 +116,5 @@ def test_canary_fails_when_its_profile_stays_loaded(tmp_path):
 
 def test_allowlist_starts_empty():
     data = yaml.safe_load((ROOT / "apparmor_allowlist.yaml").read_text())
-    assert data == {"allowed_denials": []}
+    assert data["allowed_denials"] == []
+    assert data["baseline_profiles"]

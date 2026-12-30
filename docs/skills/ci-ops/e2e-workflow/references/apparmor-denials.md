@@ -57,5 +57,9 @@ log did not.
 
 ## Allowlist
 
-`apparmor_allowlist.yaml` starts empty; its header is the schema. Every entry
-needs `reason` and `tracking`.
+`apparmor_allowlist.yaml` holds `baseline_profiles` (profiles that must stay
+loaded in enforce mode) and `allowed_denials` (starts empty). Its header is the
+schema; every denial entry needs `profile`, `operation`, and `reason`, plus
+`upstream_bug` when tracked upstream, and must name every matching field the
+denial carries. `*` in `name`, `path`, and `peer` matches within one path
+component.
