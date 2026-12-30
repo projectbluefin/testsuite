@@ -2466,13 +2466,10 @@ jobs:
           # scenario on a non-developer-edition image (each is @dx_only), so an
           # all-skip is a graceful pass there too. On a -dx image the scenarios
           # must run (#1401 acceptance), so a full skip means detection
-          # regressed and must not be passed as green. The developer suite
-          # skips every scenario on Dakota-family images (Ghostty, no Ptyxis,
-          # no Podman Desktop, @bluefin-only brew), so an all-skip is a graceful
-          # pass there too.
+          # regressed and must not be passed as green. Dakota runs developer
+          # CLI checks, so a full skip must fail there too.
           img_name="${BASE_IMAGE##*/}"; img_name="${img_name%%[:@]*}"
           if [[ "${SUITE}" == "smoke-firefox" ]] ||
-             { [[ "${SUITE}" == "developer" ]] && [[ "${img_name}" == *dakota* ]]; } ||
              { [[ "${SUITE}" == "dx" ]] && [[ ! "${img_name}" == *-dx ]]; }; then
             ALLOW=(--allow-all-skipped)
           fi

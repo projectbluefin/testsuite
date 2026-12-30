@@ -11,6 +11,7 @@ import traceback
 
 from tests.shared.failed_setup import record_failed_setup
 from tests.shared.image_family import image_under_test, is_dakota_image
+from tests.shared.ssh_config import populate_ssh_context
 
 from qecore.sandbox import TestSandbox
 from qecore.common_steps import *  # noqa: F401,F403
@@ -57,38 +58,37 @@ def before_all(context) -> None:
     # hooks; set it to None so AttributeError doesn't spam the log when
     # behave-html-formatter is not installed / not configured.
     context.html_formatter = None
+    populate_ssh_context(context)
+    config = getattr(context, "config", None)
+    context.is_dakota_image = is_dakota_image(image_under_test(config and config.userdata))
     try:
         context.sandbox = TestSandbox("ptyxis", context=context)
         context.sandbox.attach_faf = False
         context.sandbox.production = False
         context.sandbox.set_keyring = False  # GNOME 50: GDM restart flushes PATH
 
-        # Ptyxis is only present on systems with GNOME + terminal; skip gracefully when absent.
-        try:
-            # get_application() does not raise when the desktop file is absent
-            # (Dakota ships Ghostty, not Ptyxis), so gate on the image name.
-            # Utah follows Dakota's desktop defaults but does ship Ptyxis.
-            if is_dakota_image(image_under_test(getattr(context, "config", None) and context.config.userdata)):
-                raise RuntimeError("Dakota ships Ghostty, not Ptyxis")
-            context.ptyxis = context.sandbox.get_application(
-                name="ptyxis",
-                a11y_app_name="ptyxis",
-                desktop_file_path="/usr/share/applications/org.gnome.Ptyxis.desktop",
-            )
-            context.ptyxis.exit_shortcut = "<Alt>F4"
-        except Exception as _ptyxis_err:
-            print(f"INFO: Ptyxis not available ({_ptyxis_err}) — @ptyxis scenarios will be skipped")
-            context.ptyxis = None
+        # Dakota ships Ghostty and Podman CLI. qecore can register apps
+        # even when their desktop files are missing. Utah still ships Ptyxis.
+        context.ptyxis = None
+        context.podman_desktop = None
+        if not context.is_dakota_image:
+            try:
+                context.ptyxis = context.sandbox.get_application(
+                    name="ptyxis",
+                    a11y_app_name="ptyxis",
+                    desktop_file_path="/usr/share/applications/org.gnome.Ptyxis.desktop",
+                )
+                context.ptyxis.exit_shortcut = "<Alt>F4"
+            except Exception as _ptyxis_err:
+                print(f"INFO: Ptyxis not available ({_ptyxis_err}) — @ptyxis scenarios will be skipped")
 
-        # micro is launched via terminal, not registered as a standalone app
-        # Podman Desktop is only present on bluefin-dx; skip gracefully on base images.
-        try:
-            context.podman_desktop = context.sandbox.get_flatpak(
-                flatpak_id="io.podman_desktop.PodmanDesktop",
-            )
-        except Exception as _pd_err:
-            print(f"INFO: Podman Desktop not installed ({_pd_err}) — @podman_desktop scenarios will be skipped")
-            context.podman_desktop = None
+            # Podman Desktop is only present on bluefin-dx; skip gracefully on base images.
+            try:
+                context.podman_desktop = context.sandbox.get_flatpak(
+                    flatpak_id="io.podman_desktop.PodmanDesktop",
+                )
+            except Exception as _pd_err:
+                print(f"INFO: Podman Desktop not installed ({_pd_err}) — @podman_desktop scenarios will be skipped")
         configure_screenshot_context(context, SUITE_NAME)
     except Exception as error:
         print(f"Environment error: before_all: {error}")
@@ -102,10 +102,13 @@ def before_scenario(context, scenario) -> None:
         return
     # qecore only clears _scenario_skipped inside sandbox.before_scenario(),
     # so clearing it here prevents after_all from asserting "No scenario matched
-    # tags" when every scenario skips on app-availability gates (e.g. Dakota,
-    # which ships Ghostty instead of Ptyxis and omits Podman Desktop).
+    # tags" for SSH scenarios and app-availability skips.
     if getattr(context, "sandbox", None) is not None:
         context.sandbox._scenario_skipped = False
+    tags = set(getattr(scenario, "effective_tags", scenario.tags))
+    if "dakota_only" in tags and not context.is_dakota_image:
+        scenario.skip("Skipping @dakota_only scenario on non-Dakota image")
+        return
     if getattr(context, 'failed_setup', None):
         try:
             scenario.skip(reason=context.failed_setup)
@@ -113,17 +116,18 @@ def before_scenario(context, scenario) -> None:
             scenario.skip()
         print(f"Skipping {scenario.name}: failed_setup set", flush=True)
         return
-    # Podman Desktop is only on bluefin-dx; skip those scenarios on the base image.
-    if "podman_desktop" in scenario.tags and getattr(context, "podman_desktop", None) is None:
+    # Skip GUI scenarios when their app is unavailable.
+    if "podman_desktop" in tags and getattr(context, "podman_desktop", None) is None:
         scenario.skip("Podman Desktop Flatpak not installed on this image")
         return
-    # Ptyxis is not available in this environment; skip AT-SPI terminal scenarios.
-    if "ptyxis" in scenario.tags and getattr(context, "ptyxis", None) is None:
+    if "ptyxis" in tags and getattr(context, "ptyxis", None) is None:
         scenario.skip("Ptyxis not available in this environment")
         return
     context.scenario = scenario
     configure_screenshot_context(context, SUITE_NAME, scenario.name)
     record_start(context)
+    if "plain_ssh" in tags:
+        return
     try:
         context.sandbox.before_scenario(context, scenario)
     except Exception:
@@ -139,6 +143,8 @@ def after_scenario(context, scenario) -> None:
     if scenario.status.name in ('passed', 'failed'):
         configure_screenshot_context(context, SUITE_NAME, scenario.name)
         take_screenshot(scenario.status.name)
+    if "plain_ssh" in getattr(scenario, "effective_tags", scenario.tags):
+        return
     if hasattr(context, 'sandbox'):
         context.sandbox.after_scenario(context, scenario)
 

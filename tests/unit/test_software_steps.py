@@ -557,6 +557,16 @@ class TestSoftwareEnvironment:
         modal.assert_not_called()
         assert ctx.sandbox._scenario_skipped is False, "qecore after_all would assert"
 
+    @pytest.mark.parametrize("image, skipped", [("dakota:testing", False), ("gnomeos:latest", True)])
+    def test_bazaar_cli_runs_on_dakota_even_when_app_is_missing(self, monkeypatch, image, skipped):
+        env = _import_software_environment()
+        monkeypatch.setenv("BASE_IMAGE", f"ghcr.io/projectbluefin/{image}")
+        ctx = types.SimpleNamespace(sandbox=MagicMock())
+        scenario = _scenario("software", "bazaar")
+        with patch.object(env, "_has_bazaar", return_value=False):
+            env.before_scenario(ctx, scenario)
+        assert scenario.skip.called is skipped
+
     def test_skipped_scenario_leaves_qecore_no_scenario_check_armed(self):
         env = _import_software_environment()
         ctx = types.SimpleNamespace(sandbox=MagicMock(_scenario_skipped=True))

@@ -85,6 +85,8 @@ def test_docs_only_change_does_not_boot():
     [
         ("tests/smoke/features/steps/shell_steps.py", "smoke"),
         ("tests/common/features/environment.py", "common"),
+        ("tests/developer/features/dakota_tools.feature", "developer"),
+        ("tests/software/features/bazaar.feature", "software"),
         ("tests/lifecycle/features/upgrade.feature", "lifecycle"),
         ("tests/kde-smoke/features/steps/kde_steps.py", "kde-smoke"),
     ],

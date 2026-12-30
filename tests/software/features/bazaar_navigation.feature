@@ -1,6 +1,6 @@
 @software_suite
 Feature: Bazaar GUI deep navigation
-  Validates Bazaar search and category navigation on Bluefin images.
+  Validates Bazaar search and category navigation on images that ship Bazaar.
   Complements bazaar_ui.feature (launch + tab visibility) by exercising
   the Curated tab and a typed search that must show a matching result.
   Scenarios skip automatically on images where Bazaar is absent via the

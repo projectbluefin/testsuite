@@ -75,8 +75,8 @@ Which suites run on which image. Any bootc/ostree GNOME image can run via the Gi
 | `gnomeos-canary` | — | — | — | — | — | ✅ | — | Dispatch-only native GNOME OS input/AT-SPI baseline; no candidate extensions |
 | `vanilla-gnome` | — | — | — | — | — | ✅ | — | Upstream GNOME baseline; `quay.io/gnome_infrastructure/gnome-build-meta:gnomeos-latest` |
 | `bazzite` | — | — | — | — | ✅ | — | — | Bazzite extensions + shell behaviour |
-| `developer` | ✅ | ✅ | — | — | — | — | — | Homebrew/Ptyxis |
-| `software` | — | — | — | — | — | ✅ | — | Bazaar GUI launch/view/typed search/quit, config YAML parse, Flathub remote, permissions DB, Bazaar CLI presence/info/remote, Flatpak per-app permission management, and the FlatPark/Compass lifecycle (x86_64) active; upstream GNOME Software scenarios are `@future` (#847) |
+| `developer` | ✅ | ✅ | — | ✅ | — | — | — | Dakota checks Podman, Distrobox and the Homebrew setup files over SSH. Ptyxis and Podman Desktop require their respective apps. |
+| `software` | — | — | — | ✅ | — | ✅ | — | Bazaar GUI launch/view/typed search/quit, config YAML parse, Flathub remote, permissions DB, Bazaar CLI presence/info/remote, Flatpak per-app permission management, and the FlatPark/Compass lifecycle (x86_64) active; upstream GNOME Software scenarios are `@future` (#847) |
 | `common` | ✅ | ✅ | ✅ | ✅ | — | — | — | Flatpak model/state, XDG portals, container runtime, polkit, shell env/sourcing, system scripts, ujust recipes, GSettings/dconf, immutable OS integrity |
 | `lifecycle` | ✅ | — | ✅ | ✅ `@homed_migration` | — | — | — | bootc upgrade/rollback; SSH-mode; dakota: homed migration only |
 | `installer` | ✅ | — | — | ✅ | — | — | — | Post-boot assertions for installer-driven installs (UEFI, Flatpak exclusion, LUKS cmdline); SSH-mode; dispatch-only |
@@ -97,6 +97,8 @@ with:
   suites: smoke,common   # smoke and common each auto-shard into two parallel jobs
 ```
 Passing `suites: smoke` expands to `smoke-a` + `smoke-b`, and `suites: common` expands to `common-a` + `common-b`. Both cut wall time by ~50%. New `.feature` files in these suites are picked up automatically.
+
+The PR VM check selects both suites on `dakota:testing` when their tests change. A full skip fails either job. CI supplies Bazaar from Flathub, so its CLI checks verify the installed app and its origin, not first-boot installation.
 
 GitHub Action suites (`smoke`, `vanilla-gnome`, `bazzite`, `developer`, `dx`, `software`, `common`, `lifecycle`, `installer`, `chairlift`) run on `ubuntu-latest`.
 `chairlift` is advisory: no gate boots it and a change to it never holds `v1` (`ADVISORY_SUITES` in `scripts/vm_validation_plan.py`). Consumers should not gate on it.
@@ -143,10 +145,11 @@ Set `image` (e.g. `ghcr.io/projectbluefin/dakota:latest`), `suites: lifecycle`, 
 |---|---|
 | `@smoke_suite` | Runs as part of the standard smoke suite |
 | `@bluefin` | Scenario runs on Bluefin-family image names (`bluefin`, `bazzite`, `utah`, `common`); common also runs shared contract scenarios on Dakota, while smoke and common read `BASE_IMAGE` before `IMAGE`, so composed runs keep their family |
-| `@dakota_only` | Scenario runs only when the image name contains `dakota`; smoke, common, chairlift, security and hardware read `BASE_IMAGE` before `IMAGE`. Only the image **name** is matched, so the `projectbluefin` org name cannot false-positive. In chairlift it marks controls Control Center offers only where the image has a counterpart to switch to (the stable/testing switch, Game Mode); Utah publishes neither, and an unknown image runs the scenario rather than hide it. Hardware skips missing native-only CLI tools only on modular Dakota builds (`/usr/lib/dakota-catalog`, `/usr/libexec/dakota-catalog`, or merged extensions under `/usr/lib/extension-release.d/extension-release.*`). AppArmor checks for Incus and LXC: [apparmor-incus](../behave/references/apparmor-incus.md) |
+| `@dakota_only` | Scenario runs only when the image name contains `dakota`; smoke, common, developer, chairlift, security and hardware read `BASE_IMAGE` before `IMAGE`. Only the image **name** is matched, so the `projectbluefin` org name cannot false-positive. In chairlift it marks controls Control Center offers only where the image has a counterpart to switch to (the stable/testing switch, Game Mode); Utah publishes neither, and an unknown image runs the scenario rather than hide it. Hardware skips missing native-only CLI tools only on modular Dakota builds (`/usr/lib/dakota-catalog`, `/usr/libexec/dakota-catalog`, or merged extensions under `/usr/lib/extension-release.d/extension-release.*`). AppArmor checks for Incus and LXC: [apparmor-incus](../behave/references/apparmor-incus.md) |
 | `@dakota_family` | Smoke scenario runs only on Dakota-family image names (`dakota`, `utah`): images that follow Dakota's desktop defaults, such as its default-enabled extension set. Keep Dakota-specific UUIDs or content under `@dakota_only`; content Utah ships too, such as bling's `syncthing-toggle@projectbluefin.io` and its `start-stop-only` default, belongs under `@dakota_family` |
 | `@bluefin_classic` | Scenario asserts Bluefin-classic defaults or content and skips on Dakota-family images in smoke (Dakota and Utah) but only on Dakota in common, which does not skip on Utah. Utah is in both families, so a plain `@bluefin` scenario still runs there |
-| `@dx_only` / `@developer_suite` | DX variant only |
+| `@dx_only` | DX variant only |
+| `@developer_suite` | Developer suite identifier. On Dakota, `@dakota_only @plain_ssh` checks run without the GUI sandbox hooks. |
 | `@nvidia_only` | NVIDIA variant only |
 | `@flatcar_suite` | Flatcar OS only |
 | `@hardware_emulation` | Requires full-hw VM spec (TPM, audio, watchdog) |
