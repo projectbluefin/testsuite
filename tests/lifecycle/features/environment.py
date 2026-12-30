@@ -49,6 +49,30 @@ def homed_migration_skip_reason(environ=None):
     return None
 
 
+def bootc_switch_skip_reason(environ=None):
+    """Why the general ``bootc switch`` scenario cannot run in this run, or None.
+
+    ``bootc switch`` needs an alternate image. MIGRATION_TARGET is the input
+    that carries one to this suite, and it must be explicit: the homed
+    migration default (dakota:next) is a choice for that feature, not a
+    request to switch images. Targeted runs qualify an upgrade between two
+    images, so a third image stays out of them, as for homed migration.
+    """
+    env = os.environ if environ is None else environ
+    if env.get("TARGET_IMAGE", "").strip():
+        return (
+            "bootc switch is not part of targeted upgrade qualification: it "
+            "moves the VM to a third image. Run it in an untargeted lifecycle "
+            "run with MIGRATION_TARGET set."
+        )
+    if not env.get("MIGRATION_TARGET", "").strip():
+        return (
+            "bootc switch needs an alternate image: set MIGRATION_TARGET "
+            "(e2e.yml migration-target) to a full image reference."
+        )
+    return None
+
+
 def before_all(context):
     """Set up SSH connection parameters from environment."""
     context.vm_ip = os.environ.get("VM_IP", "")
@@ -77,6 +101,12 @@ def composefs_backend(environ=None):
     return environ.get("COMPOSEFS", "").strip().lower() == "true"
 
 
+COMPOSEFS_ONLY_SKIP_REASON = (
+    "composefs-only: the VM was not installed with --composefs-backend "
+    "(COMPOSEFS is not true), so it has no composefs deployment (#1768)."
+)
+
+
 def _ostree_only_skipped(scenario, environ=None):
     return "ostree_only" in scenario.effective_tags and composefs_backend(environ)
 
@@ -90,8 +120,15 @@ def before_scenario(context, scenario):
         print(f"SKIP Scenario {scenario.name}: {OSTREE_ONLY_SKIP_REASON}", flush=True)
         scenario.skip(OSTREE_ONLY_SKIP_REASON)
         return
-    if "homed_migration" in scenario.effective_tags:
-        reason = homed_migration_skip_reason()
+    if "composefs_only" in scenario.effective_tags and not composefs_backend():
+        print(f"SKIP Scenario {scenario.name}: {COMPOSEFS_ONLY_SKIP_REASON}", flush=True)
+        scenario.skip(COMPOSEFS_ONLY_SKIP_REASON)
+        return
+    for tag, skip_reason in (
+        ("homed_migration", homed_migration_skip_reason),
+        ("switch", bootc_switch_skip_reason),
+    ):
+        reason = skip_reason() if tag in scenario.effective_tags else None
         if reason:
             print(f"SKIP Scenario {scenario.name}: {reason}", flush=True)
             scenario.skip(reason)

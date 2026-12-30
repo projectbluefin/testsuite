@@ -158,6 +158,22 @@ def bootc_status_not_pinned(context):
     assert pinned is not True, f"Expected booted.pinned to be absent/false, got: {booted}"
 
 
+@step("Booted deployment is composefs-native")
+def booted_deployment_is_composefs(context):
+    """Assert bootc reports a composefs deployment id and no ostree deployment.
+
+    ``composefs.verity`` is the fs-verity digest of the deployment's EROFS
+    image (bootc spec.rs BootEntryComposefs): SHA-512, or SHA-256 on
+    filesystems set up for it.
+    """
+    booted = _parse_bootc_status(context).get("booted") or {}
+    verity = _composefs_id(booted)
+    assert re.fullmatch(r"[a-f0-9]{64}|[a-f0-9]{128}", verity), (
+        f"Expected booted.composefs.verity to be an fs-verity digest, got {verity!r}: {booted}"
+    )
+    assert not booted.get("ostree"), f"Expected no booted.ostree on composefs, got: {booted}"
+
+
 @step("Capture booted image digest for rollback verification")
 def capture_original_digest(context):
     """Store the currently booted image digest so rollback can be verified later."""
@@ -644,6 +660,42 @@ def switch_to_migration_target(context):
     """Run bootc switch to the parameterized migration target image."""
     target = _migration_target()
     run_ssh(context, f"sudo bootc switch {shlex.quote(target)}", timeout=MIGRATION_SWITCH_TIMEOUT_S)
+
+
+def _assert_tracks_migration_target(context, slot):
+    target = _migration_target()
+    ref = _deployment_ref(_parse_bootc_status(context).get(slot))
+    assert ref == target, (
+        f"Expected the {slot} deployment to track {target!r}, got {ref!r}"
+    )
+
+
+@step("Staged deployment tracks the migration target")
+def staged_tracks_migration_target(context):
+    """Assert bootc switch staged the requested image, not just any image."""
+    _assert_tracks_migration_target(context, "staged")
+
+
+@step("Active deployment tracks the migration target")
+def active_tracks_migration_target(context):
+    """Assert the booted deployment follows the image bootc switch was given."""
+    _assert_tracks_migration_target(context, "booted")
+
+
+@step("Discard the switched deployment left by the rollback")
+def discard_switched_deployment(context):
+    """Leave the VM able to switch to the same image again.
+
+    After the rollback the alternate image stays as the rollback deployment.
+    Composefs refuses a ``bootc switch`` to an image that matches any existing
+    deployment ("Target image has the same fs-verity digest as the existing",
+    bootc bootc_composefs/update.rs validate_update), which would fail the
+    homed migration scenarios that follow with the same target. Ostree allows
+    it, so nothing is deleted there.
+    """
+    original = getattr(context, "original_digest", None)
+    assert original, "original_digest is not set: capture the booted digest before switching"
+    _drop_composefs_candidate(context, _read_bootc_status(context), original)
 
 
 @step("Reboot VM and wait for SSH after migration")

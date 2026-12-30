@@ -17,6 +17,16 @@ Feature: bootc upgrade and rollback lifecycle
     * SSH command return code is "0"
     * Capture booted image digest for rollback verification
 
+  # @composefs_only: runs where e2e.yml installed the image with
+  # --composefs-backend (dakota). The upgrade and rollback checks read the
+  # composefs deployment id, so prove bootc reports one (#1768).
+  @lifecycle @status @composefs_only
+  Scenario: bootc status reports a composefs deployment
+    * Run SSH command: "sudo bootc status --format=json"
+    * SSH command return code is "0"
+    * Booted deployment is composefs-native
+    * bootc status image digest is a valid sha256
+
   # Settled-deployment barrier ensures the staged-deployment writer and
   # early-boot finalization have completed before mutating pin state.
   # @ostree_only: pinning is `ostree admin pin`; bootc has no pin command and a
@@ -153,6 +163,30 @@ Feature: bootc upgrade and rollback lifecycle
     * SSH command return code is "0"
     * Run SSH command: "sudo bootc status --format=json"
     * No staged deployment is present in bootc status
+
+  # Needs an alternate image: runs only when MIGRATION_TARGET (the e2e.yml
+  # migration-target input) names one, and never in a TARGET_IMAGE run. See
+  # bootc_switch_skip_reason() in environment.py (#1768).
+  @lifecycle @switch
+  Scenario: bootc switch boots an alternate image and rollback returns
+    * VM is restored to the pre-upgrade baseline deployment
+    * Capture booted image digest for rollback verification
+    * Switch to migration target
+    * SSH command return code is "0"
+    * Run SSH command: "sudo bootc status --format=json"
+    * Staged deployment tracks the migration target
+    * Capture staged image digest as upgrade target
+    * Reboot VM and wait for SSH
+    * Run SSH command: "sudo bootc status --format=json"
+    * Active deployment matches upgrade target digest
+    * Active deployment tracks the migration target
+    * bootc status rollback deployment matches original image digest
+    * Run SSH command: "sudo bootc rollback"
+    * SSH command return code is "0"
+    * Reboot VM and wait for SSH
+    * Run SSH command: "sudo bootc status --format=json"
+    * Active deployment matches original image digest
+    * Discard the switched deployment left by the rollback
 
   @lifecycle @autoupdate
   Scenario: Auto-update timer is present and not masked
