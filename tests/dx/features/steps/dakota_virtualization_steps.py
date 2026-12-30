@@ -144,7 +144,8 @@ timeout 30 swtpm socket --tpm2 --print-capabilities | grep '"tpm-2.0"' >/dev/nul
 """
 
 # The key is made on the first start of virtsecretd and then kept, so the
-# helper unit is skipped by its own condition on later starts.
+# helper unit is skipped by its own condition on later starts. Only virtsecretd
+# runs here, so ask it directly: qemu:///system would need virtqemud.
 _SECRETS = r"""
 helper=virt-secret-init-encryption.service
 key=/var/lib/libvirt/secrets/secrets-encryption-key
@@ -156,7 +157,8 @@ result=$(systemctl show -p Result --value "$helper")
 [ -s "$key" ] || fail "$key is missing or empty"
 mode=$(stat -c '%U %a' "$key")
 [ "$mode" = "root 600" ] || fail "$key is '$mode', not 'root 600'"
-vsh secret-list >/dev/null || fail "virtsecretd does not answer"
+timeout 30 virsh -c secret:///system secret-list </dev/null >/dev/null ||
+    fail "virtsecretd does not answer"
 """
 
 

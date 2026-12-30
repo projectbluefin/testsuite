@@ -35,11 +35,18 @@ case $1 in
     shift
     [ "$BREAK" != stop ] || exit 0
     for u in "$@"; do sed -i "/^$u\$/d" "$STATE/units"; done ;;
+  show) [ "$3" = Result ] && echo success || echo virt-secret-init-encryption.service ;;
 esac""",
+    "stat": 'echo "root 600"',
     "journalctl": "exit 0",
     "ip": 'test -e "$STATE/bridge"',
     "virsh": r"""
 echo "$*" >>"$STATE/virsh.log"
+# Each URI is served by its own daemon.
+case $2 in
+  qemu:*) grep -qxF virtqemud.service "$STATE/units" || exit 1 ;;
+  secret:*) grep -qxF virtsecretd.service "$STATE/units" || exit 1 ;;
+esac
 case $* in
   *net-destroy*) [ "$BREAK" = net ] || rm -f "$STATE/bridge" ;;
   *dominfo*) test -e "$STATE/guest" ;;
@@ -134,6 +141,18 @@ def test_polkit_accounts_are_removed_when_the_check_fails(run):
     result = run(body, "start")
     assert "virtqemud did not start" in result.stdout
     assert (run.state / "users").read_text() == ""
+
+
+@pytest.mark.parametrize("broken, rc", [("", 0), ("secret-list", 1)])
+def test_secret_check_asks_the_only_daemon_it_started(run, tmp_path, broken, rc):
+    key = tmp_path / "key"
+    key.write_text("key")
+    body = _steps()._SECRETS.replace(
+        "/var/lib/libvirt/secrets/secrets-encryption-key", str(key))
+    result = run(body, broken)
+    assert result.returncode == rc, result.stdout + result.stderr
+    assert ("virtsecretd does not answer" in result.stdout) == bool(broken)
+    assert (run.state / "units").read_text() == ""
 
 
 @pytest.mark.parametrize("body", ["_DAEMONS", "_GUEST", "_POLKIT", "_HELPERS", "_SECRETS"])
