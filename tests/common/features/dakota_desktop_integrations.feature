@@ -1,8 +1,9 @@
 @common @dakota_only
 Feature: Dakota desktop integrations and guest agents
   Dakota ships input, thumbnail, file manager and printer add-ons, a welcome
-  banner, first-boot units and guest agents for virtual machines. Each
-  scenario checks that one of them is present and wired up.
+  banner, first-boot units and guest agents for virtual machines. It also
+  sends the app chooser's software search to Bazaar and keeps the PC speaker
+  out of desktop audio. Each scenario checks one of these.
 
   Background:
     * Bluefin VM is booted and reachable over SSH
@@ -52,4 +53,19 @@ Feature: Dakota desktop integrations and guest agents
   # open-vm-tools.service depending on the packaging.
   Scenario: The VMware guest tools unit is shipped on x86_64
     * Run SSH command: "[[ $(uname -m) == x86_64 ]] || exit 0; command -v vmtoolsd && { systemctl cat vmtoolsd.service >/dev/null 2>&1 || systemctl cat open-vm-tools.service >/dev/null; }"
+    * SSH command return code is "0"
+
+  # A stand-in flatpak records the call, so no window is opened.
+  Scenario: The app chooser's software search opens Bazaar
+    * Run SSH command: "d=$(mktemp -d) || exit 1; printf '#!/bin/sh\necho $*\n' >$d/flatpak; chmod +x $d/flatpak; out=$(PATH=$d:$PATH /usr/bin/gnome-software --search=application/x-foo); rm -rf $d; echo $out; [[ $out == 'run --command=bazaar-daemon io.github.kolunmi.Bazaar --search-for=foo' ]]"
+    * SSH command return code is "0"
+
+  # The rule is only needed while the kernel provides the PC speaker sound
+  # driver.
+  Scenario: The PC speaker cannot become the audio output
+    * Run SSH command: "command -v modinfo >/dev/null || exit 1; modinfo snd_pcsp >/dev/null 2>&1 || exit 0; f=/usr/share/wireplumber/wireplumber.conf.d/51-disable-pcsp.conf; grep -q alsa_card.platform-pcspkr $f && grep -q 'device.disabled = true' $f"
+    * SSH command return code is "0"
+
+  Scenario: The umotd command is installed
+    * Run SSH command: "command -v umotd"
     * SSH command return code is "0"
