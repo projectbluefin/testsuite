@@ -3,6 +3,7 @@ Hardware emulation test environment — plain SSH, no qecore.
 """
 import os
 
+from tests.shared.image_family import image_under_test, is_dakota_image
 from tests.shared.ssh_steps import *  # noqa: F401,F403
 
 try:
@@ -38,6 +39,12 @@ def before_scenario(context, scenario):
 
     if skip_quarantine(scenario):
         return
+    if "dakota_only" in getattr(scenario, "effective_tags", []):
+        image = image_under_test(context.config.userdata)
+        # An unknown image runs the scenario rather than hide a missing tool.
+        if image and not is_dakota_image(image):
+            scenario.skip(f"Skipping @dakota_only scenario on non-Dakota image (IMAGE={image})")
+            return
     context.command_stdout = ""
     context.last_command_output = ""
     context.last_ssh_result = None
