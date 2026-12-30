@@ -487,7 +487,7 @@ non-dependent scenarios to a separate feature.
 
 ## On-demand references
 
-- [Shared SSH helpers and where to use them.](references/shared-ssh.md)
+- [Shared SSH helpers](references/shared-ssh.md) and [Dakota Incus lifecycle checks](references/dakota-incus.md).
 - [When to use local subprocess instead of SSH in the smoke suite.](references/smoke-vs-ssh.md)
 - [Avoiding duplicate step phrases and AmbiguousStep errors.](references/ambiguous-steps.md)
 - [Mocking interactive CLI tools (gum, fzf, gh) in ujust coverage.](references/mocking-interactive-cli.md)

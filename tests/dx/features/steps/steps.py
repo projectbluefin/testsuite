@@ -9,6 +9,8 @@ NOT be redefined here — that would create an AmbiguousStep error.  The @plain_
 DX scenarios use 'Run DX SSH command' instead, which explicitly sets context.ssh_rc
 so 'SSH command return code is' works reliably.
 """
+import json
+from pathlib import Path
 import subprocess
 
 from behave import step
@@ -138,3 +140,25 @@ def dx_distrobox_exports_binary_to_host(context, name: str, binary_path: str) ->
     assert ls_rc == 0, (
         f'Exported binary {binary_name!r} not found in ~/.local/bin on the host:\n{ls_out}'
     )
+
+
+@step("Exercise the Incus container lifecycle")
+def exercise_incus(context):
+    # Keep the cleanup on the guest even if the SSH client disconnects.
+    probe = Path(__file__).resolve().parents[2] / "incus_probe.py"
+    command = f"sudo -n python3 - <<'INCUS_PROBE'\n{probe.read_text()}\nINCUS_PROBE"
+    _ssh(context, command, timeout=180)
+    ssh_return_code_is(context, "0")
+
+
+@step("Check Incus virtual machine support on KVM hosts")
+def check_incus_vm(context):
+    _ssh(context, "if test -c /dev/kvm; then echo available; else echo absent; fi")
+    ssh_return_code_is(context, "0")
+    if context.command_stdout == "absent":
+        context.scenario.skip("No KVM device on this guest")
+        return
+    _ssh(context, "sudo -n systemctl start incus.service && sudo -n incus query /1.0")
+    ssh_return_code_is(context, "0")
+    drivers = json.loads(context.command_stdout)["environment"]["driver"]
+    assert "qemu" in drivers.split(" | "), f"Incus drivers with KVM available: {drivers}"
