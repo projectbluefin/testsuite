@@ -155,7 +155,6 @@ Set `image` (e.g. `ghcr.io/projectbluefin/dakota:latest`), `suites: lifecycle`, 
 | `@pending` | Placeholder coverage gap; intentionally skipped until a valid harness exists |
 | `@future` | Not yet implemented or blocked on infra |
 | `@homed_migration` | systemd-homed migration scenarios; dakota lifecycle; SSH-mode; skip-safe when homed absent |
-| `dakota_sysext.feature` | Dakota modular sysext catalog/extension checks (#1775); `@dakota_only`, prints `SYSEXT_MODE=off` and passes on native images. Discovery globs are best-effort (no lab Dakota run yet): tighten to the real catalog path once a modular lab image exists |
 | `@regression` | Anchors a known incident regression guard; must remain active indefinitely |
 | `@kde_smoke` | KDE Plasma smoke-suite identifier; used by `e2e.yml` suite registration (#645) |
 | `@informational` | Bake-period tier; scenario runs and reports results but does not gate promotion until promoted to `@critical` |
