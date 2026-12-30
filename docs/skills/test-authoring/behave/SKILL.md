@@ -114,13 +114,6 @@ Latching the flag on a *failed* command turns the cleanup hook into a no-op: the
 retry never happens and the mutated state leaks into every later scenario in the
 run. Surface the failure instead of swallowing it.
 
-## Checking a daemon that CI masks
-
-`e2e.yml` boots VMs with `systemd.mask=` kernel arguments (avahi-daemon,
-firewalld and others), so those units cannot be active in CI. Do not skip the
-check. `tests/common/features/steps/dakota_networking_steps.py` lifts the mask
-for one SSH command and restores it from an exit trap.
-
 ## Common suite `ujust` recipe coverage
 
 Dakota's interactive recipes shadow `fzf`/`gum`/`gh` on `PATH`; mocks must answer each
