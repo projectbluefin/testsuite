@@ -136,6 +136,13 @@ def test_podman_failures_are_reported_after_teardown(run, broken, message):
     assert run.left() == ("", [])
 
 
+def test_podman_storage_reached_through_another_path_to_var_passes(run):
+    # Dakota bind-mounts /var/home on /home. /run and /var/run are the same kind
+    # of pair on any Linux host: one directory whose shorter path hides /var.
+    result = run("_PODMAN", GRAPHROOT="/run")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_podman_storage_outside_var_fails(run):
     result = run("_PODMAN", GRAPHROOT="/usr/share/containers/storage")
     assert result.returncode == 1

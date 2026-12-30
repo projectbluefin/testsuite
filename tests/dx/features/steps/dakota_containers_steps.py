@@ -69,7 +69,10 @@ undo() {
 }
 cd /
 store=$(timeout 60 podman info --format '{{.Store.GraphRoot}}')
-[[ $(readlink -m "$store") == /var/* ]] || fail "Podman stores images in $store, not under /var"
+# On Dakota /home is a bind mount of /var/home, which readlink cannot see through,
+# so a path is also under /var when its /var twin is the same directory.
+real=$(readlink -m "$store")
+[[ $real == /var/* || $real -ef /var$real ]] || fail "Podman stores images in $store, not under /var"
 work=$(mktemp -d /var/tmp/testsuite-podman.XXXXXX)
 mkdir "$work/context" "$work/data"
 shell=$(command -v bash)
