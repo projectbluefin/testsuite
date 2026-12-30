@@ -1,8 +1,9 @@
 """
-AppArmor confinement steps for Incus containers, networks and LXC (#1758).
+AppArmor confinement steps for Dakota, Incus containers, networks and LXC.
 
 Profile names follow Incus's internal/server/apparmor package.
 """
+import json
 import shlex
 
 from behave import step
@@ -13,6 +14,19 @@ INCUS_DIR = "/var/lib/incus"
 CONTAINER_IMAGE = "images:alpine/edge"
 LOADED_PROFILES = "/sys/kernel/security/apparmor/profiles"
 LXC_PROFILES = ("/usr/bin/lxc-start", "/usr/bin/lxc-copy", "lxc-container-default")
+DAKOTA_PROFILES = (
+    *LXC_PROFILES,
+    "unix-chkpwd",
+    "avahi-daemon",
+    "dnsmasq",
+    "dnsmasq//libvirt_leaseshelper",
+    "libvirtd",
+    "libvirtd//qemu_bridge_helper",
+    "virt-aa-helper",
+    "virtqemud",
+    "virtqemud//qemu_bridge_helper",
+    "virtxend",
+)
 
 
 def _sudo(context, command, timeout=60):
@@ -38,7 +52,7 @@ def _loaded_profiles(context):
 
 def _apparmor_records(context, command):
     """Return the AppArmor audit lines printed by a journalctl command."""
-    script = f"set -o pipefail; {command} | {{ grep -F 'apparmor=' || true; }}"
+    script = f"set -o pipefail; {command} | {{ grep -F 'apparmor=' || test $? -eq 1; }}"
     return _sudo(context, f"bash -c {shlex.quote(script)}", timeout=120).splitlines()
 
 
@@ -52,14 +66,26 @@ def record_audit_position(context):
 
 @step("No AppArmor denials were logged since the recorded position")
 def no_denials_since_position(context):
+    _check_denials(context, context.apparmor_cursor)
+
+
+@step("No AppArmor denials were logged since boot")
+def no_denials_since_boot(context):
+    _sudo(context, "journalctl --sync")
+    _check_denials(context)
+
+
+def _check_denials(context, cursor=None):
     # Boot-time profile loads prove AppArmor records reach the journal at all;
     # without them an empty result below would mean nothing.
     loads = _apparmor_records(context, "journalctl -b --no-pager")
     assert any('apparmor="STATUS"' in line for line in loads), (
         "The journal holds no AppArmor records for this boot, so denials cannot be checked"
     )
-    since = shlex.quote(context.apparmor_cursor)
-    records = _apparmor_records(context, f"journalctl -b --no-pager --after-cursor={since}")
+    records = loads
+    if cursor is not None:
+        since = shlex.quote(cursor)
+        records = _apparmor_records(context, f"journalctl -b --no-pager --after-cursor={since}")
     denials = [line for line in records if 'apparmor="DENIED"' in line]
     assert not denials, "AppArmor denials:\n" + "\n".join(denials)
 
@@ -150,8 +176,29 @@ def container_profile_removed(context, name):
 
 @step("The LXC AppArmor profiles are enforced")
 def lxc_profiles_enforced(context):
+    _require_profiles(context, LXC_PROFILES)
+
+
+@step("The Dakota AppArmor profiles are enforced")
+def dakota_profiles_enforced(context):
+    _require_profiles(context, DAKOTA_PROFILES)
+
+
+def _require_profiles(context, required):
     loaded = _loaded_profiles(context)
     # Include every lxc-container-default* variant the image loads.
-    names = set(LXC_PROFILES) | {n for n in loaded if n.startswith("lxc-container-default")}
+    names = set(required) | {n for n in loaded if n.startswith("lxc-container-default")}
     wrong = {n: loaded.get(n, "not loaded") for n in sorted(names) if loaded.get(n) != "enforce"}
-    assert not wrong, f"LXC profiles not enforced: {wrong}"
+    assert not wrong, f"AppArmor profiles not enforced: {wrong}"
+
+
+@step("AppArmor reloads Dakota's local override on composefs")
+def reload_on_composefs(context):
+    status = json.loads(_sudo(context, "bootc status --format=json"))
+    assert status["status"]["booted"].get("composefs"), "Expected a composefs deployment"
+    options = _sudo(context, "findmnt -n -o OPTIONS /")
+    assert "ro" in options.split(","), f"Root mount is not read-only: {options}"
+    # Dakota ships this override for libvirt's access to /var-backed paths.
+    _sudo(context, "test -s /etc/apparmor.d/local/usr.lib.libvirt.virt-aa-helper")
+    _sudo(context, "systemctl reload apparmor.service")
+    _sudo(context, "systemctl is-active apparmor.service")
