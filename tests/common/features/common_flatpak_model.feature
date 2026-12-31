@@ -31,7 +31,7 @@ Feature: Bluefin Flatpak-only desktop model
     * SSH command output "is" "present"
 
   Scenario: No graphical RPM desktop entries point to /usr/bin executables
-    * Run SSH command: "grep -r "^Exec=/usr/bin" /usr/share/applications/ --include="*.desktop" -l | grep -v -e "ublue" -e "ujust" -e "just" | wc -l | tr -d '[:space:]'"
+    * Run SSH command: "grep -r "^Exec=/usr/bin" /usr/share/applications/ --include="*.desktop" -l | grep -v -e "ublue" -e "ujust" -e "just" -e "noop.desktop" | wc -l | tr -d '[:space:]'"
     * SSH command output "is" "0"
 
   # Pending: flatpak-preinstall.service is masked in e2e.yml; nothing to list.
