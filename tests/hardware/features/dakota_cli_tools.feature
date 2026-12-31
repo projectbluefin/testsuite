@@ -37,7 +37,7 @@ Feature: Dakota observability, networking and hardware CLI tools
 
   @hardware @dakota_only
   Scenario: tiptop is built into native Dakota
-    * Native-build Dakota CLI tool "tiptop -v" exits 0 and prints "tiptop version"
+    * Native-build Dakota CLI tool "tiptop --version" exits 0 and prints "tiptop version"
 
   # ── Networking and hardware (all Dakota builds) ────────────────────────────
 
