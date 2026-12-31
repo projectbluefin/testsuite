@@ -58,5 +58,5 @@ Feature: systemd-homed migration â€” traditional user survives dakota:testing â†
     * Switch to migration target
     * SSH command return code is "0"
     * Reboot VM and wait for SSH after migration
-    * Run SSH command: "test -z \"$(sudo systemctl list-units --state=failed --no-legend 2>/dev/null)\""
+    * Run SSH command: "test -z "$(sudo systemctl list-units --state=failed --no-legend 2>/dev/null)""
     * SSH command return code is "0"
