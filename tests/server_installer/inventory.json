@@ -2,9 +2,9 @@
   "schema": 1,
   "reviewed_sources": {
     "elements/freedesktop-sdk.bst": "a219ca5714a847405fb8a55cb82acc93656a4a86",
-    "elements/oci/bluefin-server-boot.bst": "4ff98f157549a0d12d8be8ac7456aec0e6505753",
+    "elements/oci/bluefin-server-boot.bst": "a8b3af9e025d742d5295157ea5e5e44567799f90",
     "files/os/libexec/bluefin-home-server-install": "1c092731776f815137b1db3c9f39c1a67e4f369b",
-    "files/os/libexec/bluefin-homelab-install": "f5a6197810e900d062ad7c8f9ef31518967dd586",
+    "files/os/libexec/bluefin-homelab-install": "981434afe2195ed083d47f62c550dcf8f84e029d",
     "files/os/libexec/bluefin-installer-disk": "87c10f66224e1af5671a8946c063d457d8ce11fc",
     "files/os/libexec/bluefin-installer-done": "c8a70081898e8893fd04fda07181637e1400615e",
     "files/os/libexec/bluefin-installer-secure-boot": "137d67df15fd234791fd17c7e0725040c6b84181",
@@ -40,6 +40,10 @@
     "usb-no-disk": {
       "scenario": "Without a disk to install to the installer says so and stops",
       "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_FAILURE": "no-disk"}
+    },
+    "usb-too-small-disk": {
+      "scenario": "A disk that is too small is refused before anything is written",
+      "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_FAILURE": "too-small"}
     },
     "usb-only-disk-install": {
       "scenario": "Pressing Enter alone picks the only disk and installs to it",
@@ -93,7 +97,7 @@
     {"id": "confirm-yes", "case": "usb-minimal"},
     {"id": "confirm-no", "case": "usb-declined-install"},
     {"id": "confirm-empty-or-invalid", "case": "usb-unanswered-install"},
-    {"id": "disk-too-small", "gap": "the harness has a fixed 16G target"},
+    {"id": "disk-too-small", "case": "usb-too-small-disk"},
     {"id": "failure-before-write", "case": "usb-failed-install"},
     {"id": "failure-after-write", "gap": "the harness only forces a failure before the first write"},
     {"id": "done-restart-now", "case": "usb-minimal"},

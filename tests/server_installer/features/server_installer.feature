@@ -85,6 +85,16 @@ Feature: Native Bluefin Server installer
     And the "2-install.ttyS1.log" log shows "PROBE cancel-disks=0"
     And the "2-install.screen.log" log never shows "is installed."
 
+  Scenario: A disk that is too small is refused before anything is written
+    When Server's installer harness runs the "usb-too-small-disk" case
+    Then the "2-install.failure.screen.txt" log shows "The selected disk is not large enough for an OS installation"
+    # Refused before the summary, so the person is never asked to confirm.
+    And the "2-install.screen.log" log never shows "type 'yes' to confirm"
+    And the "2-install.console-proof.log" log shows "PROBE failure-alive=no-reboot-or-halt"
+    And the "2-install.ttyS1.log" log shows "PROBE failure-result=exit-code status=1 action=none"
+    And the "2-install.ttyS1.log" log shows "PROBE failure-parts=0 decoy-parts=0"
+    And the "2-install.screen.log" log never shows "is installed."
+
   Scenario: Pressing Enter alone picks the only disk and installs to it
     When Server's installer harness runs the "usb-only-disk-install" case
     Then the "2-install.screen.log" log shows "Disk number [1], or q to cancel:"
