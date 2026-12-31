@@ -517,3 +517,7 @@ def test_pr_runner_load_or_pull(tmp_path, runner, changed):
     else:
         assert "podman pull published" in commands
         assert not env_file.exists()
+
+    run_step = next(step["run"] for step in e2e["steps"] if "behave_retry.py" in step.get("run", ""))
+    assert r'\"${RUNNER_IMAGE}\"' in run_step
+    assert "ghcr.io/projectbluefin/testsuite:runner" not in run_step

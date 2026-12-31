@@ -1918,7 +1918,7 @@ jobs:
                 -e BASE_IMAGE=\"${BASE_IMAGE}\" \
                 -e IMAGE=\"${IMAGE}\" \
                 -e PYTHONPATH=/tmp/bluefin-tests \
-                ghcr.io/projectbluefin/testsuite:runner \
+                \"${RUNNER_IMAGE}\" \
                 \"python3 /tmp/bluefin-tests/tests/shared/behave_retry.py ${REMOTE_FEATURE_ARGS} --format json.pretty --outfile /tmp/results/results.json --no-capture ${BEHAVE_TAG_ARGS}\"
             " || BEHAVE_RC=$?
 
