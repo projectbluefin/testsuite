@@ -33,7 +33,7 @@ on:
         required: false
         default: ""
       migration_target:
-        description: "Lifecycle only: alternate OCI ref for bootc switch tests (empty = none)"
+        description: "Lifecycle only: alternate OCI image ref to move to (empty = none)"
         required: false
         default: ""
 
