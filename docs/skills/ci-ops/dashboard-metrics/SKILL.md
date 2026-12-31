@@ -97,6 +97,8 @@ This skill guides agents through modifying, compiling, and deploying the QA dash
 
 12. **Renovate's npm pin must match CI's npm**: `renovate.json` sets `constraints.npm` (`^11.20.0`, #1255) so Renovate writes `dashboard/package-lock.json` with the same npm CI uses; npm 12 could not update that lock file (#1257). CI's npm is the one bundled with Node (`node-version: '26'` → npm 11), and Renovate doesn't offer updates to the pin. So a Node major PR that brings a newer npm fails `dashboard-build` at `prebuild` (`dashboard/scripts/check-npm-pin.mjs`), with the exact value to set. Fix it by raising `constraints.npm` in that same PR, not by editing or skipping the check. Local builds skip the check; it only enforces when `CI` is set.
 
+13. **Separate read-only `build` from write `deploy` in `publish-to-pages.yml`**: the workflow keeps top-level `permissions: {}`. The `build` job runs `npm ci` and `npm run build` with only `contents: read` and `packages: read` and sets `persist-credentials: false` on every checkout so no write token is exposed to npm dependencies (#1801). It uploads `dashboard/dist/` as the `dashboard-site` artifact with `include-hidden-files: true` (so `screenshots/.digests.json` is preserved); the `deploy` job holds `contents: write`, runs no npm code, and pushes `gh-pages`.
+
 ## Common Rationalizations
 
 | Rationalization | Reality |

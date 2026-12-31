@@ -14,23 +14,29 @@ on:
       - 'dashboard/**'
   workflow_dispatch:
 
-permissions:
-  contents: write
-  packages: read
+permissions: {}
 
 concurrency:
   group: gh-pages-publish
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
+  # Installs and runs the dashboard's npm dependencies, so it holds no write
+  # permission. Only `deploy`, which runs no dependency, can push.
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      changed: ${{ steps.digest-check.outputs.changed }}
     steps:
       - name: Checkout Dashboard Code (main)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
 
       # Must succeed: the deploy step force-pushes over gh-pages, so publishing
       # without the previous contents would erase them for good.
@@ -40,6 +46,7 @@ jobs:
           ref: gh-pages
           path: old-gh-pages
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Set up Python Environment
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
@@ -234,8 +241,37 @@ jobs:
         run: |
           python3 scripts/generate_badges.py --repo-root . --output-dir dashboard/dist/badges
 
-      - name: Deploy Compiled Dashboard to gh-pages Branch
+      - name: Hand the built site to the deploy job
         if: github.event_name != 'schedule' || steps.digest-check.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dashboard-site
+          path: dashboard/dist/
+          include-hidden-files: true  # screenshots/.digests.json
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: build
+    if: github.event_name != 'schedule' || needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout gh-pages
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: gh-pages
+          path: old-gh-pages
+          fetch-depth: 1
+
+      - name: Download the built site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dashboard-site
+          path: dashboard/dist
+
+      - name: Deploy Compiled Dashboard to gh-pages Branch
         run: |
           cd old-gh-pages
           
