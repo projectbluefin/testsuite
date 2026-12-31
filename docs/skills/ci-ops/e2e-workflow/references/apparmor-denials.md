@@ -25,7 +25,7 @@ it eats the rest of the script.
 
 ## Collector
 
-Prints raw `apparmor="DENIED"` records from `/var/log/audit/audit.log*`, the
+Prints raw `apparmor="DENIED"` and `apparmor="KILLED"` records from `/var/log/audit/audit.log*`, the
 whole journal (all kept boots) and `dmesg`. `bash -s -- --include-allowed`
 also prints `apparmor="ALLOWED"` (complain-mode) records. One event can appear
 once per source, and journald's audit transport drops the audit serial under

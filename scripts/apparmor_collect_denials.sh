@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Print every AppArmor denial record the e2e guest has logged, across all boots.
+# Print every AppArmor block record the e2e guest has logged, across all boots.
 #
 # Runs inside the guest as root (piped over SSH: `sudo bash -s < this`).
 # Pass `sudo bash -s -- --include-allowed < this` to also print
@@ -13,9 +13,9 @@
 # that an empty result never stands in for "nothing was looked at".
 set -uo pipefail
 
-pattern='apparmor="DENIED"'
+pattern='apparmor="(DENIED|KILLED)"'
 if [[ "${1:-}" == "--include-allowed" ]]; then
-  pattern='apparmor="(DENIED|ALLOWED)"'
+  pattern='apparmor="(DENIED|KILLED|ALLOWED)"'
 fi
 
 sources=0
