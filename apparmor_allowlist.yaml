@@ -16,8 +16,9 @@
 #     upstream_bug: link to upstream tracker (if any)
 #
 # Values match exactly. In name, path and peer, "*" matches within one path
-# component, for example /proc/*/status. Prefer filing the denial in the
-# owning image repo over adding an entry here.
+# component, for example /proc/*/status. An entry that matches the
+# testsuite_apparmor_canary profile defeats the canary. Prefer filing the
+# denial in the owning image repo over adding an entry here.
 
 baseline_profiles:
   - avahi-daemon
