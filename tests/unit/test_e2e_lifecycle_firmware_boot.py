@@ -76,3 +76,5 @@ def test_manual_runs_can_stage_an_upgrade_target():
     manual = yaml.safe_load((ROOT / ".github" / "workflows" / "manual.yml").read_text())
     assert manual[True]["workflow_dispatch"]["inputs"]["target_image"]["default"] == ""
     assert manual["jobs"]["test"]["with"]["target-image"] == "${{ github.event.inputs.target_image }}"
+    assert manual[True]["workflow_dispatch"]["inputs"]["migration_target"]["default"] == ""
+    assert manual["jobs"]["test"]["with"]["migration-target"] == "${{ github.event.inputs.migration_target }}"
