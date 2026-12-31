@@ -10,8 +10,9 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-JOB = yaml.safe_load((ROOT / ".github/workflows/publish-to-pages.yml").read_text())["jobs"]["build-and-deploy"]
-STEPS = {step["name"]: step for step in JOB["steps"]}
+WORKFLOW = yaml.safe_load((ROOT / ".github/workflows/publish-to-pages.yml").read_text())
+JOBS = WORKFLOW["jobs"]
+STEPS = {step["name"]: step for step in JOBS["build"]["steps"]}
 CHECKOUT = "Checkout Existing Screenshots (gh-pages)"
 PULL = "Pull screenshots and run logs from GHCR"
 RESTORE = "Copy existing historical runs if available"
@@ -111,3 +112,16 @@ def test_a_failed_download_is_retried_next_time(published):
 def test_deploy_never_runs_without_the_previous_site():
     assert "continue-on-error" not in STEPS[CHECKOUT]
     assert "continue-on-error" not in STEPS[RESTORE]
+
+
+def test_npm_dependencies_never_run_with_a_write_token():
+    assert WORKFLOW["permissions"] == {}
+    for name, job in JOBS.items():
+        if any("npm " in step.get("run", "") for step in job["steps"]):
+            assert "write" not in job["permissions"].values(), name
+            for step in job["steps"]:
+                if step.get("uses", "").startswith("actions/checkout@"):
+                    assert step["with"]["persist-credentials"] is False, (name, step["name"])
+    assert JOBS["deploy"]["needs"] == "build"
+    assert JOBS["deploy"]["permissions"] == {"contents": "write"}
+    assert STEPS["Hand the built site to the deploy job"]["with"]["include-hidden-files"] is True
