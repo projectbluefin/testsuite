@@ -123,3 +123,12 @@ Feature: Native Bluefin Server installer
     And the "3-first-boot.ttyS1.log" log shows "PROBE root=xfs@bluefin-target"
     And the "3-first-boot.ttyS1.log" log shows "PROBE failed=0"
     And the screenshots of this case are saved
+
+  Scenario: Saying no to an install from a network-booted machine leaves both disks unchanged
+    When Server's installer harness runs the "diskless-declined" case
+    # No guest probe reports on the disks here: the harness compares both with
+    # zeros after the machine is off, and exits non-zero if either has data.
+    Then the "2-install.screen.log" log shows "virtio-bluefin-decoy"
+    And the "2-install.screen.log" log shows "type 'yes' to confirm"
+    And the "2-install.screen.log" log shows "Installation not confirmed, cancelling"
+    And the "2-install.screen.log" log never shows "Installation succeeded."

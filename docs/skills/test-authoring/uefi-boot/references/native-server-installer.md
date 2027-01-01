@@ -26,7 +26,7 @@ cannot drive or photograph is a change to make in Server first.
 
 It needs a host with KVM, the tools Server's harness needs, a Server checkout at
 the commit the images were built from, and a directory with those images. The
-diskless case also needs the netboot ESP and the OS image in that directory.
+diskless cases also need the netboot ESP and the OS image in that directory.
 
 ```bash
 export SERVER_CHECKOUT=/path/to/server SERVER_ARTIFACTS=/path/to/images
@@ -71,8 +71,10 @@ service prompts, so the kept picture is the one taken at the last prompt.
   message, count inside one snapshot (`a snapshot in the ... log shows`).
 - `dist/testsuite-installer/` in the Server checkout holds disk images, raw logs
   and password hashes. Upload the results directory only, never that one.
-- The harness runs without `GITHUB_ACTIONS`. With it, the diskless case prints
+- The harness runs without `GITHUB_ACTIONS`. With it, a diskless case prints
   its password in an `::add-mask::` line, which would land in the kept log.
+- `diskless-declined` has no guest probe for the disks. The harness compares both
+  with zeros on the host, so only its exit status says they stayed blank.
 - `DOGFOOD_*` from the caller is dropped, except port, memory and timeout, so a
   case is always the one the inventory describes.
 - The suite is in `ADVISORY_SUITES`: no desktop image can run it, and as an
