@@ -34,7 +34,15 @@ focus, which GNOME never gives a background client. Draining its stdin into
 a file first (#1183's first attempt) changed nothing.
 
 Set and read the clipboard inside GNOME Shell instead, with `St.Clipboard`
-through `Shell.Eval`. See `_clipboard_set` and `_clipboard_get` in
-`tests/smoke/features/steps/bluefin_new_extensions_steps.py`.
+through `Shell.Eval`. No suite does this today; these points worked on Utah:
+
+- Write the payload to a file in `$XDG_RUNTIME_DIR` over stdin, then have
+  GNOME Shell load it with `GLib.file_get_contents` and call
+  `St.Clipboard.get_default().set_content(St.ClipboardType.CLIPBOARD,
+  'text/plain;charset=utf-8', new GLib.Bytes(data))`. An argument can't hold a
+  NUL byte and is limited to 128 KB.
+- Read with `get_content`, not `get_text`: `get_text` drops a trailing NUL.
+  The answer is asynchronous, so store it on `global` in the callback and poll
+  for it, base64-encoded.
 
 ---
