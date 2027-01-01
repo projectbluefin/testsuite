@@ -84,11 +84,11 @@ on:
         default: true
       migration-target:
         description: >
-          Migration target image ref for the lifecycle @homed_migration scenarios.
-          Passed as MIGRATION_TARGET env var to behave; when empty the test code
-          falls back to ghcr.io/projectbluefin/dakota:next on dakota images and
-          skips the scenarios on other images. They also skip when target-image
-          is set: a migration switch would strand the upgrade scenarios.
+          Image ref for the lifecycle @homed_migration and @switch scenarios,
+          passed to behave as MIGRATION_TARGET. When empty, @switch skips, while
+          @homed_migration falls back to ghcr.io/projectbluefin/dakota:next on
+          dakota images and skips on other images. Both also skip when
+          target-image is set: a third image would strand the upgrade scenarios.
         type: string
         default: ""
         required: false

@@ -152,9 +152,10 @@ skips with the reason in the results):
 
 Give a full reference exactly as bootc reports it (`ghcr.io/<org>/<image>:<tag>`),
 to an image whose digest differs from the booted one: an unchanged digest fails
-the scenario. `manual.yml` does not forward `migration-target`, so today only a
-workflow that calls `e2e.yml` with it can run the scenario; `extra-tags: switch`
-limits that run to it. The same input also enables the homed migration scenarios.
+the scenario. Set it through the `migration_target` dispatch input of
+`manual.yml`, or pass `migration-target` from a workflow that calls `e2e.yml`;
+there, `extra-tags: switch` limits the run to this scenario. The same input also
+enables the homed migration scenarios.
 
 On composefs, `bootc switch` refuses an image that matches any existing
 deployment, including the rollback one ("Target image has the same fs-verity
