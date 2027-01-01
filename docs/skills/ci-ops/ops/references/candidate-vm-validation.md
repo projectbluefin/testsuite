@@ -65,6 +65,9 @@ Never put an advisory suite in `HOSTED_SUITES`; making one gate is a maintainer 
 
 **Temporary advisory suites (#1833) — when they block again:**
 
+To make one block again, remove it from `ADVISORY_SUITES` and add it to `HOSTED_SUITES` in the
+same change. A suite in neither set lands in `no_hosted_lane` and still holds `v1`.
+
 - `hardware`: advisory only while today's test machine lacks an emulated sound card, TPM and
   USB controller. Remove from `ADVISORY_SUITES` so it blocks `v1` again once #1811 gives the
   test machine those devices and the gate can run the suite automatically.

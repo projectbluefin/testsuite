@@ -102,7 +102,7 @@ The PR VM check selects both suites on `dakota:testing` when their tests change.
 
 GitHub Action suites (`smoke`, `vanilla-gnome`, `bazzite`, `developer`, `dx`, `software`, `common`, `lifecycle`, `installer`, `chairlift`) run on `ubuntu-latest`.
 `chairlift` is advisory: no gate boots it and a change to it never holds `v1` (`ADVISORY_SUITES` in `scripts/vm_validation_plan.py`). Consumers should not gate on it.
-`security` and `hardware` (SSH-mode) are not yet in the GHA action. The original migration epics (#43, #44) are closed; the remaining gap is untracked — file a fresh issue before claiming this work.
+`security` and `hardware` (SSH-mode) can be started by hand through Manual Test Run (`manual.yml`), which calls `e2e.yml`; the `gnome-e2e` composite action (`.github/actions/gnome-e2e`) supports only GUI suites. No PR or `v1` gate boots them: they are temporarily advisory (#1833) until #1811 (`hardware`) and #1760 (`security`).
 
 Any bootc/ostree GNOME image can plug in `smoke` and `common` as a portable health gate — no Bluefin-specific knowledge required. See `README.md` → "For other bootc image maintainers" for minimum image requirements.
 
