@@ -78,7 +78,7 @@ Which suites run on which image. Any bootc/ostree GNOME image can run via the Gi
 | `developer` | ✅ | ✅ | — | ✅ | — | — | — | Dakota checks Podman, Distrobox and the Homebrew setup files over SSH. Ptyxis and Podman Desktop require their respective apps. |
 | `software` | — | — | — | ✅ | — | ✅ | — | Bazaar GUI launch/view/typed search/quit, config YAML parse, Flathub remote, permissions DB, Bazaar CLI presence/info/remote, Flatpak per-app permission management, and the FlatPark/Compass lifecycle (x86_64) active; upstream GNOME Software scenarios are `@future` (#847) |
 | `common` | ✅ | ✅ | ✅ | ✅ | — | — | — | Flatpak model/state, XDG portals, container runtime, polkit, shell env/sourcing, system scripts, ujust recipes, GSettings/dconf, immutable OS integrity |
-| `lifecycle` | ✅ | — | ✅ | ✅ `@homed_migration` | — | — | — | bootc upgrade/rollback; SSH-mode; dakota: homed migration only |
+| `lifecycle` | ✅ | — | ✅ | ✅ | — | — | — | SSH checks for bootc status, upgrade and rollback. Dakota also checks composefs, an optional image switch and homed migration. |
 | `installer` | ✅ | — | — | ✅ | — | — | — | Post-boot assertions for installer-driven installs (UEFI, Flatpak exclusion, LUKS cmdline); SSH-mode; dispatch-only |
 | `server_installer` | — | — | — | — | — | — | — | Native Bluefin Server installer (`systemd-sysinstall` + `systemd-repart`) in QEMU, driven by the harness in `projectbluefin/server`; runs on a KVM host with `SERVER_CHECKOUT` and `SERVER_ARTIFACTS` set, not against a booted image, and is not an `e2e.yml` suite; `tests/server_installer/inventory.json` maps scenarios to installer choices and lists the uncovered ones |
 | `security` | ✅ | — | ✅ | — | — | — | — | cosign + SELinux; SSH-mode |
@@ -115,16 +115,22 @@ Any bootc/ostree GNOME image can plug in `smoke` and `common` as a portable heal
 - For workflow internals, cache behavior, and troubleshooting, see [`docs/skills/ci-ops/e2e-workflow/SKILL.md`](../../ci-ops/e2e-workflow/SKILL.md).
 
 
-**Trigger a lifecycle run manually**:
-Go to **[projectbluefin/actions → Actions → bootc Upgrade and Rollback Test → Run workflow](https://github.com/projectbluefin/actions/actions/workflows/upgrade-test.yml)**.
-Set `image` (e.g. `ghcr.io/projectbluefin/dakota:latest`), `suites: lifecycle`, `chunked_enabled: false`.
+### Run Dakota lifecycle checks
 
-> **For lifecycle runs, use `upgrade-test.yml` in `projectbluefin/actions`** — it
-> calls `e2e.yml` cross-repo and exposes the lifecycle-specific inputs (`chunked_enabled`,
-> `test_ref`). `manual.yml` in this repo works for non-lifecycle suites (startup_failure
-> was fixed in PR #245 by removing the `@main` ref suffix from the `uses:` line — the
-> bare local path `uses: ./.github/workflows/e2e.yml` is fine). For lifecycle, prefer
-> `upgrade-test.yml` because it has the richer input set lifecycle needs.
+In [Manual Test Run](https://github.com/projectbluefin/testsuite/actions/workflows/manual.yml), set `suites` to `lifecycle` and leave `chunked_enabled` false. Use full image references under `ghcr.io/projectbluefin/`.
+
+| Check | `image` | `target_image` | `migration_target` |
+|---|---|---|---|
+| Upgrade and roll back | `dakota:stable` | `dakota:testing` | Empty |
+| Switch and return | `dakota:testing` | Empty | `dakota:stable` |
+
+For an upgrade, start on an older build. The suite checks that bootc stages the target, boots it after a reboot and restores the previous deployment on rollback. If both tags point to the same build, bootc reports no changes and the upgrade checks fail.
+
+For `@switch`, supply a distinct alternate image that is absent from the VM's deployments. The suite reboots into it and verifies the original image digest after rollback. A targeted upgrade skips both switching and homed migration so neither can introduce a third image.
+
+Dakota checks `bootc status --format=json` and the composefs deployment. The suite skips `@ostree_only` checks on composefs, including pinning and `ostree admin status`. The two automatic rollback checks that require greenboot remain `@pending`.
+
+For cross-repository runs, use [bootc Upgrade and Rollback Test](https://github.com/projectbluefin/actions/actions/workflows/upgrade-test.yml) in `projectbluefin/actions`.
 
 **Registry split:** `bluefin`, `bluefin-nvidia-open`, `dakota` → `ghcr.io/projectbluefin`. `bluefin-gdx`, `bazzite-gnome` → `ghcr.io/ublue-os`.
 
@@ -132,7 +138,7 @@ Set `image` (e.g. `ghcr.io/projectbluefin/dakota:latest`), `suites: lifecycle`, 
 - `bluefin`: `testing` (pre-release) + `stable` + `lts-testing` + `lts`
 - `bluefin-gdx`: `stream10` = lts equivalent; `stream10-testing` = pre-release
 - `bluefin-nvidia-open` / `bazzite-gnome`: `testing` + `stable`
-- `dakota`: `testing` + `latest`
+- `dakota`: `stable`, `testing` and `latest`
 
 **Why these assignments:**
 - `bluefin` does not ship GNOME Software (it ships Bazaar — `io.github.kolunmi.Bazaar`, a Flatpak software center) → the GNOME Software scenarios are tagged `@future` (#847); Bazaar GUI coverage is active in `bazaar_ui.feature` and `bazaar_navigation.feature`, Bazaar CLI presence/info/remote coverage in `bazaar.feature`, and Bazaar config integrity coverage in `bazaar_config.feature`
@@ -321,7 +327,6 @@ skipped-coverage table above.
 | GNOME Software navigation/regression/close (×6) | software | `@future` | Bluefin ships Bazaar, not GNOME Software (#847) |
 | flatpak install/uninstall round-trip (×1) | software | `@future` | gnomeos/GNOME 51 startup path unverified (#847); also slow network I/O |
 | common signing (×2) | common | `@future` | signing policy not yet enforced upstream; mid-migration ublue-os → projectbluefin |
-| bootc switch (×1) | lifecycle | `@future` | mutates VM image variant; needs cross-variant golden-disk testing |
 
 ## @future inventory
 
