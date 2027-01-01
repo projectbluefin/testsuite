@@ -80,6 +80,9 @@ workflow changed. Keep `scripts/runner-image-changes.sh` aligned with the
 publishing workflows; the gate never pushes images or uses registry credentials.
 A maintainer must add `Runner images` to the repository's required checks.
 
+For VM boots, `pr-vm-check.yml` calls the gate again in its own run with `export_images: true`. It builds changed runners from the merge commit and uploads `pr-runner` and/or `pr-kde-runner`.
+E2E inputs `pr_runner` and `pr_kde_runner` select the matching local archive per suite. Missing archives or tags fail the job. Other suites and callers pull published images.
+
 ## PR validation sidecars
 
 
@@ -226,7 +229,7 @@ another script runs. Why this fails silently: [troubleshooting.md](references/tr
 4. **Restore/prime Flatpak download cache** — Bluefin, Utah, and Dakota desktop suites (including `common`; skipped for `lifecycle` and `chairlift`); caches a runner-side user Flatpak repo keyed on `flatpak-app-list.txt` hash to ensure required apps (e.g. Firefox) are preloaded even when `flatpak-preinstall.service` is masked. Compose steps tag derived test images with `testsuite-e2e:run-${GITHUB_RUN_ID}-${SLUG}` and hand down digest-pinned references to isolate parallel variant runs.
 5. **Free disk space and install QEMU** — runs the org's `projectbluefin/actions/bootc-build/setup-runner` (SHA-pinned, `update-podman: "false"`, `apt-packages: qemu-system-x86`, plus `ovmf` for the lifecycle job). QEMU comes from setup-runner's verified apt cache, so a warm cache installs it without any Ubuntu mirror (#1155). It also runs `remove-unwanted-software@v10` with `extra-squeeze`, plus a zstd BTRFS loopback for `/var/lib/containers` on runners that expose a separate `/mnt` disk (skipped otherwise); keeps the 40 GiB `disk.raw` allocation and the rootful image pulls viable on GitHub-hosted runners. Use this action, not the upstream cleanup action directly, in every VM-provisioning workflow
 6. **Enable KVM** — udev rule for `/dev/kvm` access
-7. **Pull OCI image** — `sudo podman pull <image>` and `sudo podman pull ghcr.io/<image-org>/testsuite:runner` run concurrently in background
+7. **Pull OCI image** — `sudo podman pull <image>` and the matching runner pull or PR archive load run concurrently in the background
 8. **Generate SSH keypair** — creates `ed25519` keypair at `/tmp/vm_key`; public key stored in `VM_PUBKEY` env var
 9. **Install OCI image and configure disk** — combined step that:
    - `fallocate -l 40G disk.raw`; this follows the August 4 NVIDIA release gate, where a 32 GiB disk was 92% used (8% free). The same payload on 40 GiB leaves about 26% free, above the 15% smoke safety floor.

@@ -469,3 +469,55 @@ def test_e2e_ponytail_clone_rejects_mismatched_commit_pin(tmp_path, repo):
     assert len(attempts) == 3
     assert sleeps == ["15", "15"]
     assert not any(e.startswith("meson ") and _REPO_DIRS[repo] in e for e in events)
+
+
+@pytest.mark.parametrize("runner", ["runner", "kde-runner"])
+@pytest.mark.parametrize("changed", [True, False])
+def test_pr_runner_load_or_pull(tmp_path, runner, changed):
+    gate = yaml.safe_load(_workflow("runner-images-gate.yml"))["jobs"]["runner-images"]
+    boot = yaml.safe_load(_workflow("pr-vm-check.yml"))["jobs"]["boot"]
+    e2e = yaml.safe_load(_workflow("e2e.yml"))["jobs"]["e2e"]
+    assert "runner-images" in boot["needs"]
+    key = "kde" if runner == "kde-runner" else "runner"
+    assert boot["with"][f"pr_{runner.replace('-', '_')}"] == (
+        "${{ needs.runner-images.outputs." + key + " == 'true' }}"
+    )
+    artifact = f"pr-{runner}"
+    tag = f"localhost/testsuite:{runner}"
+    assert any(step.get("with", {}).get("tags") == tag for step in gate["steps"])
+    assert any(step.get("with", {}).get("name") == artifact for step in gate["steps"])
+
+    script = next(step["run"] for step in e2e["steps"] if step["name"] == "Pull OCI image")
+    env_file = tmp_path / "env"
+    env = {
+        "RUNNER_ARTIFACT": artifact if changed else "",
+        "RUNNER_IMAGE": "published",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_ENV": str(env_file),
+        "IMAGE": "os",
+    }
+    # Record both background commands and simulate a failed archive load.
+    stub = 'sudo() { echo "$*"; [[ "$2" != load || -f "$4" ]]; }\n'
+    if changed:
+        failed = subprocess.run(["bash", "-e", "-c", stub + script], env=env, capture_output=True)
+        assert failed.returncode != 0
+        archive = tmp_path / "pr-runner" / f"{runner}.tar"
+        archive.parent.mkdir()
+        archive.touch()
+    result = subprocess.run(
+        ["bash", "-e", "-c", stub + script], env=env, capture_output=True, text=True, check=True
+    )
+    commands = set(result.stdout.splitlines())
+    assert "podman pull os" in commands
+    if changed:
+        assert f"podman load -i {archive}" in commands
+        assert "podman pull published" not in commands
+        assert f"podman image exists {tag}" in commands
+        assert env_file.read_text().splitlines()[-1] == f"RUNNER_IMAGE={tag}"
+    else:
+        assert "podman pull published" in commands
+        assert not env_file.exists()
+
+    run_step = next(step["run"] for step in e2e["steps"] if "behave_retry.py" in step.get("run", ""))
+    assert r'\"${RUNNER_IMAGE}\"' in run_step
+    assert "ghcr.io/projectbluefin/testsuite:runner" not in run_step
