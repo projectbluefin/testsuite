@@ -31,6 +31,7 @@ git diff --no-renames --name-only upstream/main...HEAD | python3 scripts/vm_vali
 | `tests/chairlift/**`, `chairlift-scheduled.yml` | `chairlift`, an advisory suite: reported under `advisory`, boots nothing |
 | `tests/server_installer/**` | `server_installer`, an advisory suite: boots Bluefin Server's own image through that repo's harness, never a candidate |
 | `tests/hardware/**`, `tests/security/**` | `hardware`, `security`, temporary advisory suites (#1833): reported under `advisory`, boot nothing for now |
+| `tests/nvidia/**` | `nvidia`, a temporary advisory suite (#1837): reported under `advisory`, boots nothing for now |
 | `tests/shared/kde_*` | `kde-smoke` |
 | `tests/shared/extension_*`, `gnome_extensions_*`, `price_fixture*` | `gnome-e2e-action` |
 | `tests/shared/ssh_*` | `common`, `lifecycle` |
@@ -41,9 +42,9 @@ git diff --no-renames --name-only upstream/main...HEAD | python3 scripts/vm_vali
 | anything else | `smoke`, `common`, `lifecycle` (fail-closed) |
 
 `smoke` is the GUI lane, `common` the SSH lane and `lifecycle` the bootc reboot lane. Suites
-with no hosted `e2e.yml` lane (`nvidia`, `flatcar`) are reported under `no_hosted_lane` rather
+with no hosted `e2e.yml` lane (`flatcar`) are reported under `no_hosted_lane` rather
 than dropped — the plan must not read as "nothing to boot" when it cannot validate them.
-(`hardware` and `security` are temporarily in `ADVISORY_SUITES` below; see #1833.)
+(`hardware`, `security` and `nvidia` are temporarily in `ADVISORY_SUITES` below; see #1833 and #1837.)
 
 `e2e.yml` never calls the `gnome-e2e` composite action, and its sparse checkout excludes
 `scripts/extension_validation.py`, which only the action runs. Booting `e2e.yml` suites
@@ -54,16 +55,16 @@ is in this lane too: its `before_all` refuses anything but a disposable guest
 (`-D disposable_guest=true`), so `e2e.yml` cannot run it.
 
 **Advisory suites gate nothing.** A suite in `ADVISORY_SUITES` (permanently `chairlift`, #1326,
-and `server_installer`, #975; temporarily `hardware` and `security`, #1833) is dropped from
+and `server_installer`, #975; temporarily `hardware` and `security`, #1833, and `nvidia`, #1837) is dropped from
 every lane: a change to it is reported under `advisory`, with the reason, and is in neither
 `suites` nor `no_hosted_lane`. So it never makes the PR VM check or the `v1` gate boot anything,
 and never holds `v1`. `scripts/v1_gate.py` names it in the reason (`advisory, not booted: ...`).
-A hosted suite changed alongside still gates, and remaining `no_hosted_lane` suites (`nvidia`,
-`flatcar`) still hold. `chairlift-scheduled.yml` files its own alert issue; `server_installer`
+A hosted suite changed alongside still gates, and the remaining `no_hosted_lane` suite
+(`flatcar`) still holds. `chairlift-scheduled.yml` files its own alert issue; `server_installer`
 runs [next to a Server checkout](../../../test-authoring/uefi-boot/references/native-server-installer.md).
 Never put an advisory suite in `HOSTED_SUITES`; making one gate is a maintainer decision.
 
-**Temporary advisory suites (#1833) — when they block again:**
+**Temporary advisory suites (#1833, #1837) — when they block again:**
 
 To make one block again, remove it from `ADVISORY_SUITES` and add it to `HOSTED_SUITES` in the
 same change. A suite in neither set lands in `no_hosted_lane` and still holds `v1`.
@@ -74,6 +75,8 @@ same change. A suite in neither set lands in `no_hosted_lane` and still holds `v
 - `security`: advisory only while Dakota images do not ship AppArmor (`projectbluefin/dakota#2271`).
   Remove from `ADVISORY_SUITES` so it blocks `v1` again once Dakota images with AppArmor can be
   tested automatically (#1760).
+- `nvidia`: advisory only while the gate has no machine with an NVIDIA graphics card (#1837).
+  Remove from `ADVISORY_SUITES` so it blocks `v1` again once the gate can run the suite on one.
 
 When adding a workflow, script or shared helper, add a rule: an unmatched path
 silently costs the full set, and a wrong empty rule silently skips validation.

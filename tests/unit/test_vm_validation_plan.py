@@ -199,10 +199,10 @@ def test_plan_unions_and_sorts_suites_with_reasons():
 
 
 def test_suite_without_hosted_lane_is_reported_not_dropped():
-    result = plan(["tests/nvidia/features/gpu.feature"])
+    result = plan(["tests/flatcar/features/boot.feature"])
     assert result["vm_required"] is True
     assert result["suites"] == []
-    assert result["no_hosted_lane"] == ["nvidia"]
+    assert result["no_hosted_lane"] == ["flatcar"]
     assert result["composite_action"] == []
 
 
@@ -273,7 +273,7 @@ CHAIRLIFT_PATHS = [
 
 
 def test_advisory_suites_are_known_and_never_hosted():
-    assert set(ADVISORY_SUITES) == {"chairlift", "hardware", "security", "server_installer"}
+    assert set(ADVISORY_SUITES) == {"chairlift", "hardware", "nvidia", "security", "server_installer"}
     assert not set(ADVISORY_SUITES) & HOSTED_SUITES
     assert all("gates nothing" in why for why in ADVISORY_SUITES.values())
 
@@ -303,8 +303,8 @@ def test_chairlift_with_a_hosted_suite_still_gates_the_hosted_suite(pr):
     assert result["no_hosted_lane"] == []
     assert set(result["advisory"]) == {"chairlift"}
     # A suite with no hosted lane still holds next to it.
-    held = plan(["tests/chairlift/features/x.feature", "tests/nvidia/features/x.feature"], pr=pr)
-    assert held["no_hosted_lane"] == ["nvidia"]
+    held = plan(["tests/chairlift/features/x.feature", "tests/flatcar/features/x.feature"], pr=pr)
+    assert held["no_hosted_lane"] == ["flatcar"]
     assert "chairlift" not in held["no_hosted_lane"] + held["suites"]
 
 
@@ -368,15 +368,37 @@ def test_hardware_and_security_do_not_weaken_other_suites(pr):
         [
             "tests/hardware/features/udev_rules.feature",
             "tests/security/features/apparmor.feature",
-            "tests/nvidia/features/gpu.feature",
             "tests/flatcar/features/boot.feature",
         ],
         pr=pr,
     )
     assert with_unhosted["vm_required"] is True
     assert with_unhosted["suites"] == []
-    assert with_unhosted["no_hosted_lane"] == ["flatcar", "nvidia"]
+    assert with_unhosted["no_hosted_lane"] == ["flatcar"]
     assert set(with_unhosted["advisory"]) == {"hardware", "security"}
+
+
+@pytest.mark.parametrize("pr", [False, True])
+def test_nvidia_is_temporarily_advisory_and_never_holds(pr):
+    paths = ["tests/nvidia/features/gpu.feature", "tests/nvidia/features/steps/steps.py"]
+    for path in paths:
+        assert suites_for_path(path) == ("nvidia",)
+
+    result = plan(paths, pr=pr)
+    assert result["vm_required"] is False
+    assert result["suites"] == result["no_hosted_lane"] == result["composite_action"] == []
+    assert result["advisory"] == {"nvidia": ADVISORY_SUITES["nvidia"]}
+    assert "#1837" in result["advisory"]["nvidia"]
+
+    with_hosted = plan([*paths, "tests/smoke/features/x.feature"], pr=pr)
+    assert with_hosted["suites"] == ["smoke"]
+    assert with_hosted["no_hosted_lane"] == []
+    assert set(with_hosted["advisory"]) == {"nvidia"}
+
+    with_unhosted = plan([*paths, "tests/flatcar/features/boot.feature"], pr=pr)
+    assert with_unhosted["suites"] == []
+    assert with_unhosted["no_hosted_lane"] == ["flatcar"]
+    assert set(with_unhosted["advisory"]) == {"nvidia"}
 
 
 @pytest.mark.parametrize("pr", [False, True])
@@ -403,6 +425,7 @@ def test_advisory_suites_move_no_other_path(monkeypatch, pr):
     advisory_prefixes = (
         "tests/server_installer/",
         "tests/hardware/",
+        "tests/nvidia/",
         "tests/security/",
     )
     others = [
@@ -412,7 +435,6 @@ def test_advisory_suites_move_no_other_path(monkeypatch, pr):
     others += [
         "unknown-base",
         "some/new/thing.py",
-        "tests/nvidia/features/x.feature",
         "tests/flatcar/features/x.feature",
     ]
     with_advisory = [plan([p], pr=pr) for p in others]

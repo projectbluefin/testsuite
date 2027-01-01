@@ -92,6 +92,13 @@ ADVISORY_SUITES: dict[str, str] = {
         "and USB devices — blocks again once #1811 adds them and the gate can "
         "run the suite"
     ),
+    # Temporary (#1837): remove from ADVISORY_SUITES and add to HOSTED_SUITES in
+    # the same change so nvidia blocks v1 again once the gate can run the suite
+    # on a machine with an NVIDIA graphics card.
+    "nvidia": (
+        "gates nothing for now (#1837); the gate has no machine with an NVIDIA "
+        "graphics card; blocks again once the gate can run the suite on one"
+    ),
     # Temporary (#1833): remove from ADVISORY_SUITES and add to HOSTED_SUITES in
     # the same change so security blocks v1 again once Dakota images with
     # AppArmor can be tested automatically (#1760, projectbluefin/dakota#2271).
