@@ -20,10 +20,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Create empty data directory
-        # The publish job downloads GHCR screenshots and run logs before it
-        # compiles. Without them compile_data.py still runs on an empty data
-        # directory, but make sure that directory exists before it runs.
+      - name: Ensure the sample run directory exists
+        # Checkout supplies three sample results. The publish job downloads
+        # real run data and screenshots from GHCR, but this check uses only
+        # the samples and does not deploy.
         run: mkdir -p dashboard/src/data/runs/
 
       - name: Set up Python Environment
