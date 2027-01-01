@@ -25,6 +25,9 @@ Run these before every change:
 # Lint
 ruff check tests/ --select E,F,W --ignore E501
 
+# Shell lint (every tracked *.sh file)
+git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning
+
 # BDD dry-run (run only if you touched .feature files)
 behave --dry-run tests/<suite>/features
 
@@ -143,6 +146,7 @@ files there. Never write to `ublue-os/*` or any KDE property at all.
 ## Mandatory gates before enqueuing any PR
 
 - [ ] `ruff check tests/ --select E,F,W --ignore E501` passes.
+- [ ] `git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning` passes.
 - [ ] `behave --dry-run` passes if any `.feature` file changed.
 - [ ] `python3 -m pytest tests/unit/ -q` passes.
 - [ ] `python3 scripts/validate_docs.py` passes.

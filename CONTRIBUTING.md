@@ -48,6 +48,7 @@ Full GUI runs require a live Wayland + AT-SPI session. For most changes, use the
 ruff check tests/ --select E,F,W --ignore E501   # lint
 behave --dry-run tests/<suite>/features           # if you touched .feature files
 python3 -m pytest tests/unit/ -q                  # unit tests
+git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning  # shell scripts
 python3 scripts/validate_docs.py                  # markdown + skill front matter
 python3 scripts/generate_skill_index.py --check   # skill catalog is in sync
 just list-stubs                                   # unimplemented @future scenarios

@@ -2,6 +2,8 @@
 
 import os
 
+import yaml
+
 
 def test_testsuite_structure_has_expected_directories():
     """The tests/ directory contains all expected test suite subdirectories."""
@@ -89,6 +91,21 @@ def test_workflows_directory_has_expected_files():
     wf_files = os.listdir(workflows_dir)
     assert "unit-tests.yml" in wf_files, "unit-tests.yml workflow is missing"
     assert "pr-validate.yml" in wf_files, "pr-validate.yml workflow is missing"
+
+
+def test_lint_job_runs_shellcheck_on_all_tracked_shell_scripts():
+    """The required lint check covers every tracked *.sh file (#1756)."""
+    workflow_path = os.path.join(
+        os.path.dirname(__file__), "..", "..", ".github", "workflows", "pr-validate.yml"
+    )
+    with open(workflow_path) as fh:
+        workflow = yaml.safe_load(fh)
+    commands = [
+        line.strip()
+        for step in workflow["jobs"]["lint"]["steps"]
+        for line in step.get("run", "").splitlines()
+    ]
+    assert "git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning" in commands
 
 
 def test_feature_files_have_scenarios():

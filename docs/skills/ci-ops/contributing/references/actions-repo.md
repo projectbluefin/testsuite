@@ -51,6 +51,9 @@ ruff check tests/ --select E,F,W --ignore E501
 
 # Python syntax
 python3 -m py_compile $(find tests/ -name '*.py' | tr '\n' ' ')
+
+# Shell lint (every tracked *.sh file)
+git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning
 ```
 
 CI also runs `behave --dry-run` across all suites in a Fedora 41 container. This catches undefined step patterns (feature file uses a phrase with no matching `@step` decorator). **If you add a step phrase to a `.feature` file you must implement the `@step` before pushing.**
