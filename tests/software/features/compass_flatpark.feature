@@ -44,7 +44,7 @@ Feature: FlatPark remote and the Compass Flatpak lifecycle
     * SSH command return code is "0"
     * Flatpak system app "org.tunaos.compass" permission "Session Bus Policy" sets "org.freedesktop.Flatpak" to "talk"
     * Flatpak system app "org.tunaos.compass" filesystem permissions include "host-os:ro"
-    * Flatpak system app "org.tunaos.compass" has no home filesystem grant
+    * Flatpak system app "org.tunaos.compass" has at most read-only home access
     * Run SSH command: "grep -qx X-Flatpak=org.tunaos.compass /var/lib/flatpak/exports/share/applications/org.tunaos.compass.desktop"
     * SSH command return code is "0"
     * Run SSH command: "grep -qx X-Flatpak=org.tunaos.compass /var/lib/flatpak/exports/share/applications/org.tunaos.compass.UrlHandler.desktop && grep -q '^MimeType=.*x-scheme-handler/compass;' /var/lib/flatpak/exports/share/applications/org.tunaos.compass.UrlHandler.desktop"

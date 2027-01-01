@@ -1,7 +1,7 @@
 @software_suite
-Feature: Bazaar UI accessibility for Bluefin
+Feature: Bazaar UI accessibility
   Validates Bazaar (`io.github.kolunmi.Bazaar`) launches and exposes its
-  actual Adwaita UI structure on Bluefin images. Scenarios skip automatically
+  actual Adwaita UI structure on images that ship Bazaar. Scenarios skip automatically
   on images without Bazaar via the existing _has_bazaar() guard.
 
   Background:

@@ -20,7 +20,7 @@ rules:
       - action.yml:59 # .github/actions/gnome-extension-validate/action.yml
       - action.yml:145 # .github/actions/gnome-e2e/action.yml
       - ci-alert.yml:87
-      - e2e.yml:365
+      - e2e.yml:374
       - extension-validation.yml:65
       - first-login-probe.yml:71
       - gnomeos-canary.yml:49

@@ -16,6 +16,14 @@ name: E2E — GNOME/KDE in QEMU
 on:
   workflow_call:
     inputs:
+      pr_runner:
+        description: "Use the pr-runner artifact from this workflow run"
+        type: boolean
+        default: false
+      pr_kde_runner:
+        description: "Use the pr-kde-runner artifact from this workflow run"
+        type: boolean
+        default: false
       image:
         description: "OCI image to test"
         type: string
@@ -240,6 +248,7 @@ jobs:
       SCREENSHOT_IMAGE: ghcr.io/projectbluefin/testsuite/desktop-screenshot
       # KDE suites use a dedicated runner image with KDE/Appium orchestration
       # deps; GNOME suites keep the original GNOME/qecore runner.
+      RUNNER_ARTIFACT: ${{ startsWith(matrix.suite, 'kde') && inputs.pr_kde_runner && 'pr-kde-runner' || !startsWith(matrix.suite, 'kde') && inputs.pr_runner && 'pr-runner' || '' }}
       RUNNER_IMAGE: ${{ startsWith(matrix.suite, 'kde') && 'ghcr.io/projectbluefin/testsuite-kde-runner:kde-runner' || 'ghcr.io/projectbluefin/testsuite:runner' }}
 
     steps:
@@ -377,6 +386,13 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           ls -la /dev/kvm
 
+      - name: Download PR runner
+        if: env.RUNNER_ARTIFACT != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ env.RUNNER_ARTIFACT }}
+          path: ${{ runner.temp }}/pr-runner
+
       # QEMU is installed by setup-runner above; pull both images in parallel.
       - name: Pull OCI image
         run: |
@@ -390,10 +406,17 @@ jobs:
           PULL_PID=$!
           # Pull runner container in parallel — piped into VM after boot.
           # Suite type selects the GNOME/qecore runner or the KDE/Appium runner.
-          sudo podman pull "${RUNNER_IMAGE}" &
+          if [[ -n "${RUNNER_ARTIFACT}" ]]; then
+            RUNNER_IMAGE="localhost/testsuite:${RUNNER_ARTIFACT#pr-}"
+            echo "RUNNER_IMAGE=${RUNNER_IMAGE}" >> "$GITHUB_ENV"
+            sudo podman load -i "${RUNNER_TEMP}/pr-runner/${RUNNER_ARTIFACT#pr-}.tar" &
+          else
+            sudo podman pull "${RUNNER_IMAGE}" &
+          fi
           RUNNER_PID=$!
           wait $PULL_PID
           wait $RUNNER_PID
+          sudo podman image exists "${RUNNER_IMAGE}"
 
       - name: Generate SSH keypair
         run: |
@@ -1895,7 +1918,7 @@ jobs:
                 -e BASE_IMAGE=\"${BASE_IMAGE}\" \
                 -e IMAGE=\"${IMAGE}\" \
                 -e PYTHONPATH=/tmp/bluefin-tests \
-                ghcr.io/projectbluefin/testsuite:runner \
+                \"${RUNNER_IMAGE}\" \
                 \"python3 /tmp/bluefin-tests/tests/shared/behave_retry.py ${REMOTE_FEATURE_ARGS} --format json.pretty --outfile /tmp/results/results.json --no-capture ${BEHAVE_TAG_ARGS}\"
             " || BEHAVE_RC=$?
 
@@ -2466,13 +2489,10 @@ jobs:
           # scenario on a non-developer-edition image (each is @dx_only), so an
           # all-skip is a graceful pass there too. On a -dx image the scenarios
           # must run (#1401 acceptance), so a full skip means detection
-          # regressed and must not be passed as green. The developer suite
-          # skips every scenario on Dakota-family images (Ghostty, no Ptyxis,
-          # no Podman Desktop, @bluefin-only brew), so an all-skip is a graceful
-          # pass there too.
+          # regressed and must not be passed as green. Dakota runs developer
+          # CLI checks, so a full skip must fail there too.
           img_name="${BASE_IMAGE##*/}"; img_name="${img_name%%[:@]*}"
           if [[ "${SUITE}" == "smoke-firefox" ]] ||
-             { [[ "${SUITE}" == "developer" ]] && [[ "${img_name}" == *dakota* ]]; } ||
              { [[ "${SUITE}" == "dx" ]] && [[ ! "${img_name}" == *-dx ]]; }; then
             ALLOW=(--allow-all-skipped)
           fi

@@ -213,13 +213,35 @@ def dismiss_bluefin_welcome_dialog(timeout: float = 5) -> None:
     """
     if not _welcome_skip_buttons():
         return
+    _press_escape()
+    _poll("Bluefin welcome dialog dismissed", timeout, lambda: not _welcome_skip_buttons())
+
+
+def _press_escape() -> None:
     from tests.shared.headless_input import rawinput_press_key
 
     if not rawinput_press_key("Escape"):
         from qecore.utility import keyboard_key_input
-
         keyboard_key_input("ESC")
-    _poll("Bluefin welcome dialog dismissed", timeout, lambda: not _welcome_skip_buttons())
+
+
+def _login_keyring_prompt():
+    for app in tree.root.applications():
+        if _name(app) == "gnome-shell":
+            return app.findChildren(
+                lambda n: n.showing and "keyring" in _name(n).casefold()
+                and "locked" in _name(n).casefold()
+            )
+    return []
+
+
+def _bazaar_ready():
+    # Dakota's autologin session leaves Login locked. Cancel the Shell
+    # prompt so Bazaar can continue without access to stored secrets.
+    if _login_keyring_prompt():
+        _press_escape()
+        _poll("Keyring prompt dismissed", 5, lambda: not _login_keyring_prompt())
+    return _shown_bazaar_view(_visible_bazaar_window())
 
 
 def _bazaar_has_keyboard_focus():
@@ -289,7 +311,7 @@ def bazaar_main_content_is_loaded(context) -> None:
     if _skip_if_no_atspi(context):
         return
     # First launch refreshes Flathub metadata behind the Refreshing page.
-    _poll("Bazaar view with content", 120, lambda: _shown_bazaar_view(_visible_bazaar_window()))
+    _poll("Bazaar view with content", 120, _bazaar_ready)
 
 
 @step('Bazaar tab "{name}" is accessible')

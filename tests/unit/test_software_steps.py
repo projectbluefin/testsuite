@@ -22,7 +22,6 @@ def _import_software_steps(in_container: bool = False):
     sys.modules["qecore.common_steps"] = qecore_common_stub
 
     ssh_steps_stub = types.ModuleType("tests.shared.ssh_steps")
-    sys.modules["tests.shared"] = sys.modules.get("tests.shared", types.ModuleType("tests.shared"))
     sys.modules["tests.shared.ssh_steps"] = ssh_steps_stub
 
 
@@ -230,6 +229,16 @@ class TestBazaarLookup:
 
         with patch.object(m, "POLL_INTERVAL", 0):
             assert m._poll("x", 5, probe) == "ok"
+
+    def test_bazaar_cancels_locked_keyring_prompt_before_checking_content(self):
+        m = _import_software_steps()
+        prompt = _node("The keyring Login is locked", "label")
+        panel = _node("Library", "panel", descendants=[_node("Calculator", "label")])
+        window = _node("Bazaar", "frame", descendants=[panel])
+        _with_apps(m, _node("gnome-shell", descendants=[prompt]), _node("bazaar", children=[window]))
+        with patch.object(m, "_press_escape", side_effect=lambda: setattr(prompt, "showing", False)) as escape:
+            assert m._bazaar_ready() == ("Library", panel)
+        escape.assert_called_once()
 
     def test_refreshing_window_shows_no_view(self):
         """Header chrome is showing while every view page is still hidden."""
@@ -556,6 +565,16 @@ class TestSoftwareEnvironment:
         stop.assert_not_called()
         modal.assert_not_called()
         assert ctx.sandbox._scenario_skipped is False, "qecore after_all would assert"
+
+    @pytest.mark.parametrize("image, skipped", [("dakota:testing", False), ("gnomeos:latest", True)])
+    def test_bazaar_cli_runs_on_dakota_even_when_app_is_missing(self, monkeypatch, image, skipped):
+        env = _import_software_environment()
+        monkeypatch.setenv("BASE_IMAGE", f"ghcr.io/projectbluefin/{image}")
+        ctx = types.SimpleNamespace(sandbox=MagicMock())
+        scenario = _scenario("software", "bazaar")
+        with patch.object(env, "_has_bazaar", return_value=False):
+            env.before_scenario(ctx, scenario)
+        assert scenario.skip.called is skipped
 
     def test_skipped_scenario_leaves_qecore_no_scenario_check_armed(self):
         env = _import_software_environment()
