@@ -13,6 +13,7 @@ COLLECTOR = ROOT / "scripts" / "apparmor_collect_denials.sh"
 CANARY = ROOT / "scripts" / "apparmor_canary.sh"
 
 DENIED = 'audit: type=1400 audit(1.0:1): apparmor="DENIED" operation="open"'
+KILLED = 'audit: type=1400 audit(1.0:3): apparmor="KILLED" operation="open"'
 ALLOWED = 'audit: type=1400 audit(1.0:2): apparmor="ALLOWED" operation="open"'
 
 
@@ -53,9 +54,12 @@ def test_collector_reads_audit_logs_journal_and_dmesg(tmp_path):
     ]
 
 
-@pytest.mark.parametrize("args, expected", [((), [DENIED]), (("--include-allowed",), [DENIED, ALLOWED])])
+@pytest.mark.parametrize("args, expected", [
+    ((), [DENIED, KILLED]),
+    (("--include-allowed",), [DENIED, KILLED, ALLOWED]),
+])
 def test_collector_prints_complain_records_only_on_request(tmp_path, args, expected):
-    result = _collect(tmp_path, {"journalctl": _emit(DENIED, ALLOWED), "dmesg": "exit 1\n"}, *args)
+    result = _collect(tmp_path, {"journalctl": _emit(DENIED, KILLED, ALLOWED), "dmesg": "exit 1\n"}, *args)
     assert result.returncode == 0
     assert result.stdout.splitlines() == expected
 

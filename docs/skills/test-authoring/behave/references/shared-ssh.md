@@ -155,11 +155,11 @@ rather than copying an argv list.
 
 Gherkin does not unescape step text. `Run SSH command: "python3 -c '…glob(\"/x\")…'"`
 reaches the VM shell with the backslashes intact. Inside single quotes they stay, so
-Python raises `SyntaxError: unexpected character after line continuation character`.
-That made the Bazaar YAML scenario fail on a correct Bluefin image. A bare inner `"`
-parses fine, because the `"{cmd}"` matcher is anchored at the end of the step
-(see `compass_flatpark.feature`). For multi-line programs, add a step that builds the
-command with `shlex.quote`, as `bazaar_yaml_files_parse` does.
+Python raises `SyntaxError`, which failed the Bazaar YAML scenario on a correct image.
+Outside quotes, `\"$f\"` keeps literal quotes, so a `grep` for it never matches. A bare
+inner `"` parses fine: the `"{cmd}"` matcher is anchored at the step's end (see
+`compass_flatpark.feature`). For multi-line programs, build the command with
+`shlex.quote` in a step, as `bazaar_yaml_files_parse` does.
 
 ## systemd-homed test accounts (common suite, Dakota)
 
