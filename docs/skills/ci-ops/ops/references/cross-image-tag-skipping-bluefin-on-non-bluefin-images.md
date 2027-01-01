@@ -65,11 +65,11 @@ Desktop defaults split differently from the common layer. The Dakota family
 defaults, including its ten default-enabled GNOME Shell extensions
 (projectbluefin/utah#1252). In the smoke suite, `@dakota_family` selects those
 scenarios (the default-enabled half of `dakota_extensions.feature`), and
-`@bluefin_classic` skips scenarios that assert Bluefin-classic defaults, such as
-`bluefin_new_extensions.feature` and `copyous_stress.feature`. Utah keeps
-running every other `@bluefin` scenario. To assert something only Utah ships, tag
-the scenario `@bluefin` inside a `@dakota_family` feature: Dakota skips it and
-Utah runs it (`dakota_extension_set.feature`). When a Bluefin scenario asserts an
+`@bluefin_classic` skips scenarios that assert Bluefin-classic defaults (no smoke
+scenario carries it today). Utah keeps running every other `@bluefin` scenario.
+To assert something only Utah ships, tag the scenario `@bluefin` inside a
+`@dakota_family` feature: Dakota skips it and Utah runs it
+(`dakota_extension_set.feature`). When a Bluefin scenario asserts an
 extension is *enabled* by default, check Dakota's
 `disable-ext-validator.bst`; if the extension is not in it, tag the scenario
 `@bluefin_classic`.
