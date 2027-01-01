@@ -83,17 +83,25 @@ ADVISORY_SUITES: dict[str, str] = {
         "gates nothing; runs daily on dakota:testing and utah:testing in "
         ".github/workflows/chairlift-scheduled.yml, which files its own alert issue"
     ),
-    # Temporary (#1833): remove from ADVISORY_SUITES so hardware blocks v1 again
-    # once #1811 gives the test machine emulated audio, TPM and USB devices and
-    # the gate can run the suite automatically.
+    # Temporary (#1833): remove from ADVISORY_SUITES and add to HOSTED_SUITES in
+    # the same change so hardware blocks v1 again once #1811 gives the test
+    # machine emulated audio, TPM and USB devices and the gate can run the suite
+    # automatically.
     "hardware": (
         "gates nothing for now (#1833); today's test machine lacks audio, TPM "
         "and USB devices — blocks again once #1811 adds them and the gate can "
         "run the suite"
     ),
-    # Temporary (#1833): remove from ADVISORY_SUITES so security blocks v1 again
-    # once Dakota images with AppArmor can be tested automatically (#1760,
-    # projectbluefin/dakota#2271).
+    # Temporary (#1837): remove from ADVISORY_SUITES and add to HOSTED_SUITES in
+    # the same change so nvidia blocks v1 again once the gate can run the suite
+    # on a machine with an NVIDIA graphics card.
+    "nvidia": (
+        "gates nothing for now (#1837); the gate has no machine with an NVIDIA "
+        "graphics card; blocks again once the gate can run the suite on one"
+    ),
+    # Temporary (#1833): remove from ADVISORY_SUITES and add to HOSTED_SUITES in
+    # the same change so security blocks v1 again once Dakota images with
+    # AppArmor can be tested automatically (#1760, projectbluefin/dakota#2271).
     "security": (
         "gates nothing for now (#1833); most scenarios check AppArmor, which "
         "Dakota does not ship yet (projectbluefin/dakota#2271) — blocks again "

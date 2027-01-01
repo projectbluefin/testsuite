@@ -51,13 +51,14 @@ def test_pr_and_post_merge_agree_on_action_lane_scripts():
 
 def test_unrelated_and_unhosted_paths_do_not_run_canary():
     assert not plan(["README.md"], pr=True)["canary"]
-    result = plan(["tests/nvidia/features/test.feature"], pr=True)
+    result = plan(["tests/flatcar/features/test.feature"], pr=True)
     assert not result["canary"]
-    assert result["no_hosted_lane"] == ["nvidia"]
+    assert result["no_hosted_lane"] == ["flatcar"]
     assert decide(result)["action"] == "hold"
     for path in (
         "tests/hardware/features/test.feature",
         "tests/security/features/apparmor.feature",
+        "tests/nvidia/features/test.feature",
     ):
         advisory = plan([path], pr=True)
         assert not advisory["canary"]
