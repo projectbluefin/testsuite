@@ -10,21 +10,24 @@ metadata:
 ---
 # Workflows Without A Pull Request Trigger Break Main Silently
 
-## Schedule-only workflows have no PR safety net
+## Dashboard incident: a dependency update broke publishing after merge
 
-`.github/workflows/publish-to-pages.yml` builds the dashboard and runs on `schedule`,
-`push` to `main` (paths-filtered), and `workflow_dispatch` — never on `pull_request`.
-Nothing validates the dashboard build while a PR is open, so a dependency bump can be
-merged fully green and only fail afterwards, on a schedule tick that no human is
-watching. The classic signature is an `npm ci` `ERESOLVE` peer-dependency conflict
-introduced by an automated dependency-update PR: the lockfile resolves locally, the PR
-checks are all unrelated, and the workflow then fails on every scheduled run until
-someone happens to open the Actions tab.
+Before the dashboard had a pull request build, an automated dependency update
+changed the TypeScript version without updating the lockfile. The PR checks
+passed, and the publish workflow failed at `npm ci` after the merge (issue #1232).
+PR #1236 added `dashboard-build.yml` to catch this earlier. It runs `npm ci` and
+`npm run build` on every pull request targeting `main`.
+
+`publish-to-pages.yml` builds and deploys the dashboard on a schedule, on
+pushes to `main` that change `dashboard/**`, on manual runs
+(`workflow_dispatch`), and on `repository_dispatch` events of type
+`e2e-published`. Pull request builds run in `dashboard-build.yml` and do
+not deploy.
 
 **Rule: when a workflow validates an artifact that PRs can break, it needs a
 PR-triggered counterpart.** Otherwise its first red run is on `main`, after the
 breaking change is already merged. Either add `pull_request` (with the same paths
-filter) to the workflow, or add an equivalent build job to `pr-validate.yml`. Check
+filter) to the workflow, or run an equivalent build in a separate PR workflow. Check
 this whenever you add a schedule-only or push-only workflow, and whenever you add a
 new buildable artifact directory to the repo.
 
