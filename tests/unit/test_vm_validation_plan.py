@@ -273,7 +273,7 @@ CHAIRLIFT_PATHS = [
 
 
 def test_advisory_suites_are_known_and_never_hosted():
-    assert set(ADVISORY_SUITES) == {"chairlift", "hardware", "nvidia", "security", "server_installer"}
+    assert set(ADVISORY_SUITES) == {"chairlift", "copilot", "hardware", "nvidia", "security", "server_installer"}
     assert not set(ADVISORY_SUITES) & HOSTED_SUITES
     assert all("gates nothing" in why for why in ADVISORY_SUITES.values())
 
@@ -423,6 +423,7 @@ def test_advisory_suites_move_no_other_path(monkeypatch, pr):
     # Every path in the repo outside the advisory suites plans exactly as it
     # did before advisory suites existed, alone and all together.
     advisory_prefixes = (
+        "tests/copilot/",
         "tests/server_installer/",
         "tests/hardware/",
         "tests/nvidia/",

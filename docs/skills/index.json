@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-29",
+  "generated_at": "2027-01-01",
   "schema_version": "1.0",
   "skills": [
     {
@@ -52,6 +52,24 @@
       "description": "How to contribute changes to the testsuite repo. Load when preparing a PR or reviewing contribution mechanics.",
       "version": "1.0",
       "last_updated": "2026-07-20",
+      "doc_type": "pattern"
+    },
+    {
+      "id": "copilot-app",
+      "name": "copilot-app",
+      "one_line_purpose": "Run and change the dispatch-only GitHub Copilot app test.",
+      "entry_point": "docs/skills/test-authoring/copilot-app/SKILL.md",
+      "category": "test-authoring",
+      "status": "active",
+      "tags": [
+        "copilot",
+        "homebrew",
+        "appimage",
+        "gnome"
+      ],
+      "description": "The copilot suite: install, open and uninstall a third-party GUI app from a Homebrew cask. Load when changing tests/copilot or testing another cask app.",
+      "version": "1.0",
+      "last_updated": "2027-01-01",
       "doc_type": "pattern"
     },
     {
