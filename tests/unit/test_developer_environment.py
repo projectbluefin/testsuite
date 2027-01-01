@@ -60,3 +60,29 @@ def test_ptyxis_is_unavailable_only_on_dakota(monkeypatch, image, has_ptyxis):
     assert getattr(context, "failed_setup", None) is None
     expected = sandbox.get_application.return_value if has_ptyxis else None
     assert context.ptyxis is expected
+    assert context.podman_desktop is (sandbox.get_flatpak.return_value if has_ptyxis else None)
+
+
+@pytest.mark.parametrize("image, runs", [("dakota:testing", True), ("utah:testing", False)])
+def test_dakota_tools_use_base_image_and_skip_gui_hooks(monkeypatch, image, runs):
+    env = _import_developer_environment()
+    monkeypatch.setenv("BASE_IMAGE", f"ghcr.io/projectbluefin/{image}")
+    monkeypatch.setenv("IMAGE", "ghcr.io/projectbluefin/testsuite-e2e:run-1")
+    sandbox = MagicMock()
+    monkeypatch.setattr(env, "TestSandbox", MagicMock(return_value=sandbox))
+    monkeypatch.setattr(env, "configure_screenshot_context", MagicMock())
+    context = SimpleNamespace(config=None)
+    scenario = SimpleNamespace(
+        tags=[], effective_tags=["dakota_only", "plain_ssh"], name="Podman",
+        skip=MagicMock(), status=SimpleNamespace(name="skipped"),
+    )
+    env.before_all(context)
+    env.before_scenario(context, scenario)
+    if runs:
+        assert context.scenario is scenario
+        scenario.status.name = "passed"
+        monkeypatch.setattr(env, "take_screenshot", MagicMock())
+    env.after_scenario(context, scenario)
+    assert scenario.skip.called == (not runs)
+    sandbox.before_scenario.assert_not_called()
+    sandbox.after_scenario.assert_not_called()

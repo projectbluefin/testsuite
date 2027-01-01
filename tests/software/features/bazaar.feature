@@ -1,9 +1,8 @@
 @software_suite
-Feature: Bazaar CLI validation for Bluefin
+Feature: Bazaar CLI validation
   Validates Bazaar (io.github.kolunmi.Bazaar) Flatpak presence and metadata
-  without requiring AT-SPI GUI access. These scenarios run on Bluefin images
-  only — gnomeos and images that do not ship Bazaar are skipped via the
-  _has_bazaar() guard in environment.py.
+  without requiring AT-SPI GUI access. Dakota requires Bazaar. Elsewhere
+  the environment skips these scenarios when Bazaar is absent.
 
   Replaces the @pending placeholder from issue #419. AT-SPI Bazaar GUI
   coverage lives in bazaar_ui.feature and bazaar_navigation.feature.

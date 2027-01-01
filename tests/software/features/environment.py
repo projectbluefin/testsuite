@@ -14,7 +14,7 @@ from qecore.common_steps import *  # noqa: F401,F403
 
 from tests.shared.failed_setup import record_failed_setup
 from tests.shared.headless_input import install_container_keyboard_hooks
-from tests.shared.image_family import image_under_test
+from tests.shared.image_family import image_under_test, is_dakota_image
 from tests.shared.runtime_env import in_container_lane
 from tests.shared.ssh_config import is_local_target, populate_ssh_context, ssh_argv
 
@@ -165,9 +165,13 @@ def before_scenario(context, scenario) -> None:
             scenario.skip()
         print(f"Skipping {scenario.name}: {SKIP_BLUEFIN_REASON}", flush=True)
         return
-    # Bazaar ships only on Bluefin-family images; @flatpak_cli scenarios are
-    # image-agnostic and run everywhere.
-    if "software" in tags and "flatpak_cli" not in tags and not _has_bazaar(context):
+    # Dakota expects Bazaar. Let the CLI assertions report a missing app
+    # instead of silently skipping the entire Bazaar feature.
+    # @flatpak_cli scenarios run independently of Bazaar on every image.
+    check_bazaar = "software" in tags and "flatpak_cli" not in tags
+    if check_bazaar and "bazaar" in tags and is_dakota_image(_image_ref(context)):
+        check_bazaar = False
+    if check_bazaar and not _has_bazaar(context):
         try:
             scenario.skip(reason="Bazaar not installed on this image")
         except TypeError:

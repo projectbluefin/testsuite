@@ -246,8 +246,8 @@ never matches and passes falsely.
 ## Software suite gates (`@flatpak_cli`, `@bazaar_ui`, `@skip_bluefin`)
 
 `tests/software/features/environment.py` calls `populate_ssh_context` in `before_all`
-(#718) and skips `@software` scenarios when Bazaar is absent unless they carry
-`@flatpak_cli` (image-agnostic, so they run on gnomeos too). The Bazaar probe fails
+(#718). `@flatpak_cli` runs everywhere. On Dakota, `@bazaar` CLI checks fail if Bazaar is missing.
+Other `@software` scenarios skip when Bazaar is absent. The Bazaar probe fails
 closed: an SSH or `flatpak list` error is a HOOK-ERROR, never "absent". Only
 `@bazaar_ui` scenarios get the qecore sandbox hooks and the `flatpak kill` cleanup.
 `@skip_bluefin` is an image-name applicability tag (`$BASE_IMAGE`, `-D image=`, then `$IMAGE`), not a
