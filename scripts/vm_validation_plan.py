@@ -76,11 +76,28 @@ HOSTED_SUITES = frozenset(
 # Advisory suites gate nothing (#1326). A change under tests/<suite>/** boots
 # no gate lane and never holds v1: the plan drops the suite from every lane
 # and reports it under "advisory" with the reason below, which says where the
-# suite runs instead. Never list one in HOSTED_SUITES.
+# suite runs instead (or, for temporary entries, when it blocks again). Never
+# list one in HOSTED_SUITES.
 ADVISORY_SUITES: dict[str, str] = {
     "chairlift": (
         "gates nothing; runs daily on dakota:testing and utah:testing in "
         ".github/workflows/chairlift-scheduled.yml, which files its own alert issue"
+    ),
+    # Temporary (#1833): remove from ADVISORY_SUITES so hardware blocks v1 again
+    # once #1811 gives the test machine emulated audio, TPM and USB devices and
+    # the gate can run the suite automatically.
+    "hardware": (
+        "gates nothing for now (#1833); today's test machine lacks audio, TPM "
+        "and USB devices — blocks again once #1811 adds them and the gate can "
+        "run the suite"
+    ),
+    # Temporary (#1833): remove from ADVISORY_SUITES so security blocks v1 again
+    # once Dakota images with AppArmor can be tested automatically (#1760,
+    # projectbluefin/dakota#2271).
+    "security": (
+        "gates nothing for now (#1833); most scenarios check AppArmor, which "
+        "Dakota does not ship yet (projectbluefin/dakota#2271) — blocks again "
+        "once Dakota images with AppArmor can be tested automatically (#1760)"
     ),
     "server_installer": (
         "gates nothing; boots projectbluefin/server's own installer through that "

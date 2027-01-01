@@ -52,7 +52,7 @@ gh workflow run manual.yml --repo <image-org>/testsuite --ref main \
   -f image=ghcr.io/<image-org>/bluefin:testing \
   -f suites=installer
 
-# Hardware and security suites: no pull request or v1 gate run boots these
+# Hardware and security suites: temporarily advisory (#1833); neither the PR check nor the v1 gate boots them (blocks again once #1811 / #1760 land)
 gh workflow run manual.yml --repo projectbluefin/testsuite --ref main \
   -f image=ghcr.io/projectbluefin/dakota:testing \
   -f suites=hardware,security

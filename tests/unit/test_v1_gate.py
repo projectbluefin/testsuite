@@ -142,9 +142,13 @@ def test_no_canary_without_an_action_change():
 
 
 def test_suite_without_hosted_lane_holds_v1():
-    d = decide(plan(["tests/hardware/features/steps/gpu.py"]))
-    assert d["action"] == "hold"
-    assert "hardware" in d["reason"]
+    for path, suite in (
+        ("tests/nvidia/features/gpu.feature", "nvidia"),
+        ("tests/flatcar/features/boot.feature", "flatcar"),
+    ):
+        d = decide(plan([path]))
+        assert d["action"] == "hold", path
+        assert suite in d["reason"], path
 
 
 def test_only_lifecycle_is_ungated():
@@ -299,9 +303,80 @@ def test_chairlift_with_a_hosted_suite_gates_only_the_hosted_suite():
     assert d["action"] == "gate"
     assert d["suites"] == "smoke"
     assert d["reason"].startswith("boot smoke before moving v1; advisory, not booted: chairlift")
-    held = decide(plan(["tests/chairlift/features/chairlift.feature", "tests/hardware/features/x.feature"]))
+    held = decide(plan(["tests/chairlift/features/chairlift.feature", "tests/nvidia/features/x.feature"]))
     assert held["action"] == "hold"
-    assert "(hardware)" in held["reason"] and "chairlift (gates nothing" in held["reason"]
+    assert "(nvidia)" in held["reason"] and "chairlift (gates nothing" in held["reason"]
+
+
+def test_hardware_and_security_changes_do_not_hold_v1_and_are_reported():
+    for pr in (False, True):
+        hw = decide(plan(["tests/hardware/features/udev_rules.feature"], pr=pr))
+        assert hw["action"] == "move"
+        assert hw["suites"] == ""
+        assert hw["canary"] == "false"
+        assert hw["extensions"] == "false"
+        assert hw["reason"].startswith(
+            "no changed path needs a gate VM; advisory, not booted: hardware (gates nothing"
+        )
+        assert "#1811" in hw["reason"]
+
+        sec = decide(plan(["tests/security/features/apparmor.feature"], pr=pr))
+        assert sec["action"] == "move"
+        assert sec["suites"] == ""
+        assert sec["canary"] == "false"
+        assert sec["extensions"] == "false"
+        assert sec["reason"].startswith(
+            "no changed path needs a gate VM; advisory, not booted: security (gates nothing"
+        )
+        assert "#1760" in sec["reason"]
+
+        both = decide(
+            plan(
+                [
+                    "tests/hardware/features/udev_rules.feature",
+                    "tests/security/features/apparmor.feature",
+                ],
+                pr=pr,
+            )
+        )
+        assert both["action"] == "move"
+        assert both["suites"] == ""
+        assert both["reason"].startswith(
+            "no changed path needs a gate VM; advisory, not booted: hardware ("
+        )
+        assert "; security (" in both["reason"]
+
+
+def test_hardware_and_security_alongside_other_suites_keep_other_gates_intact():
+    gated = decide(
+        plan(
+            [
+                "tests/hardware/features/udev_rules.feature",
+                "tests/security/features/apparmor.feature",
+                "tests/smoke/features/x.feature",
+            ]
+        )
+    )
+    assert gated["action"] == "gate"
+    assert gated["suites"] == "smoke"
+    assert gated["reason"].startswith(
+        "boot smoke before moving v1; advisory, not booted: hardware ("
+    )
+    assert "; security (" in gated["reason"]
+
+    held = decide(
+        plan(
+            [
+                "tests/hardware/features/udev_rules.feature",
+                "tests/security/features/apparmor.feature",
+                "tests/nvidia/features/gpu.feature",
+            ]
+        )
+    )
+    assert held["action"] == "hold"
+    assert "(nvidia)" in held["reason"]
+    assert "advisory, not booted: hardware (" in held["reason"]
+    assert "; security (" in held["reason"]
 
 
 def test_reason_is_unchanged_without_an_advisory_suite():
