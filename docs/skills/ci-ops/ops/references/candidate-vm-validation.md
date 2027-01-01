@@ -30,8 +30,7 @@ git diff --no-renames --name-only upstream/main...HEAD | python3 scripts/vm_vali
 | `tests/<suite>/**` (steps, hooks, features) | that suite (`tests/extensions/**`: `gnome-e2e-action`) |
 | `tests/chairlift/**`, `chairlift-scheduled.yml` | `chairlift`, an advisory suite: reported under `advisory`, boots nothing |
 | `tests/server_installer/**` | `server_installer`, an advisory suite: boots Bluefin Server's own image through that repo's harness, never a candidate |
-| `tests/hardware/**`, `tests/security/**` | `hardware`, `security`, temporary advisory suites (#1833): reported under `advisory`, boot nothing for now |
-| `tests/nvidia/**` | `nvidia`, a temporary advisory suite (#1837): reported under `advisory`, boots nothing for now |
+| `tests/hardware/**`, `tests/security/**`, `tests/nvidia/**` | `hardware`, `security` (#1833), `nvidia` (#1837), temporary advisory suites: reported under `advisory`, boot nothing for now |
 | `tests/shared/kde_*` | `kde-smoke` |
 | `tests/shared/extension_*`, `gnome_extensions_*`, `price_fixture*` | `gnome-e2e-action` |
 | `tests/shared/ssh_*` | `common`, `lifecycle` |
@@ -70,13 +69,11 @@ To make one block again, remove it from `ADVISORY_SUITES` and add it to `HOSTED_
 same change. A suite in neither set lands in `no_hosted_lane` and still holds `v1`.
 
 - `hardware`: advisory only while today's test machine lacks an emulated sound card, TPM and
-  USB controller. Remove from `ADVISORY_SUITES` so it blocks `v1` again once #1811 gives the
-  test machine those devices and the gate can run the suite automatically.
+  USB controller. It blocks `v1` again once #1811 adds them and the gate can run the suite.
 - `security`: advisory only while Dakota images do not ship AppArmor (`projectbluefin/dakota#2271`).
-  Remove from `ADVISORY_SUITES` so it blocks `v1` again once Dakota images with AppArmor can be
-  tested automatically (#1760).
+  It blocks `v1` again once Dakota images with AppArmor can be tested automatically (#1760).
 - `nvidia`: advisory only while the gate has no machine with an NVIDIA graphics card (#1837).
-  Remove from `ADVISORY_SUITES` so it blocks `v1` again once the gate can run the suite on one.
+  It blocks `v1` again once the gate can run the suite on one.
 
 When adding a workflow, script or shared helper, add a rule: an unmatched path
 silently costs the full set, and a wrong empty rule silently skips validation.
