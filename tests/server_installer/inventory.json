@@ -2,9 +2,9 @@
   "schema": 1,
   "reviewed_sources": {
     "elements/freedesktop-sdk.bst": "a219ca5714a847405fb8a55cb82acc93656a4a86",
-    "elements/oci/bluefin-server-boot.bst": "a8b3af9e025d742d5295157ea5e5e44567799f90",
+    "elements/oci/bluefin-server-boot.bst": "1d835df6056bd297f0323622f1237fe670b733bd",
     "files/os/libexec/bluefin-home-server-install": "1c092731776f815137b1db3c9f39c1a67e4f369b",
-    "files/os/libexec/bluefin-homelab-install": "981434afe2195ed083d47f62c550dcf8f84e029d",
+    "files/os/libexec/bluefin-homelab-install": "dea9b51ff1b8d6ec26c2332732de121e73fa0f15",
     "files/os/libexec/bluefin-installer-disk": "87c10f66224e1af5671a8946c063d457d8ce11fc",
     "files/os/libexec/bluefin-installer-done": "c8a70081898e8893fd04fda07181637e1400615e",
     "files/os/libexec/bluefin-installer-secure-boot": "137d67df15fd234791fd17c7e0725040c6b84181",
@@ -56,6 +56,10 @@
     "diskless-console": {
       "scenario": "Install to disk from a network-booted machine at the console",
       "env": {"DOGFOOD_INSTALL": "diskless-console"}
+    },
+    "diskless-declined": {
+      "scenario": "Saying no to an install from a network-booted machine leaves both disks unchanged",
+      "env": {"DOGFOOD_INSTALL": "diskless-console", "DOGFOOD_CONSOLE_FAILURE": "declined"}
     }
   },
   "choices": [
@@ -81,6 +85,19 @@
     {"id": "home-server-options-cancel", "gap": "the harness only accepts the displayed defaults"},
 
     {"id": "homelab-control-plane-template", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-config-built-in", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-config-invalid-choice", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-config-cancel", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-config-new-url-raw-file", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-config-new-url-git", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-config-invalid-url", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-config-cached-url", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-config-edit-cached-url", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-config-http-confirmed", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-config-http-not-confirmed", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-config-fetch-failed", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-config-role-mismatch-confirmed", "gap": "the harness has no console install of this profile"},
+    {"id": "homelab-config-role-mismatch-not-confirmed", "gap": "the harness has no console install of this profile"},
     {"id": "homelab-node-passphrase-typed", "gap": "the Homelab harness passes the passphrase as a credential"},
     {"id": "homelab-node-passphrase-from-template", "gap": "the Homelab harness passes the passphrase as a credential"},
     {"id": "homelab-node-passphrase-credential", "gap": "only the separate Homelab cluster harness covers it"},
@@ -115,7 +132,7 @@
     {"id": "diskless-disk-erase-register-confirm", "case": "diskless-console"},
     {"id": "diskless-keep", "gap": "the harness always answers erase"},
     {"id": "diskless-no-firmware-entry", "gap": "the harness always registers the install in the firmware"},
-    {"id": "diskless-not-confirmed", "gap": "the harness always confirms"},
+    {"id": "diskless-not-confirmed", "case": "diskless-declined"},
     {"id": "diskless-update-continuation", "gap": "the harness does not combine a diskless console install with an update"}
   ],
   "checkpoints": [

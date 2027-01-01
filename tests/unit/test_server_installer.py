@@ -115,6 +115,11 @@ SAMPLES = {
         "2-install.screen.log": "2) /dev/disk/by-id/virtio-bluefin-decoy\n",
         "3-first-boot.ttyS1.log": BOOTED.format(password="locked"),
     },
+    "diskless-declined": {
+        "2-install.screen.log": "2) /dev/disk/by-id/virtio-bluefin-decoy\n"
+        "Please type 'yes' to confirm the choices above and begin the installation: no\n"
+        "Installation not confirmed, cancelling.\n",
+    },
 }
 # The prompts Server's harness photographs; every case also has a boot menu.
 SCREENS = {
@@ -294,7 +299,7 @@ def test_every_inventory_entry_is_covered_or_names_its_gap(kind):
 
 
 def test_a_complete_run_is_publishable_only_without_gaps(finished):
-    assert [e["status"] for e in finished.report[0]["elements"]] == ["passed"] * 12
+    assert [e["status"] for e in finished.report[0]["elements"]] == ["passed"] * 13
     good = _judge(finished)
     assert good["problems"] == [] and good["gaps"] == [] and good["publishable"] is True
     assert [s["image"] for s in good["steps"]] == [
@@ -314,7 +319,7 @@ def test_a_server_that_saves_png_files_is_accepted(host, monkeypatch):
     for ppm in list(host.samples.rglob("*.ppm")):
         _ppm_to_png(str(ppm), str(ppm.with_suffix(".png")))
         ppm.unlink()
-    assert [e["status"] for e in _run_feature(monkeypatch)[0]["elements"]] == ["passed"] * 12
+    assert [e["status"] for e in _run_feature(monkeypatch)[0]["elements"]] == ["passed"] * 13
     for checkpoint in INVENTORY["checkpoints"]:
         if "image" in checkpoint:
             state = host.samples / _key(INVENTORY["cases"][checkpoint["case"]]["env"])
@@ -401,6 +406,10 @@ def test_a_missing_outcome_fails_its_scenario(host, monkeypatch):
     ("usb-only-disk-install", "2-install.ttyS1.log", "decoy-parts=none", "decoy-parts=0"),
     ("usb-only-disk-install", "3-first-boot.ttyS1.log", "root=xfs@bluefin-target", "root=xfs@bluefin-installer"),
     ("usb-only-disk-install", "3-first-boot.ttyS1.log", "failed=0", "failed=1"),
+    ("diskless-declined", "2-install.screen.log", "2) /dev/disk/by-id/virtio-bluefin-decoy\n", ""),
+    ("diskless-declined", "2-install.screen.log", "type 'yes' to confirm", "type 'yes' to register"),
+    ("diskless-declined", "2-install.screen.log", "Installation not confirmed, cancelling.\n", ""),
+    ("diskless-declined", "2-install.screen.log", "cancelling.\n", "cancelling.\nInstallation succeeded.\n"),
 ])
 def test_an_unchecked_wrong_answer_fails_its_scenario(host, monkeypatch, case, log, old, new):
     path = host.samples / _key(INVENTORY["cases"][case]["env"]) / log
@@ -435,6 +444,10 @@ def test_having_no_disk_is_covered():
 
 def test_a_too_small_disk_is_covered():
     assert {"id": "disk-too-small", "case": "usb-too-small-disk"} in INVENTORY["choices"]
+
+
+def test_declining_a_diskless_install_is_covered():
+    assert {"id": "diskless-not-confirmed", "case": "diskless-declined"} in INVENTORY["choices"]
 
 
 def test_a_hung_harness_is_stopped_with_its_children(host, tmp_path):
