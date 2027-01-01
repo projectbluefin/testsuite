@@ -9,7 +9,7 @@ Feature: Bluefin common dconf and GSettings defaults
   # a non-interactive CI session never materialises them.
   @pending
   Scenario: custom-command-list extension is in distribution defaults
-    * Run SSH command: "python3 -c 'import gi; gi.require_version(\"Gio\", \"2.0\"); from gi.repository import Gio; v = Gio.Settings.new(\"org.gnome.shell\").get_default_value(\"enabled-extensions\"); print(v.unpack() if v else [])'"
+    * Run SSH command: "python3 -c 'import gi; gi.require_version("Gio", "2.0"); from gi.repository import Gio; v = Gio.Settings.new("org.gnome.shell").get_default_value("enabled-extensions"); print(v.unpack() if v else [])'"
     * Last command output contains "custom-command-list@storageb.github.com"
 
   # Both scenarios assert the Logo Menu -> custom-command-list swap shipped by

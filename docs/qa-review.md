@@ -62,6 +62,7 @@ Run unit tests with `python3 -m pytest tests/unit/ -q`. The `pytest` CI check (`
 | `test_gnome_shell_steps.py` | Shell.Eval, AT-SPI step helpers, ShellEval bool variants |
 | `test_gnome_settings_steps.py` | Settings panel navigation and toggle helpers |
 | `test_lifecycle_steps.py` | bootc upgrade/rollback/migration step helpers |
+| `test_feature_command_quoting.py` | Detects stray backslashes before double quotes in feature command steps |
 | `test_ssh_steps.py` | `run_ssh()`, journal/coredump matchers, output assertions |
 | `test_timing.py` | SLA tag thresholds and timing helpers |
 | `test_screenshot.py` | Screenshot capture helpers |

@@ -67,5 +67,5 @@ Feature: Bluefin common shell environment
 
   @common @requires_brew
   Scenario: starship prompt binary initializes in bash
-    * Run SSH command: "bash -c 'eval \"$(starship init bash 2>/dev/null)\" && echo ok' 2>&1"
+    * Run SSH command: "bash -c 'eval "$(starship init bash 2>/dev/null)" && echo ok' 2>&1"
     * SSH command output contains "ok"

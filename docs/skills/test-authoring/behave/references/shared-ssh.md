@@ -161,6 +161,11 @@ inner `"` parses fine: the `"{cmd}"` matcher is anchored at the step's end (see
 `compass_flatpark.feature`). For multi-line programs, build the command with
 `shlex.quote` in a step, as `bazaar_yaml_files_parse` does.
 
+The unit tests report the file and line for escaped double quotes in command
+steps. Use bare inner double quotes for shell arguments and for code inside
+single quotes. The check allows escaped double quotes inside Bash ANSI-C
+strings ($'...'), where Bash interprets the escape.
+
 ## systemd-homed test accounts (common suite, Dakota)
 
 `tests/common/features/steps/homed_steps.py` owns throwaway homed accounts.
