@@ -30,6 +30,7 @@ git diff --no-renames --name-only upstream/main...HEAD | python3 scripts/vm_vali
 | `tests/<suite>/**` (steps, hooks, features) | that suite (`tests/extensions/**`: `gnome-e2e-action`) |
 | `tests/chairlift/**`, `chairlift-scheduled.yml` | `chairlift`, an advisory suite: reported under `advisory`, boots nothing |
 | `tests/server_installer/**` | `server_installer`, an advisory suite: boots Bluefin Server's own image through that repo's harness, never a candidate |
+| `tests/copilot/**` | `copilot`, an advisory suite: run only by hand, boots nothing |
 | `tests/hardware/**`, `tests/security/**`, `tests/nvidia/**` | `hardware`, `security` (#1833), `nvidia` (#1837), temporary advisory suites: reported under `advisory`, boot nothing for now |
 | `tests/shared/kde_*` | `kde-smoke` |
 | `tests/shared/extension_*`, `gnome_extensions_*`, `price_fixture*` | `gnome-e2e-action` |
@@ -54,7 +55,7 @@ is in this lane too: its `before_all` refuses anything but a disposable guest
 (`-D disposable_guest=true`), so `e2e.yml` cannot run it.
 
 **Advisory suites gate nothing.** A suite in `ADVISORY_SUITES` (permanently `chairlift`, #1326,
-and `server_installer`, #975; temporarily `hardware` and `security`, #1833, and `nvidia`, #1837) is dropped from
+`copilot`, #1834, and `server_installer`, #975; temporarily `hardware` and `security`, #1833, and `nvidia`, #1837) is dropped from
 every lane: a change to it is reported under `advisory`, with the reason, and is in neither
 `suites` nor `no_hosted_lane`. So it never makes the PR VM check or the `v1` gate boot anything,
 and never holds `v1`. `scripts/v1_gate.py` names it in the reason (`advisory, not booted: ...`).
