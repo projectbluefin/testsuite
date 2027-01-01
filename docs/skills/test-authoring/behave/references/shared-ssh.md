@@ -53,13 +53,10 @@ Do not re-add a loopback test that ignores the port.
 
 ## Importing the steps is only half the contract
 
-`run_ssh()` resolves its connection details through
-`ssh_config.ssh_argv(context)`, which prefers **`context`** attributes
-(`vm_ip`, `ssh_user`, `ssh_key`, `ssh_port`) and only then falls back to behave
-userdata, environment variables and runner defaults. A suite that star-imports
-`ssh_steps` without populating those attributes no longer raises
-`AttributeError` — it silently connects with *default* credentials, which is
-worse. Populate them in `before_all`.
+`run_ssh()` uses `ssh_config.ssh_argv(context)`, which resolves `vm_ip`,
+`ssh_user`, `ssh_key`, and `ssh_port` from context, Behave userdata, environment
+variables, and runner defaults, in that order. Populate these attributes in
+`before_all` to avoid an unintended connection with default credentials.
 
 To keep that failure mode diagnosable, `ssh_argv()` prints the resolved
 destination once per distinct target, together with where each field came from:
@@ -73,7 +70,6 @@ The warning fires only when *every* field fell back to a built-in default,
 i.e. nothing (context, userdata, or environment) configured the run. Use
 `ssh_config.resolve_ssh_details_with_sources(context)` when a suite or test
 needs to assert the details came from a non-default source.
-
 
 Resolve them through the shared helper rather than hand-rolling per suite:
 
@@ -89,8 +85,7 @@ the gap stays invisible until the suite runs against a real VM.
 
 Unit tests cannot catch this either: they stub `tests.shared.ssh_steps` wholesale
 (see [unit-test-module-stubs](unit-test-module-stubs.md)), so the real
-`run_ssh()` never executes. Assert on the suite's `before_all` instead — verify
-it sets the attributes `run_ssh()` requires.
+`run_ssh()` never executes. Verify that `before_all` sets the required attributes.
 
 **Never keep a second, env-only SSH path alongside the shared steps.** A
 suite-local helper that resolves `VM_IP`/`SSH_KEY` from `os.environ` itself will
@@ -160,6 +155,11 @@ Outside quotes, `\"$f\"` keeps literal quotes, so a `grep` for it never matches.
 inner `"` parses fine: the `"{cmd}"` matcher is anchored at the step's end (see
 `compass_flatpark.feature`). For multi-line programs, build the command with
 `shlex.quote` in a step, as `bazaar_yaml_files_parse` does.
+
+The unit tests report the file and line for escaped double quotes in command
+steps. Use bare inner double quotes for shell arguments and for code inside
+single quotes. The check allows escaped double quotes inside Bash ANSI-C
+strings ($'...'), where Bash interprets the escape.
 
 ## systemd-homed test accounts (common suite, Dakota)
 
