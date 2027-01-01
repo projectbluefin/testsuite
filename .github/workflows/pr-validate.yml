@@ -83,6 +83,14 @@ jobs:
           python -m py_compile $(find tests/ scripts/ -name '*.py' | tr '\n' ' ')
           echo "All Python files compile cleanly."
 
+      # --severity=warning: the scripts use some info-level patterns on purpose
+      # (`[[ x ]] && y || true`, sourcing /etc/os-release). shellcheck ships with
+      # ubuntu-latest, so there is nothing to install.
+      - name: Shell lint (shellcheck)
+        run: |
+          shellcheck --version
+          git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning
+
   quarantine-age:
     name: Quarantine age
     runs-on: ubuntu-latest
