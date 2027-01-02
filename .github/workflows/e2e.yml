@@ -82,6 +82,13 @@ on:
           to fall back to the legacy selinux=0 boot while triaging.
         type: boolean
         default: true
+      apparmor_enforcing:
+        description: >
+          On images that ship AppArmor and turn it on, verify after boot that
+          it enforces and run the denial gate after the suite (#1760). Other
+          images skip the gate. Defaults to true; set false only while triaging.
+        type: boolean
+        default: true
       migration-target:
         description: >
           Image ref for the lifecycle @homed_migration and @switch scenarios,
@@ -282,6 +289,10 @@ jobs:
             scripts/selinux_collect_avc.sh
             scripts/selinux_qualify.py
             selinux_allowlist.yaml
+            scripts/apparmor_canary.sh
+            scripts/apparmor_collect_denials.sh
+            scripts/apparmor_qualify.py
+            apparmor_allowlist.yaml
           sparse-checkout-cone-mode: false
 
       # smoke-a/smoke-b and common-a/common-b are parallel halves of their
@@ -438,6 +449,7 @@ jobs:
         env:
           SUITE_DIR: ${{ steps.shard.outputs.suite_dir }}
           SELINUX_ENFORCING: ${{ inputs.selinux_enforcing && 'true' || 'false' }}
+          APPARMOR_ENFORCING: ${{ inputs.apparmor_enforcing && 'true' || 'false' }}
         run: |
           # The NVIDIA release candidate used 92% of a 32 GiB disk in run
           # 30926761425.  A 40 GiB disk leaves roughly 26% free at that same
@@ -730,6 +742,30 @@ jobs:
           if [[ "${SELINUX_ENFORCING}" != "true" ]]; then
             KERNEL_ARGS="${KERNEL_ARGS} selinux=0"
           fi
+          # AppArmor (#1760): read the image itself, because a composefs
+          # deployment has no /usr on disk. A direct -kernel boot drops the
+          # arguments the image ships in kargs.d, so pass on the ones that
+          # choose the security module; firmware boot already has them.
+          APPARMOR_INFO="off input"
+          if [[ "${APPARMOR_ENFORCING}" == "true" ]]; then
+            if grep -q '"kernel-args"' scripts/apparmor_qualify.py 2>/dev/null; then
+              IMAGE_ROOT=$(sudo podman image mount "${IMAGE}")
+              APPARMOR_INFO=$(sudo python3 -I scripts/apparmor_qualify.py expected-mode "${IMAGE_ROOT}")
+              APPARMOR_KARGS=$(sudo python3 -I scripts/apparmor_qualify.py kernel-args "${IMAGE_ROOT}")
+              sudo podman image unmount "${IMAGE}" >/dev/null
+              if [[ "${APPARMOR_INFO}" == "enforcing "* && "${FIRMWARE_BOOT}" != "true" && -n "${APPARMOR_KARGS}" ]]; then
+                KERNEL_ARGS="${KERNEL_ARGS} ${APPARMOR_KARGS}"
+              fi
+            else
+              echo "::warning title=AppArmor not checked::this test_ref has no AppArmor detection for the e2e workflow"
+            fi
+          fi
+          if [[ "${APPARMOR_INFO}" == "unsupported not-enabled" ]]; then
+            echo "::warning title=AppArmor not turned on::${IMAGE} ships AppArmor profiles but neither its kernel arguments nor its kernel config turn AppArmor on, so the AppArmor gate is skipped"
+          fi
+          APPARMOR_EXPECTED="${APPARMOR_INFO% *}"
+          echo "AppArmor: expected=${APPARMOR_EXPECTED} source=${APPARMOR_INFO#* }"
+          echo "APPARMOR_EXPECTED=${APPARMOR_EXPECTED}" >> "$GITHUB_ENV"
           echo "KERNEL_ARGS=${KERNEL_ARGS}" >> "$GITHUB_ENV"
           # Firmware boot has no -append: put the same arguments on the
           # installed loader entries, minus root=, rw and ostree=, which bootc
@@ -1159,6 +1195,23 @@ jobs:
             > results/selinux/contexts-boot.txt 2>&1 || true
           cat results/selinux/contexts-boot.txt
           python3 scripts/selinux_qualify.py check-mode "${SELINUX_EXPECTED:-enforcing}" "${OBSERVED}"
+
+      - name: Verify AppArmor enforcing
+        if: env.APPARMOR_EXPECTED != 'off'
+        run: |
+          SSH_COMMON="-i /tmp/vm_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ControlMaster=auto -o ControlPersist=600 -o ControlPath=/tmp/ssh-ctrl-%C -o ConnectTimeout=3"
+          SSH="ssh ${SSH_COMMON} -p 2222 bluefin-test@127.0.0.1"
+          D=results/apparmor
+          mkdir -p "${D}"
+          LSM=$($SSH "sudo cat /sys/kernel/security/lsm 2>/dev/null" || true)
+          ENABLED=$($SSH "sudo cat /sys/module/apparmor/parameters/enabled 2>/dev/null" || true)
+          # Readable by root only. Empty on an image without AppArmor.
+          $SSH "sudo cat /sys/kernel/security/apparmor/profiles 2>/dev/null" > "${D}/profiles-boot.txt" || true
+          echo "image=${BASE_IMAGE} booted=${IMAGE} expected=${APPARMOR_EXPECTED:-enforcing} after-boot-lsm=${LSM:-none} enabled=${ENABLED:-none}" \
+            | tee "${D}/mode.txt"
+          python3 scripts/apparmor_qualify.py check-mode "${APPARMOR_EXPECTED:-enforcing}" \
+            --lsm "${LSM}" --enabled "${ENABLED}" --profiles "${D}/profiles-boot.txt" \
+            --allowlist apparmor_allowlist.yaml
 
       # Point the booted deployment's origin at the target without pulling or
       # staging it, so the suite's own `bootc upgrade` performs the real
@@ -1973,6 +2026,61 @@ jobs:
             echo "${CANARY_OUT}" | sed -E 's/^::[a-z]+:://'
             echo '```'
             echo '<details><summary>SELinux canary diagnostics</summary>'
+            echo
+            echo '```'
+            cat "${DIAG}"
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "${RC}"
+
+      # Same order as the SELinux gate: judge the suite's denials first, then
+      # prove with a canary that a denial would have been collected.
+      - name: AppArmor denial gate
+        if: always() && steps.run.conclusion != 'skipped' && env.APPARMOR_EXPECTED == 'enforcing'
+        run: |
+          # Fresh connection: the VM may have rebooted during the suite.
+          SSH="ssh -i /tmp/vm_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ControlMaster=no -o ConnectTimeout=10 -p 2222 bluefin-test@127.0.0.1"
+          D=results/apparmor
+          mkdir -p "${D}"
+          DEADLINE=$((SECONDS + 300))
+          until $SSH true 2>/dev/null; do
+            [[ $SECONDS -lt $DEADLINE ]] || { echo "::error::VM unreachable for the AppArmor gate"; exit 1; }
+            sleep 5
+          done
+          LSM=$($SSH "sudo cat /sys/kernel/security/lsm 2>/dev/null" || true)
+          ENABLED=$($SSH "sudo cat /sys/module/apparmor/parameters/enabled 2>/dev/null" || true)
+          $SSH "sudo cat /sys/kernel/security/apparmor/profiles 2>/dev/null" > "${D}/profiles-after-run.txt" || true
+          echo "after-run-lsm=${LSM:-none} enabled=${ENABLED:-none}" | tee -a "${D}/mode.txt"
+          RC=0
+          python3 scripts/apparmor_qualify.py check-mode enforcing \
+            --lsm "${LSM}" --enabled "${ENABLED}" --profiles "${D}/profiles-after-run.txt" \
+            --allowlist apparmor_allowlist.yaml || RC=1
+          # An empty log from a failed collection must not pass as "no denials".
+          $SSH 'sudo bash -s' < scripts/apparmor_collect_denials.sh > "${D}/denials-scenario.log" \
+            || { echo "::error::could not collect AppArmor denials after the suite"; RC=1; }
+          GATE_OUT=$(python3 scripts/apparmor_qualify.py gate "${D}/denials-scenario.log" \
+            --allowlist apparmor_allowlist.yaml --profiles "${D}/profiles-after-run.txt" \
+            --json "${D}/verdict.json") || RC=1
+          echo "${GATE_OUT}"
+          DIAG="${D}/canary-diagnostics.txt"
+          CANARY_SSH_RC=0
+          $SSH 'sudo bash -s' < scripts/apparmor_canary.sh > "${DIAG}" 2> "${D}/canary-stderr.txt" || CANARY_SSH_RC=$?
+          echo "canary_ssh_rc=${CANARY_SSH_RC}" >> "${DIAG}"
+          COLLECT_RC=0
+          $SSH 'sudo bash -s' < scripts/apparmor_collect_denials.sh > "${D}/denials-after-canary.log" || COLLECT_RC=$?
+          echo "collect_rc=${COLLECT_RC}" >> "${DIAG}"
+          CANARY_OUT=$(python3 scripts/apparmor_qualify.py canary "${D}/denials-scenario.log" "${D}/denials-after-canary.log" \
+            --allowlist apparmor_allowlist.yaml --diagnostics "${DIAG}" --json "${D}/canary.json") || RC=1
+          echo "${CANARY_OUT}"
+          {
+            echo "### AppArmor qualification: $([[ ${RC} -eq 0 ]] && echo passed || echo FAILED)"
+            echo '```'
+            cat "${D}/mode.txt"
+            echo "${GATE_OUT}" | sed -E 's/^::[a-z]+:://'
+            echo "${CANARY_OUT}" | sed -E 's/^::[a-z]+:://'
+            echo '```'
+            echo '<details><summary>AppArmor canary diagnostics</summary>'
             echo
             echo '```'
             cat "${DIAG}"

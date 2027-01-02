@@ -9,9 +9,9 @@ metadata:
 # AppArmor denial collection in the e2e guest
 
 The AppArmor counterpart of [selinux-enforcing.md](selinux-enforcing.md), for
-images that ship AppArmor instead (Dakota). `e2e.yml` does not run these yet:
-the wiring is #1760 and the judging helper, `scripts/apparmor_qualify.py`, is
-#1757.
+images that ship AppArmor instead (Dakota). The **AppArmor denial gate** step in
+`e2e.yml` runs them and `scripts/apparmor_qualify.py` judges the result; see
+[apparmor-qualification.md](apparmor-qualification.md).
 
 Both scripts run in the guest as root, piped over SSH:
 

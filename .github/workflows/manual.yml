@@ -24,6 +24,10 @@ on:
         description: "Boot the guest SELinux enforcing and run the AVC denial gate (#1024); set false for legacy selinux=0"
         required: false
         default: "true"
+      apparmor_enforcing:
+        description: "On images that turn AppArmor on, verify it enforces and run the denial gate (#1760); set false to skip"
+        required: false
+        default: "true"
       test_ref:
         description: "Git ref for tests/ checkout (default: dispatched branch; set to override)"
         required: false
@@ -49,6 +53,7 @@ jobs:
       suites: ${{ github.event.inputs.suites }}
       chunked_enabled: ${{ github.event.inputs.chunked_enabled == 'true' }}
       selinux_enforcing: ${{ github.event.inputs.selinux_enforcing == 'true' }}
+      apparmor_enforcing: ${{ github.event.inputs.apparmor_enforcing == 'true' }}
       target-image: ${{ github.event.inputs.target_image }}
       migration-target: ${{ github.event.inputs.migration_target }}
       # workflow_dispatch sees the branch selected in the Actions UI. Keep

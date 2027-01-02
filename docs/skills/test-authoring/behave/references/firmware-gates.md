@@ -11,7 +11,9 @@ metadata:
 `e2e.yml` starts the guest kernel directly for every suite except `lifecycle`.
 The guest then has no UEFI firmware, no Secure Boot and **none of the kernel
 arguments the image ships** in `/usr/lib/bootc/kargs.d`. On Dakota that means
-`lockdown=integrity` and `zswap.*` are absent from `/proc/cmdline`.
+`lockdown=integrity` and `zswap.*` are absent from `/proc/cmdline`. The one
+exception is an image that turns AppArmor on: its `lsm=`, `security=`,
+`apparmor=` and `selinux=` arguments are passed on (#1760).
 
 - Split such a setting in two: check the shipped `kargs.d` file everywhere, and
   check the running kernel only behind `This check needs "UEFI boot"`.
