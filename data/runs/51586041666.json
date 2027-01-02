@@ -1,0 +1,140 @@
+{
+  "id": "51586041666",
+  "timestamp": "2026-12-26T00:18:17Z",
+  "stream": "testing",
+  "flavor": "dakota",
+  "suite": "vanilla-gnome",
+  "version": "40.latest",
+  "git_commit": {
+    "sha": "25dec0e298be2d4e4d0fe75aec89eadb11d52d46",
+    "message": "E2E test run compiled via projectbluefin/testsuite",
+    "author": "KubeVirt Lab",
+    "repo_url": "https://github.com/projectbluefin/testsuite"
+  },
+  "environment": {
+    "runner_id": "homelab-kubevirt-worker",
+    "kubevirt_version": "v1.2.0",
+    "k3s_version": "v1.29.3",
+    "hardware_profile": {
+      "cpu_cores": 8,
+      "memory_gb": 32,
+      "gpu": "None",
+      "disk_type": "NVMe"
+    }
+  },
+  "summary": {
+    "status": "success",
+    "total_tests": 15,
+    "passed_tests": 14,
+    "failed_tests": 0,
+    "skipped_tests": 1,
+    "total_duration_ms": 13543
+  },
+  "tests": [
+    {
+      "name": "GNOME 51 accessibility gsettings round-trips > Reduced-motion setting round-trips through gsettings",
+      "status": "passed",
+      "duration_ms": 16,
+      "error_message": null,
+      "logs": "[PASSED] * Run and save command output: \"gsettings set org.gnome.desktop.a11y.interface reduced-motion reduce\"\n[PASSED] * Return code of last command output \"is\" \"0\"\n[PASSED] * Run and save command output: \"gsettings get org.gnome.desktop.a11y.interface reduced-motion\"\n[PASSED] * Last command output stripped \"is\" \"'reduce'\"\n[PASSED] * Run and save command output: \"gsettings set org.gnome.desktop.a11y.interface reduced-motion no-preference\"\n[PASSED] * Return code of last command output \"is\" \"0\"\n[PASSED] * Run and save command output: \"journalctl -b --no-pager -p err -g 'at-spi|orca|accessibility' -q | grep -v '^--' | grep -v '^$' | wc -l\"\n[PASSED] * Last command output stripped \"is\" \"0\""
+    },
+    {
+      "name": "GNOME 51 accessibility gsettings round-trips > Keyboard focus-visible timeout round-trips through gsettings",
+      "status": "passed",
+      "duration_ms": 18,
+      "error_message": null,
+      "logs": "[PASSED] * Run and save command output: \"gsettings set org.gnome.desktop.a11y.interface keyboard-focus-visible-timeout 5\"\n[PASSED] * Return code of last command output \"is\" \"0\"\n[PASSED] * Run and save command output: \"gsettings get org.gnome.desktop.a11y.interface keyboard-focus-visible-timeout\"\n[PASSED] * Last command output stripped \"is\" \"5\"\n[PASSED] * Run and save command output: \"gsettings set org.gnome.desktop.a11y.interface keyboard-focus-visible-timeout -1\"\n[PASSED] * Return code of last command output \"is\" \"0\"\n[PASSED] * Run and save command output: \"journalctl -b --no-pager -p err -g 'at-spi|orca|accessibility' -q | grep -v '^--' | grep -v '^$' | wc -l\"\n[PASSED] * Last command output stripped \"is\" \"0\""
+    },
+    {
+      "name": "Vanilla GNOME baseline smoke tests > GNOME Shell process is running and accessible via AT-SPI",
+      "status": "passed",
+      "duration_ms": 246,
+      "error_message": null,
+      "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * GNOME Shell version is reported\n[PASSED] * Dump panel children to log\n[PASSED] * Dump gnome-shell AT-SPI tree to results"
+    },
+    {
+      "name": "Vanilla GNOME baseline smoke tests > Panel is present in AT-SPI tree",
+      "status": "passed",
+      "duration_ms": 680,
+      "error_message": null,
+      "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Panel is present in AT-SPI tree"
+    },
+    {
+      "name": "Vanilla GNOME baseline smoke tests > Activities toggle button is visible in panel",
+      "status": "passed",
+      "duration_ms": 117,
+      "error_message": null,
+      "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Item \"Activities\" \"toggle button\" is \"showing\" in \"gnome-shell\""
+    },
+    {
+      "name": "Vanilla GNOME baseline smoke tests > Super key opens Activities overview",
+      "status": "passed",
+      "duration_ms": 1155,
+      "error_message": null,
+      "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open Activities overview via Shell.Eval\n[PASSED] * Overview is open\n[PASSED] * Close Activities overview via Shell.Eval\n[PASSED] * Overview is closed"
+    },
+    {
+      "name": "Vanilla GNOME baseline smoke tests > Typing in overview populates search bar",
+      "status": "passed",
+      "duration_ms": 2755,
+      "error_message": null,
+      "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open Activities overview via Shell.Eval\n[PASSED] * Overview is open\n[PASSED] * Set overview search text to \"Files\" via Shell.Eval\n[PASSED] * Overview search bar contains \"Files\"\n[PASSED] * Close Activities overview via Shell.Eval"
+    },
+    {
+      "name": "Vanilla GNOME baseline smoke tests > Clicking System menu opens Quick Settings",
+      "status": "passed",
+      "duration_ms": 1007,
+      "error_message": null,
+      "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open Quick Settings via Shell.Eval\n[PASSED] * Quick Settings panel is open via Shell.Eval"
+    },
+    {
+      "name": "Vanilla GNOME baseline smoke tests > Do-not-disturb toggle is accessible via Quick Settings",
+      "status": "passed",
+      "duration_ms": 1364,
+      "error_message": null,
+      "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open Quick Settings via Shell.Eval\n[PASSED] * Quick Settings panel is open via Shell.Eval\n[PASSED] * Do-not-disturb toggle is present in Quick Settings\n[PASSED] * Close Quick Settings via Shell.Eval"
+    },
+    {
+      "name": "Vanilla GNOME baseline smoke tests > Night Light toggle is present in Quick Settings",
+      "status": "passed",
+      "duration_ms": 1421,
+      "error_message": null,
+      "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open Quick Settings via Shell.Eval\n[PASSED] * Quick Settings panel is open via Shell.Eval\n[PASSED] * Night Light toggle is present in Quick Settings\n[PASSED] * Close Quick Settings via Shell.Eval"
+    },
+    {
+      "name": "Vanilla GNOME baseline smoke tests > Clicking clock opens calendar popup",
+      "status": "passed",
+      "duration_ms": 888,
+      "error_message": null,
+      "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Open date menu via Shell.Eval\n[PASSED] * Date menu panel is open via Shell.Eval"
+    },
+    {
+      "name": "Vanilla GNOME baseline smoke tests > Default GNOME apps are installed",
+      "status": "passed",
+      "duration_ms": 1902,
+      "error_message": null,
+      "logs": "[PASSED] * GNOME Files application is installed\n[PASSED] * A web browser application is installed\n[PASSED] * A terminal application is installed"
+    },
+    {
+      "name": "Vanilla GNOME baseline smoke tests > Screenshot tool opens via keyboard shortcut",
+      "status": "passed",
+      "duration_ms": 1974,
+      "error_message": null,
+      "logs": "[PASSED] * GNOME Shell is accessible via AT-SPI\n[PASSED] * Screenshot tool launches via Shell.Eval\n[PASSED] * Screenshot tool window is accessible via AT-SPI\n[PASSED] * Close screenshot tool"
+    },
+    {
+      "name": "Vanilla GNOME baseline smoke tests > No gnome-shell coredump after session start",
+      "status": "passed",
+      "duration_ms": 0,
+      "error_message": null,
+      "logs": "[PASSED] * No coredump entries exist for \"gnome-shell\""
+    },
+    {
+      "name": "Vanilla GNOME baseline smoke tests > Bluefin-specific extensions are absent on vanilla-gnome",
+      "status": "skipped",
+      "duration_ms": 0,
+      "error_message": null,
+      "logs": "[SKIPPED] * Bluefin-specific extensions are absent on vanilla-gnome"
+    }
+  ]
+}
