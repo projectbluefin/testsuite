@@ -1263,6 +1263,17 @@ jobs:
           while [ $SECONDS -lt $DEADLINE ]; do
             if $SSH "test -S /run/user/1001/wayland-0" 2>/dev/null; then
               echo "Desktop session active after ${SECONDS}s"
+              # Disable the idle lock now, not after setup: loading Flatpaks and
+              # the runner container can outlast the default 5 minute idle timer,
+              # and a locked session turns off extensions and Shell.Eval. Only
+              # this disposable test user is changed.
+              if [[ "${SUITE_DIR}" != kde* ]]; then
+                $SSH "
+                  export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus
+                  gsettings set org.gnome.desktop.session idle-delay 0
+                  gsettings set org.gnome.desktop.screensaver lock-enabled false
+                " || echo 'WARNING: could not disable the idle lock; slow setup may lock the session'
+              fi
               exit 0
             fi
             sleep 3
@@ -1584,16 +1595,6 @@ jobs:
             gsettings set org.gnome.desktop.interface toolkit-accessibility true \
               && echo 'AT-SPI toolkit-accessibility enabled' \
               || echo 'WARNING: toolkit-accessibility not set (gsettings failed)'
-          "
-
-          # Smoke shards can run long enough for the default idle timer to
-          # lock the session. Disable the lock only in this disposable test
-          # user. The smoke suite dismisses Bluefin's welcome dialog through
-          # its visible Skip control after AT-SPI is ready.
-          $SSH "
-            source /tmp/session.env
-            gsettings set org.gnome.desktop.session idle-delay 0
-            gsettings set org.gnome.desktop.screensaver lock-enabled false
           "
 
           # Re-query AT-SPI bus address after enabling toolkit-accessibility.

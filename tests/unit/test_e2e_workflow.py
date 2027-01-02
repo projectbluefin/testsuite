@@ -36,6 +36,18 @@ def test_e2e_keeps_tailscale_running_with_sufficient_storage():
     assert "pkill -x gnome-initial-setup" not in workflow
 
 
+def test_e2e_disables_the_idle_lock_before_the_slow_setup_steps():
+    workflow = _workflow("e2e.yml")
+    step = workflow.partition("- name: Wait for desktop session")[2].partition(
+        "- name: "
+    )[0]
+
+    assert "org.gnome.desktop.session idle-delay 0" in step
+    assert "org.gnome.desktop.screensaver lock-enabled false" in step
+    for slow_step in ("Install cached Flatpaks in VM", "Load runner container into VM"):
+        assert workflow.index("idle-delay 0") < workflow.index(f"- name: {slow_step}")
+
+
 def test_manual_runs_checkout_the_selected_fork_ref_without_changing_callers():
     reusable = _workflow("e2e.yml")
     manual = _workflow("manual.yml")
