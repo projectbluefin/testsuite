@@ -17,8 +17,11 @@ def _steps() -> dict[str, dict]:
 
 def test_only_the_lifecycle_job_installs_ovmf():
     packages = _steps()["Free disk space"]["with"]["apt-packages"]
-    assert packages == ("${{ matrix.suite == 'lifecycle' && 'qemu-system-x86 ovmf' "
-                        "|| 'qemu-system-x86' }}")
+    assert packages == (
+        "${{ matrix.suite == 'lifecycle' && 'qemu-system-x86 ovmf' "
+        "|| (matrix.suite == 'hardware' && 'qemu-system-x86 swtpm' "
+        "|| 'qemu-system-x86') }}"
+    )
 
 
 def test_lifecycle_install_keeps_the_images_own_loader_and_needs_it():

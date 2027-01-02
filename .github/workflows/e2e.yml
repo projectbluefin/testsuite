@@ -387,8 +387,9 @@ jobs:
           update-podman: "false"
           # Installed through setup-runner's verified apt cache, so a warm
           # cache needs no Ubuntu mirror (#1155).
-          # The lifecycle suite also boots through OVMF (#1023).
-          apt-packages: ${{ matrix.suite == 'lifecycle' && 'qemu-system-x86 ovmf' || 'qemu-system-x86' }}
+          # The lifecycle suite also boots through OVMF (#1023); the hardware
+          # suite also needs swtpm for its emulated TPM 2.0 device (#1811).
+          apt-packages: ${{ matrix.suite == 'lifecycle' && 'qemu-system-x86 ovmf' || (matrix.suite == 'hardware' && 'qemu-system-x86 swtpm' || 'qemu-system-x86') }}
 
       - name: Enable KVM access
         run: |
@@ -1120,6 +1121,38 @@ jobs:
           touch "$(pwd)/vm-serial.log"
           chmod 666 "$(pwd)/vm-serial.log"
 
+          HARDWARE_ARGS=()
+          if [[ "${SUITE_DIR}" == "hardware" ]]; then
+            # Emulated peripherals for tests/hardware/features/peripherals.feature (#1811):
+            # TPM 2.0 via swtpm, xHCI USB controller, and ICH9 HDA audio with a null backend.
+            SWTPM_DIR="${SWTPM_DIR:-/tmp/swtpm}"
+            SWTPM_PID="${SWTPM_PID:-/tmp/swtpm.pid}"
+            mkdir -p "${SWTPM_DIR}"
+            sudo swtpm socket \
+              --tpmstate "dir=${SWTPM_DIR}" \
+              --ctrl "type=unixio,path=${SWTPM_DIR}/swtpm-sock" \
+              --tpm2 \
+              --daemon \
+              --pid "file=${SWTPM_PID}"
+            for i in $(seq 1 20); do
+              [[ -S "${SWTPM_DIR}/swtpm-sock" ]] && break
+              sleep 0.25
+            done
+            if [[ ! -S "${SWTPM_DIR}/swtpm-sock" ]]; then
+              echo "ERROR: swtpm socket did not appear at ${SWTPM_DIR}/swtpm-sock" >&2
+              exit 1
+            fi
+            HARDWARE_ARGS=(
+              -chardev "socket,id=chrtpm,path=${SWTPM_DIR}/swtpm-sock"
+              -tpmdev "emulator,id=tpm0,chardev=chrtpm"
+              -device "tpm-tis,tpmdev=tpm0"
+              -device "qemu-xhci"
+              -audiodev "none,id=snd0"
+              -device "ich9-intel-hda"
+              -device "hda-duplex,audiodev=snd0"
+            )
+          fi
+
           BOOT_ARGS=(-kernel ./vmlinuz -initrd ./initramfs.img -append "${KERNEL_ARGS}")
           if [[ "${FIRMWARE_BOOT}" == "true" ]]; then
             # OVMF code read-only plus a fresh copy of the variable store; a
@@ -1142,6 +1175,7 @@ jobs:
             -device   virtio-net-pci,netdev=net0 \
             -vga      none \
             -device   virtio-gpu-pci \
+            "${HARDWARE_ARGS[@]}" \
             -display  none \
             -monitor  unix:/tmp/qemu-monitor.sock,server,nowait \
             -serial   file:$(pwd)/vm-serial.log \

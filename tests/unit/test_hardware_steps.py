@@ -119,3 +119,166 @@ class TestPipewireReportsNoStartupErrors:
         m = _import_hardware_steps(run_ssh_side_effect=fake)
         ctx = _ctx()
         m.pipewire_reports_no_startup_errors(ctx)
+
+
+# ---------------------------------------------------------------------------
+# tpm_capabilities_can_be_queried
+# ---------------------------------------------------------------------------
+
+class TestTpmCapabilitiesCanBeQueried:
+    def _make_run_ssh(self, *responses):
+        calls = []
+
+        def fake_run_ssh(context, cmd, timeout=60):
+            idx = min(len(calls), len(responses) - 1)
+            calls.append(cmd)
+            return responses[idx]
+
+        return fake_run_ssh, calls
+
+    def test_uses_sudo_tpm2_getcap_when_installed(self):
+        fake, calls = self._make_run_ssh(
+            ("", 0),
+            ("TPM2_PT_FAMILY_INDICATOR:\n  raw: 0x322E3000\n", 0),
+        )
+        m = _import_hardware_steps(run_ssh_side_effect=fake)
+        m.tpm_capabilities_can_be_queried(_ctx())
+        assert "sudo -n tpm2_getcap properties-fixed" in calls[1]
+
+    def test_fails_when_tpm2_getcap_installed_but_fails(self):
+        fake, _ = self._make_run_ssh(
+            ("", 0),
+            ("ERROR:tcti: failed to open /dev/tpmrm0", 1),
+        )
+        m = _import_hardware_steps(run_ssh_side_effect=fake)
+        with pytest.raises(AssertionError, match="tpm2_getcap failed"):
+            m.tpm_capabilities_can_be_queried(_ctx())
+
+    def test_falls_back_to_systemd_analyze_pcrs_when_tpm2_getcap_absent(self):
+        pcrs = (
+            "NR NAME            SHA256\n"
+            " 0 platform-code   0000000000000000000000000000000000000000000000000000000000000000\n"
+        )
+        fake, calls = self._make_run_ssh(("", 1), ("2\n", 0), (pcrs, 0))
+        m = _import_hardware_steps(run_ssh_side_effect=fake)
+        m.tpm_capabilities_can_be_queried(_ctx())
+        assert "tpm_version_major" in calls[1]
+        assert "sudo -n systemd-analyze pcrs" in calls[2]
+
+    def test_fails_when_tpm2_getcap_absent_and_sysfs_missing(self):
+        fake, _ = self._make_run_ssh(
+            ("", 1),
+            ("cat: /sys/class/tpm/tpm0/tpm_version_major: No such file or directory", 1),
+        )
+        m = _import_hardware_steps(run_ssh_side_effect=fake)
+        with pytest.raises(AssertionError, match="Expected TPM major version 2"):
+            m.tpm_capabilities_can_be_queried(_ctx())
+
+    def test_fails_when_systemd_analyze_pcrs_fails(self):
+        fake, _ = self._make_run_ssh(
+            ("", 1),
+            ("2", 0),
+            ("No TPM2 device found.", 1),
+        )
+        m = _import_hardware_steps(run_ssh_side_effect=fake)
+        with pytest.raises(AssertionError, match="systemd-analyze pcrs failed"):
+            m.tpm_capabilities_can_be_queried(_ctx())
+
+
+# ---------------------------------------------------------------------------
+# watchdog_device_is_configured
+# ---------------------------------------------------------------------------
+
+class TestWatchdogDeviceIsConfigured:
+    def _make_run_ssh(self, *responses):
+        calls = []
+
+        def fake_run_ssh(context, cmd, timeout=60):
+            idx = min(len(calls), len(responses) - 1)
+            calls.append(cmd)
+            return responses[idx]
+
+        return fake_run_ssh, calls
+
+    def test_passes_when_sudo_wdctl_reports_device(self):
+        wdctl_out = (
+            "Device:        /dev/watchdog0\n"
+            "Identity:      iTCO_wdt [version 2]\n"
+            "Timeout:       30 seconds\n"
+        )
+        fake, calls = self._make_run_ssh((wdctl_out, 0))
+        m = _import_hardware_steps(run_ssh_side_effect=fake)
+        m.watchdog_device_is_configured(_ctx())
+        assert calls == ["sudo -n wdctl 2>&1"]
+
+    def test_falls_back_to_sysfs_when_watchdog_already_in_use(self):
+        fake, calls = self._make_run_ssh(
+            ("wdctl: /dev/watchdog0: watchdog already in use, terminating.", 1),
+            ("/sys/class/watchdog/watchdog0\tiTCO_wdt\t30\n", 0),
+        )
+        m = _import_hardware_steps(run_ssh_side_effect=fake)
+        m.watchdog_device_is_configured(_ctx())
+        assert len(calls) == 2
+
+    def test_falls_back_to_sysfs_when_wdctl_not_installed(self):
+        fake, calls = self._make_run_ssh(
+            ("sudo: wdctl: command not found", 127),
+            ("/sys/class/watchdog/watchdog0\tiTCO_wdt\t30\n", 0),
+        )
+        m = _import_hardware_steps(run_ssh_side_effect=fake)
+        m.watchdog_device_is_configured(_ctx())
+        assert len(calls) == 2
+
+    def test_fails_when_wdctl_errors_for_missing_device(self):
+        fake, _ = self._make_run_ssh(
+            ("wdctl: cannot open /dev/watchdog: No such file or directory", 1),
+        )
+        m = _import_hardware_steps(run_ssh_side_effect=fake)
+        with pytest.raises(AssertionError, match="wdctl failed"):
+            m.watchdog_device_is_configured(_ctx())
+
+    def test_fails_when_sysfs_has_no_configured_watchdog(self):
+        fake, _ = self._make_run_ssh(
+            ("wdctl: /dev/watchdog0: watchdog already in use, terminating.", 1),
+            ("", 0),
+        )
+        m = _import_hardware_steps(run_ssh_side_effect=fake)
+        with pytest.raises(AssertionError, match="No configured hardware watchdog"):
+            m.watchdog_device_is_configured(_ctx())
+
+
+# ---------------------------------------------------------------------------
+# wayland_session_is_active
+# ---------------------------------------------------------------------------
+
+class TestWaylandSessionIsActive:
+    def test_passes_when_wayland_session_follows_ssh_and_manager_sessions(self):
+        sessions = (
+            "Id=1\nType=unspecified\nState=active\nClass=manager\n\n"
+            "Id=c1\nType=tty\nState=active\nClass=user\n\n"
+            "Id=2\nType=wayland\nState=active\nClass=user\n\n"
+        )
+        m = _import_hardware_steps(run_ssh_side_effect=lambda ctx, cmd, timeout=60: (sessions, 0))
+        m.wayland_session_is_active(_ctx())
+
+    def test_fails_when_only_tty_and_manager_sessions_exist(self):
+        sessions = (
+            "Id=1\nType=unspecified\nState=active\nClass=manager\n\n"
+            "Id=c1\nType=tty\nState=active\nClass=user\n\n"
+        )
+        m = _import_hardware_steps(run_ssh_side_effect=lambda ctx, cmd, timeout=60: (sessions, 0))
+        with pytest.raises(AssertionError, match="No active Wayland user session"):
+            m.wayland_session_is_active(_ctx())
+
+    def test_ignores_greeter_wayland_session(self):
+        sessions = (
+            "Id=c1\nType=wayland\nState=active\nClass=greeter\n\n"
+        )
+        m = _import_hardware_steps(run_ssh_side_effect=lambda ctx, cmd, timeout=60: (sessions, 0))
+        with pytest.raises(AssertionError, match="No active Wayland user session"):
+            m.wayland_session_is_active(_ctx())
+
+    def test_fails_when_loginctl_command_fails(self):
+        m = _import_hardware_steps(run_ssh_side_effect=lambda ctx, cmd, timeout=60: ("error", 1))
+        with pytest.raises(AssertionError, match="Failed to query loginctl sessions"):
+            m.wayland_session_is_active(_ctx())
