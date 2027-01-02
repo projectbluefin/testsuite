@@ -44,6 +44,13 @@ DISK_SCREEN = (
     f"{DISK_QUESTION}\n"
     f"{DISK_QUESTION} 1\n"
 )
+HOME_QUESTION = "Enable Podman host engine? [yes], yes/no or q to cancel:"
+# One snapshot of the monitor after a wrong answer and then a cancel.
+HOME_SCREEN = (
+    "=== screen 42.00 rows 25 cols 80 x 0 cursor 12\n"
+    f"{HOME_QUESTION} maybe\nChoose yes or no (Enter accepts the displayed default).\n\n"
+    f"{HOME_QUESTION} q\n\nInstallation cancelled. No disk was changed.\n"
+)
 MISMATCH = "Entered passwords did not match, please try again."
 REFUSAL = "would lock root for good, so it is not accepted here.\n"
 # One snapshot of the monitor once an empty root password was refused twice.
@@ -83,6 +90,13 @@ SAMPLES = {
         "2-install.ttyS1.log": "PROBE cancel-sysinstall-state=inactive invocation=\nPROBE cancel-disks=2\n"
         "PROBE failure-parts=0 decoy-parts=0\n",
         "2-install.screen.log": "Installation cancelled: no disk was chosen.\n",
+    },
+    "usb-home-server-cancelled": {
+        "2-install.failure.screen.txt": "Installation cancelled. No disk was changed.\n",
+        "2-install.console-proof.log": "PROBE failure-alive=no-reboot-or-halt\n",
+        "2-install.ttyS1.log": "PROBE cancel-sysinstall-state=inactive invocation=\nPROBE cancel-disks=2\n"
+        "PROBE failure-parts=0 decoy-parts=0\n",
+        "2-install.screen.log": HOME_SCREEN,
     },
     "usb-no-disk": {
         "2-install.failure.screen.txt": "Installation cancelled: no disk to install to was found "
@@ -299,7 +313,7 @@ def test_every_inventory_entry_is_covered_or_names_its_gap(kind):
 
 
 def test_a_complete_run_is_publishable_only_without_gaps(finished):
-    assert [e["status"] for e in finished.report[0]["elements"]] == ["passed"] * 13
+    assert [e["status"] for e in finished.report[0]["elements"]] == ["passed"] * 14
     good = _judge(finished)
     assert good["problems"] == [] and good["gaps"] == [] and good["publishable"] is True
     assert [s["image"] for s in good["steps"]] == [
@@ -319,7 +333,7 @@ def test_a_server_that_saves_png_files_is_accepted(host, monkeypatch):
     for ppm in list(host.samples.rglob("*.ppm")):
         _ppm_to_png(str(ppm), str(ppm.with_suffix(".png")))
         ppm.unlink()
-    assert [e["status"] for e in _run_feature(monkeypatch)[0]["elements"]] == ["passed"] * 13
+    assert [e["status"] for e in _run_feature(monkeypatch)[0]["elements"]] == ["passed"] * 14
     for checkpoint in INVENTORY["checkpoints"]:
         if "image" in checkpoint:
             state = host.samples / _key(INVENTORY["cases"][checkpoint["case"]]["env"])
@@ -386,6 +400,16 @@ def test_a_missing_outcome_fails_its_scenario(host, monkeypatch):
     ("usb-cancelled-install", "2-install.ttyS1.log", "cancel-disks=2", "cancel-disks=1"),
     ("usb-cancelled-install", "2-install.ttyS1.log", "decoy-parts=0", "decoy-parts=1"),
     ("usb-cancelled-install", "2-install.screen.log", "chosen.\n", "chosen.\nBluefin Server is installed.\n"),
+    ("usb-home-server-cancelled", "2-install.screen.log", "Choose yes or no (Enter accepts the displayed default).\n", ""),
+    # One question per snapshot is what a harness that never answered wrongly leaves.
+    ("usb-home-server-cancelled", "2-install.screen.log", HOME_SCREEN, HOME_SCREEN.replace(f"{HOME_QUESTION} maybe\n", "") * 2),
+    ("usb-home-server-cancelled", "2-install.failure.screen.txt", "No disk was changed.", ""),
+    ("usb-home-server-cancelled", "2-install.screen.log", "changed.\n", "changed.\nDisk number (1-2), or q to cancel:\n"),
+    ("usb-home-server-cancelled", "2-install.console-proof.log", "PROBE failure-alive=no-reboot-or-halt\n", ""),
+    ("usb-home-server-cancelled", "2-install.ttyS1.log", "sysinstall-state=inactive", "sysinstall-state=failed"),
+    ("usb-home-server-cancelled", "2-install.ttyS1.log", "cancel-disks=2", "cancel-disks=1"),
+    ("usb-home-server-cancelled", "2-install.ttyS1.log", "decoy-parts=0", "decoy-parts=1"),
+    ("usb-home-server-cancelled", "2-install.screen.log", "changed.\n", "changed.\nBluefin Server is installed.\n"),
     ("usb-no-disk", "2-install.failure.screen.txt", "Installation cancelled: no disk to install to was found", "Installation cancelled"),
     ("usb-no-disk", "2-install.failure.screen.txt", "No disk was changed.\n", ""),
     ("usb-no-disk", "2-install.screen.log", "found\n", "found\nDisk number [1], or q to cancel:\n"),
@@ -429,6 +453,8 @@ def test_an_unchecked_wrong_answer_fails_its_scenario(host, monkeypatch, case, l
     ("confirm-no", "usb-declined-install"),
     ("confirm-empty-or-invalid", "usb-unanswered-install"),
     ("disk-cancel", "usb-cancelled-install"),
+    ("home-server-options-invalid", "usb-home-server-cancelled"),
+    ("home-server-options-cancel", "usb-home-server-cancelled"),
 ])
 def test_wrong_and_declining_answers_are_covered(choice, case):
     assert {"id": choice, "case": case} in INVENTORY["choices"]
