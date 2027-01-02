@@ -68,7 +68,7 @@ jobs:
           persist-credentials: false
 
       - name: Free disk space and install QEMU, qemu-img and OVMF
-        uses: projectbluefin/actions/bootc-build/setup-runner@284143fc21df1df686ec08a113402cafc8bc047a # v1
+        uses: projectbluefin/actions/bootc-build/setup-runner@9321aa123564f5784421d50c1943f800c6068383 # v1
         with:
           update-podman: "false"
           apt-packages: qemu-system-x86 qemu-utils ovmf
