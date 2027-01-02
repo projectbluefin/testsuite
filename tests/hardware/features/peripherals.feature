@@ -34,8 +34,7 @@ Feature: Emulated hardware peripheral validation
 
   @hardware @tpm
   Scenario: tpm2-tools can query TPM capabilities
-    * Run SSH command: "tpm2_getcap properties-fixed 2>&1 | grep -c TPM2_PT_FAMILY_INDICATOR"
-    * SSH command output is not "0"
+    * TPM 2.0 capabilities can be queried
 
   # ── Watchdog ───────────────────────────────────────────────────────────────
 
@@ -46,8 +45,7 @@ Feature: Emulated hardware peripheral validation
 
   @hardware @watchdog
   Scenario: systemd watchdog is configured
-    * Run SSH command: "wdctl 2>/dev/null | grep -c 'Device:'"
-    * SSH command output is not "0"
+    * Watchdog device is configured
 
   # ── USB Mass Storage ───────────────────────────────────────────────────────
 
@@ -65,5 +63,4 @@ Feature: Emulated hardware peripheral validation
 
   @hardware @display
   Scenario: Wayland session is using virtio-gpu
-    * Run SSH command: "loginctl show-session $(loginctl list-sessions --no-legend | awk '{print $1}' | head -1) -p Type 2>/dev/null | grep -c wayland"
-    * SSH command output is not "0"
+    * Wayland session is active
