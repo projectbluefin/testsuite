@@ -3,7 +3,7 @@
   "reviewed_sources": {
     "elements/freedesktop-sdk.bst": "a219ca5714a847405fb8a55cb82acc93656a4a86",
     "elements/oci/bluefin-server-boot.bst": "1d835df6056bd297f0323622f1237fe670b733bd",
-    "files/os/libexec/bluefin-home-server-install": "1c092731776f815137b1db3c9f39c1a67e4f369b",
+    "files/os/libexec/bluefin-home-server-install": "ba09f820b24d213064acf8cf28774535b9297ff3",
     "files/os/libexec/bluefin-homelab-install": "dea9b51ff1b8d6ec26c2332732de121e73fa0f15",
     "files/os/libexec/bluefin-installer-disk": "87c10f66224e1af5671a8946c063d457d8ce11fc",
     "files/os/libexec/bluefin-installer-done": "c8a70081898e8893fd04fda07181637e1400615e",
@@ -36,6 +36,10 @@
     "usb-cancelled-install": {
       "scenario": "Cancelling at the disk question leaves both disks unchanged",
       "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_CONSOLE_FAILURE": "cancelled"}
+    },
+    "usb-home-server-cancelled": {
+      "scenario": "Cancelling at a Home Server question leaves both disks unchanged",
+      "env": {"DOGFOOD_INSTALL": "console", "DOGFOOD_PROFILE": "home-server", "DOGFOOD_CONSOLE_FAILURE": "home-server-cancelled"}
     },
     "usb-no-disk": {
       "scenario": "Without a disk to install to the installer says so and stops",
@@ -80,9 +84,10 @@
     {"id": "secure-boot-console-continue-unconfirmed", "gap": "the harness refuses console installs without Secure Boot"},
 
     {"id": "home-server-options-default", "case": "usb-home-server"},
-    {"id": "home-server-options-changed", "gap": "the harness only accepts the displayed defaults"},
-    {"id": "home-server-options-invalid", "gap": "the harness only accepts the displayed defaults"},
-    {"id": "home-server-options-cancel", "gap": "the harness only accepts the displayed defaults"},
+    {"id": "home-server-options-changed", "gap": "the harness only installs with the displayed defaults"},
+    {"id": "home-server-options-invalid", "case": "usb-home-server-cancelled"},
+    {"id": "home-server-options-cancel", "case": "usb-home-server-cancelled"},
+    {"id": "home-server-options-cancel-words", "gap": "the harness only cancels with q at a Home Server question, never with Q, quit or cancel"},
 
     {"id": "homelab-control-plane-template", "gap": "the harness has no console install of this profile"},
     {"id": "homelab-config-built-in", "gap": "the harness has no console install of this profile"},

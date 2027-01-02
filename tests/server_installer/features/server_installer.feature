@@ -74,6 +74,20 @@ Feature: Native Bluefin Server installer
     And the "2-install.ttyS1.log" log shows "PROBE failure-parts=0 decoy-parts=0"
     And the "2-install.screen.log" log never shows "is installed."
 
+  Scenario: Cancelling at a Home Server question leaves both disks unchanged
+    When Server's installer harness runs the "usb-home-server-cancelled" case
+    Then the "2-install.screen.log" log shows "Choose yes or no (Enter accepts the displayed default)."
+    # Asked first, then again after the wrong answer.
+    And a snapshot in the "2-install.screen.log" log shows "Enable Podman host engine?" on at least 2 lines
+    And the "2-install.failure.screen.txt" log shows "Installation cancelled. No disk was changed."
+    # The disk question comes after the Home Server ones, so it is never asked.
+    And the "2-install.screen.log" log never shows "Disk number"
+    And the "2-install.console-proof.log" log shows "PROBE failure-alive=no-reboot-or-halt"
+    And the "2-install.ttyS1.log" log shows "PROBE cancel-sysinstall-state=inactive"
+    And the "2-install.ttyS1.log" log shows "PROBE cancel-disks=2"
+    And the "2-install.ttyS1.log" log shows "PROBE failure-parts=0 decoy-parts=0"
+    And the "2-install.screen.log" log never shows "is installed."
+
   Scenario: Without a disk to install to the installer says so and stops
     When Server's installer harness runs the "usb-no-disk" case
     Then the "2-install.failure.screen.txt" log shows "Installation cancelled: no disk to install to was found"
