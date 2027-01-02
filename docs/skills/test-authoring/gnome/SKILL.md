@@ -71,12 +71,11 @@ _run_host(cmd)
 
 ### Suppressing session idle-lock during smoke runs
 
-Long smoke test runs can exceed the desktop idle timeout, causing the session
-to lock automatically and preventing AT-SPI from querying or interacting with
-application windows (e.g. Settings panels such as Online Accounts).
-
-To prevent auto-locking, `environment.py` (`before_all`) and CI workflows configure
-session idle delay and screensaver settings:
+Slow VM setup or a long run can outlast GNOME's 5 minute idle timer. A locked
+session hides windows from AT-SPI and turns off extensions, so Dash to Dock looks
+broken and every `Shell.Eval` returns `(false, '')`. Changing the settings later does
+not unlock it, so `e2e.yml` applies them in `Wait for desktop session`, before the
+slow setup steps (#1844). `environment.py` (`before_all`) repeats them for smoke:
 
 ```bash
 gsettings set org.gnome.desktop.session idle-delay 0
