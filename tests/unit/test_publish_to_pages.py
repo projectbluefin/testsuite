@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -14,6 +15,7 @@ WORKFLOW = yaml.safe_load((ROOT / ".github/workflows/publish-to-pages.yml").read
 JOBS = WORKFLOW["jobs"]
 STEPS = {step["name"]: step for step in JOBS["build"]["steps"]}
 CHECKOUT = "Checkout Existing Screenshots (gh-pages)"
+DIGESTS = "Check GHCR digests for changes"
 PULL = "Pull screenshots and run logs from GHCR"
 RESTORE = "Copy existing historical runs if available"
 COMPILE = "Compile Rollup Data Index"
@@ -107,6 +109,17 @@ def test_samples_stay_while_no_real_run_is_indexed(workspace):
 
 def test_a_failed_download_is_retried_next_time(published):
     assert set(json.loads((published / "_new_digests.json").read_text())) == set(GOOD_TAGS)
+
+
+def test_every_image_list_tracks_the_same_images():
+    # A slug missing from the digest check is never noticed as changed; one
+    # missing from the pull step is never published.
+    lists = [
+        re.findall(r"[\w-]+", body)
+        for name in (DIGESTS, PULL)
+        for body in re.findall(r"^\s*slugs\s*=\s*[(\[]([^)\]]*)[)\]]", STEPS[name]["run"], re.I | re.M)
+    ]
+    assert lists == [["bluefin-testing", "bluefin-lts-testing", "dakota-testing", "utah-testing"]] * 3
 
 
 def test_deploy_never_runs_without_the_previous_site():

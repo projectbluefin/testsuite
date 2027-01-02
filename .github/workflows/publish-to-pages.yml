@@ -64,14 +64,14 @@ jobs:
           set -euo pipefail
           echo "${{ github.token }}" | oras login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
           REGISTRY="ghcr.io/projectbluefin/testsuite/desktop-screenshot"
-          SLUGS=(bluefin-testing bluefin-lts-testing dakota-testing)
+          SLUGS=(bluefin-testing bluefin-lts-testing dakota-testing utah-testing)
           SUITES=(smoke common vanilla-gnome)
 
           python3 - <<'PY'
           import json, os, subprocess
 
           registry = "ghcr.io/projectbluefin/testsuite/desktop-screenshot"
-          slugs = ["bluefin-testing", "bluefin-lts-testing", "dakota-testing"]
+          slugs = ["bluefin-testing", "bluefin-lts-testing", "dakota-testing", "utah-testing"]
           suites = ["smoke", "common", "vanilla-gnome"]
 
           new_digests = {}
@@ -118,6 +118,7 @@ jobs:
             bluefin-testing
             bluefin-lts-testing
             dakota-testing
+            utah-testing
           )
           SUITES=(smoke common vanilla-gnome)
           DATE=$(date -u +%Y%m%d)

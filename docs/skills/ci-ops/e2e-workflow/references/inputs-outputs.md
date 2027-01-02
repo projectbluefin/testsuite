@@ -165,10 +165,10 @@ The working approach:
 
 Known slugs hardcoded in `publish-to-pages.yml`:
 ```bash
-SLUGS=(bluefin-testing bluefin-lts-testing dakota-testing)
+SLUGS=(bluefin-testing bluefin-lts-testing dakota-testing utah-testing)
 SUITES=(smoke common vanilla-gnome)
 ```
-Add new slugs here when the fleet grows. **Do not add `dx`, `developer`, or `lifecycle` to SUITES** — these suites are not tracked by publish-to-pages (dx/developer run on gdx images not in the SLUGS list; lifecycle is a migration workflow with no desktop screenshots).
+Add new slugs here when the fleet grows. The workflow holds the list three times; `test_publish_to_pages.py` fails if they differ. Before adding a slug, check that the image's own post-build run writes `<slug>-smoke-latest`: a caller that passes a digest-only ref writes per-digest tags instead, and the page would show whatever old result the stream tag still holds. Utah's results come from builds tested before promotion to `:testing`, so don't describe them as the released build. **Do not add `dx`, `developer`, or `lifecycle` to SUITES** — these suites are not tracked by publish-to-pages (dx/developer run on gdx images not in the SLUGS list; lifecycle is a migration workflow with no desktop screenshots).
 
 **Dashboard source of truth:** The QA dashboard is now a modern Astro static-site project located in the `dashboard/` directory on `main`. Every run of the scheduled `publish-to-pages.yml` workflow checks out the repository, pulls the latest test results and screenshots from GHCR, parses/converts behave logs, aggregates historical statistics, compiles Astro to static HTML, indexes the entire site with Pagefind, and deploys it natively to GitHub Pages.
 
