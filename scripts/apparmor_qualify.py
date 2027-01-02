@@ -5,11 +5,16 @@ The AppArmor counterpart of ``scripts/selinux_qualify.py``, for images whose
 kernel runs AppArmor instead of SELinux:
 
 ``expected-mode DEPLOY [--requested MODE]``
-    Decide from the installed deployment whether AppArmor must enforce. An
-    image that ships profiles and ``apparmor.service`` to load them must run
+    Decide from the image's root filesystem whether AppArmor must enforce. An
+    image that ships profiles and ``apparmor.service``, and turns AppArmor on
+    through its kernel arguments or its kernel's built-in default, must run
     enforcing; anything else reports ``unsupported``. ``--requested`` takes a
     workflow input: ``enforcing``, ``complain`` or ``unsupported`` override
     the detection, ``auto`` (default) keeps it.
+
+``kernel-args DEPLOY``
+    Print the image's own kernel arguments that choose the security module,
+    for a boot that bypasses the image's boot loader.
 
 ``check-mode EXPECTED --lsm TEXT --enabled TEXT --profiles FILE --allowlist YAML``
     Fail unless the guest's ``/sys/kernel/security/lsm``,
@@ -32,10 +37,15 @@ import argparse
 import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 MODES = ("enforcing", "complain", "unsupported")
 CANARY_PROFILE = "testsuite_apparmor_canary"
+
+GUEST_ARCH = "x86_64"
+LSM_ARGS = frozenset({"lsm", "security", "apparmor", "selinux"})
+EXCLUSIVE_LSMS = frozenset({"selinux", "smack", "apparmor"})
 
 # "kill" blocks like "enforce" and also kills the task.
 ENFORCED_MODES = frozenset({"enforce", "kill"})
@@ -64,19 +74,67 @@ _LOADED = re.compile(r"^(.+) \(([a-z]+)\)$")
 # ── expected mode ────────────────────────────────────────────────────────────
 
 
+def lsm_kernel_args(deploy: Path) -> list[str]:
+    """The image's ``kargs.d`` arguments that choose the security module."""
+    args: list[str] = []
+    for path in sorted((deploy / "usr" / "lib" / "bootc" / "kargs.d").glob("*.toml")):
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        architectures = data.get("match-architectures")
+        if architectures is not None and GUEST_ARCH not in architectures:
+            continue
+        args += [arg for entry in data.get("kargs", []) for arg in entry.split()]
+    return [arg for arg in args if arg.partition("=")[0] in LSM_ARGS]
+
+
+def turns_apparmor_on(deploy: Path) -> bool:
+    """Whether the image's kernel would start AppArmor.
+
+    The kernel runs only the first of SELinux, Smack and AppArmor in its
+    list. ``lsm=`` replaces the built-in list, and ``security=`` counts only
+    without ``lsm=``.
+    """
+    args = {key: value for key, _, value in (a.partition("=") for a in lsm_kernel_args(deploy))}
+    if args.get("apparmor") == "0":
+        return False
+    if "lsm" not in args and "security" in args:
+        return args["security"] == "apparmor"
+
+    configs = [
+        p.read_text(encoding="utf-8", errors="replace")
+        for p in (deploy / "usr" / "lib" / "modules").glob("*/config")
+    ]
+    for config in configs or [""]:
+        builtin = re.search(r'^CONFIG_LSM="(.*)"$', config, re.MULTILINE)
+        order = args.get("lsm", builtin.group(1) if builtin else "")
+        absent = {
+            name for name in ("selinux", "smack")
+            if config and f"CONFIG_SECURITY_{name.upper()}=y" not in config.splitlines()
+        }
+        if args.get("selinux") == "0":
+            absent.add("selinux")
+        majors = [n for n in order.split(",") if n in EXCLUSIVE_LSMS and n not in absent]
+        if majors[:1] == ["apparmor"]:
+            return True
+    return False
+
+
 def expected_mode(deploy: Path, requested: str = "auto") -> tuple[str, str]:
-    """Return (mode, source). source is ``image``, ``input`` or ``-``.
+    """Return (mode, source). source is ``image``, ``input``, ``not-enabled`` or ``-``.
 
     Profiles alone do not count: packages such as LXC install them on images
-    whose kernel never loads them. ``complain`` is never detected, only
-    requested, so an image that ships complaining profiles still fails.
+    whose kernel never loads them. ``not-enabled`` means the image ships
+    profiles and the loader but does not turn AppArmor on. ``complain`` is
+    never detected, only requested, so an image that ships complaining
+    profiles still fails.
     """
     if requested != "auto":
         return requested, "input"
     profiles = deploy / "etc" / "apparmor.d"
     loader = deploy / "usr" / "lib" / "systemd" / "system" / "apparmor.service"
     if loader.is_file() and profiles.is_dir() and any(p.is_file() for p in profiles.iterdir()):
-        return "enforcing", "image"
+        if turns_apparmor_on(deploy):
+            return "enforcing", "image"
+        return "unsupported", "not-enabled"
     return "unsupported", "-"
 
 
@@ -416,6 +474,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("deploy", type=Path)
     p.add_argument("--requested", choices=("auto", *MODES), default="auto")
 
+    p = sub.add_parser("kernel-args")
+    p.add_argument("deploy", type=Path)
+
     p = sub.add_parser("check-mode")
     p.add_argument("expected", choices=MODES)
     p.add_argument("--lsm", required=True, help="content of /sys/kernel/security/lsm")
@@ -442,6 +503,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "expected-mode":
         print(" ".join(expected_mode(args.deploy, args.requested)))
+        return 0
+    if args.command == "kernel-args":
+        print(" ".join(lsm_kernel_args(args.deploy)))
         return 0
 
     try:

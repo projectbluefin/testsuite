@@ -8,6 +8,7 @@ path that cannot see a deliberate denial must all fail.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -74,7 +75,19 @@ def _allowlist(tmp_path: Path, entries=(), baseline=BASELINE) -> str:
 # ── expected mode ────────────────────────────────────────────────────────────
 
 
-def _deploy(tmp_path: Path, profile: bool = True, loader: bool = True) -> Path:
+ON = 'kargs = ["lsm=landlock,lockdown,yama,apparmor,bpf"]\n'
+SELINUX_FIRST = 'CONFIG_LSM="lockdown,yama,selinux,smack,apparmor,bpf"\n'
+
+
+def _kargs(deploy: Path, name: str, text: str) -> None:
+    directory = deploy / "usr" / "lib" / "bootc" / "kargs.d"
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / name).write_text(text)
+
+
+def _deploy(
+    tmp_path: Path, profile: bool = True, loader: bool = True, kargs: str = ON, config: str = ""
+) -> Path:
     profiles = tmp_path / "etc" / "apparmor.d"
     units = tmp_path / "usr" / "lib" / "systemd" / "system"
     (profiles / "abstractions").mkdir(parents=True)
@@ -83,10 +96,16 @@ def _deploy(tmp_path: Path, profile: bool = True, loader: bool = True) -> Path:
         (profiles / "usr.sbin.dnsmasq").write_text("profile dnsmasq {}\n")
     if loader:
         (units / "apparmor.service").write_text("[Service]\n")
+    if kargs:
+        _kargs(tmp_path, "50-lsm.toml", kargs)
+    if config:
+        modules = tmp_path / "usr" / "lib" / "modules" / "7.3.11"
+        modules.mkdir(parents=True)
+        (modules / "config").write_text(config)
     return tmp_path
 
 
-def test_image_with_profiles_and_loader_must_enforce(tmp_path, capsys):
+def test_image_that_turns_apparmor_on_must_enforce(tmp_path, capsys):
     assert aq.main(["expected-mode", str(_deploy(tmp_path))]) == 0
     assert capsys.readouterr().out == "enforcing image\n"
 
@@ -98,6 +117,46 @@ def test_image_that_cannot_load_profiles_is_unsupported(tmp_path, profile, loade
 
 def test_image_without_apparmor_is_unsupported(tmp_path):
     assert aq.expected_mode(tmp_path) == ("unsupported", "-")
+
+
+@pytest.mark.parametrize(
+    ("kargs", "config", "enabled"),
+    [
+        ("", "", False),
+        ('kargs = ["lockdown=integrity"]\n', "", False),
+        ('kargs = ["security=apparmor", "apparmor=1"]\n', "", True),
+        ('kargs = ["security=selinux"]\n', "", False),
+        # lsm= makes the kernel ignore security=, and the last lsm= wins.
+        ('kargs = ["security=apparmor", "lsm=yama,selinux"]\n', "", False),
+        ('kargs = ["lsm=apparmor", "lsm=yama"]\n', "", False),
+        ('kargs = ["lsm=yama,apparmor", "apparmor=0"]\n', "", False),
+        # Only the first of SELinux, Smack and AppArmor starts.
+        ('kargs = ["lsm=selinux,apparmor"]\n', "", False),
+        ('kargs = ["lsm=selinux,apparmor", "selinux=0"]\n', "", True),
+        ('match-architectures = ["aarch64"]\n' + ON, "", False),
+        ('match-architectures = ["x86_64"]\n' + ON, "", True),
+        ("", 'CONFIG_LSM="lockdown,yama,apparmor,bpf"\n', True),
+        ("", "CONFIG_SECURITY_SELINUX=y\n" + SELINUX_FIRST, False),
+        ("", "# CONFIG_SECURITY_SELINUX is not set\n" + SELINUX_FIRST, True),
+        (ON, "CONFIG_SECURITY_SELINUX=y\n" + SELINUX_FIRST, True),
+    ],
+)
+def test_apparmor_must_be_turned_on_by_the_image(tmp_path, kargs, config, enabled):
+    expected = ("enforcing", "image") if enabled else ("unsupported", "not-enabled")
+    assert aq.expected_mode(_deploy(tmp_path, kargs=kargs, config=config)) == expected
+
+
+def test_kernel_args_prints_only_the_security_module_arguments(tmp_path, capsys):
+    _kargs(tmp_path, "90-b.toml", 'kargs = ["apparmor=1"]\n')
+    _kargs(tmp_path, "10-a.toml", 'kargs = ["quiet", "lsm=yama,apparmor", "lockdown=integrity"]\n')
+    _kargs(tmp_path, "50-arm.toml", 'match-architectures = ["aarch64"]\nkargs = ["lsm=yama"]\n')
+    assert aq.main(["kernel-args", str(tmp_path)]) == 0
+    assert capsys.readouterr().out == "lsm=yama,apparmor apparmor=1\n"
+
+
+def test_kernel_args_is_empty_without_kargs_d(tmp_path, capsys):
+    assert aq.main(["kernel-args", str(tmp_path)]) == 0
+    assert capsys.readouterr().out == "\n"
 
 
 @pytest.mark.parametrize("mode", aq.MODES)
@@ -403,3 +462,111 @@ def test_canary_missing_diagnostics_file_is_not_run(tmp_path, capsys):
         "--diagnostics", str(tmp_path / "absent.txt"),
     ]) == 1
     assert "(not-run)" in capsys.readouterr().out
+
+
+# ── workflow wiring ──────────────────────────────────────────────────────────
+
+
+def _workflow(name: str) -> dict:
+    return yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+
+
+def _steps() -> dict[str, dict]:
+    return {step.get("name"): step for step in _workflow("e2e.yml")["jobs"]["e2e"]["steps"]}
+
+
+def test_workflow_input_defaults_on_and_can_be_opted_out():
+    option = _workflow("e2e.yml")[True]["workflow_call"]["inputs"]["apparmor_enforcing"]
+    assert option["type"] == "boolean"
+    assert option["default"] is True
+    install = _steps()["Install OCI image and configure disk"]
+    assert "inputs.apparmor_enforcing" in install["env"]["APPARMOR_ENFORCING"]
+    manual = _workflow("manual.yml")
+    assert manual[True]["workflow_dispatch"]["inputs"]["apparmor_enforcing"]["default"] == "true"
+    passed = manual["jobs"]["test"]["with"]["apparmor_enforcing"]
+    assert passed == "${{ github.event.inputs.apparmor_enforcing == 'true' }}"
+
+
+def test_sparse_checkout_ships_apparmor_helpers():
+    checkout = _steps()["Checkout testsuite"]["with"]["sparse-checkout"].split()
+    for path in (
+        "scripts/apparmor_qualify.py",
+        "scripts/apparmor_canary.sh",
+        "scripts/apparmor_collect_denials.sh",
+        "apparmor_allowlist.yaml",
+    ):
+        assert path in checkout
+        assert (ROOT / path).exists()
+
+
+@pytest.mark.parametrize(
+    ("enforcing", "firmware", "info", "expected", "args"),
+    [
+        ("true", "false", "enforcing image", "enforcing", "rw lsm=apparmor"),
+        # The image's own loader entry already carries its arguments.
+        ("true", "true", "enforcing image", "enforcing", "rw"),
+        ("true", "false", "unsupported not-enabled", "unsupported", "rw"),
+        ("true", "false", "unsupported -", "unsupported", "rw"),
+        ("false", "false", "enforcing image", "off", "rw"),
+    ],
+)
+def test_only_an_enforcing_direct_boot_gets_the_image_arguments(
+    tmp_path, enforcing, firmware, info, expected, args
+):
+    install = _steps()["Install OCI image and configure disk"]["run"]
+    end = 'echo "KERNEL_ARGS=${KERNEL_ARGS}" >> "$GITHUB_ENV"\n'
+    block = install[install.index('APPARMOR_INFO="off input"'):install.index(end) + len(end)]
+    stub = """set -e
+sudo() {
+  case "$*" in
+    *expected-mode*) echo "${INFO}" ;;
+    *kernel-args*) echo lsm=apparmor ;;
+    *) echo /image ;;
+  esac
+}
+KERNEL_ARGS="rw"
+"""
+    env_file = tmp_path / "env"
+    result = subprocess.run(
+        ["bash", "-c", stub + block], cwd=ROOT, capture_output=True, text=True, check=True,
+        env={
+            "PATH": "/usr/bin:/bin", "IMAGE": "image", "INFO": info, "GITHUB_ENV": str(env_file),
+            "APPARMOR_ENFORCING": enforcing, "FIRMWARE_BOOT": firmware,
+        },
+    )
+    assert env_file.read_text() == f"APPARMOR_EXPECTED={expected}\nKERNEL_ARGS={args}\n"
+    assert ("::warning" in result.stdout) == (info == "unsupported not-enabled")
+
+
+def test_enforcing_is_verified_after_boot_and_after_the_suite():
+    steps = list(_steps())
+    verify, gate = _steps()["Verify AppArmor enforcing"], _steps()["AppArmor denial gate"]
+    assert verify["if"] == "env.APPARMOR_EXPECTED != 'off'"
+    assert 'check-mode "${APPARMOR_EXPECTED:-enforcing}"' in verify["run"]
+    assert "always()" in gate["if"] and "env.APPARMOR_EXPECTED == 'enforcing'" in gate["if"]
+    assert "check-mode enforcing" in gate["run"]
+    assert "ControlMaster=no" in gate["run"]
+    suite = steps.index("Run behave suite")
+    assert steps.index("Wait for SSH") < steps.index("Verify AppArmor enforcing") < suite
+    assert suite < steps.index("AppArmor denial gate") < steps.index("Upload results artifact")
+
+
+def test_gate_proves_collection_with_a_canary():
+    gate = _steps()["AppArmor denial gate"]["run"]
+    order = [
+        gate.index(text)
+        for text in (
+            '> "${D}/denials-scenario.log"',
+            "could not collect AppArmor denials",
+            "apparmor_qualify.py gate",
+            "scripts/apparmor_canary.sh",
+            '> "${D}/denials-after-canary.log"',
+            "apparmor_qualify.py canary",
+            'exit "${RC}"',
+        )
+    ]
+    assert order == sorted(order)
+    assert '--profiles "${D}/profiles-after-run.txt"' in gate
+    assert '--diagnostics "${DIAG}"' in gate
+    # Evidence lands in results/, which is always uploaded.
+    assert "D=results/apparmor" in gate
